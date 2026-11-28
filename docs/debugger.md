@@ -73,9 +73,10 @@ soft-agent uses the engine unchanged.
 
 ## Requirements
 
-The first version is the Must rows; Should rows are wanted if cheap; the Next
-phase row (capture) is planned and shapes today's choices; Later rows only
-constrain them.
+The first version is the Must rows; Should rows are wanted if cheap; Milestone 7
+rows are in Logix Engine's Milestone 7, the debugger release (Table 14 in
+`docs/requirements.md`); the Next phase rows (triggers, counters, capture) are
+planned and shape today's choices; Later rows only constrain them.
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
@@ -88,16 +89,16 @@ constrain them.
 | R7 | The build writes a debug map (names, widths, directions, addresses, clock) into the build folder, and the host tools take names from it, never from the sources. | Must |
 | R8 | The debugger reports an ID of the build it is in, and the host refuses a map that doesn't match the bitstream on the board. | Must |
 | R9 | A name that doesn't exist or was optimized away is a design error at build time. | Must |
-| R10 | The debugger's resource use shows in the build report, apart from the design's. | Should |
+| R10 | The debugger's resource use shows in the build report, apart from the design's. | Milestone 7 |
 | R11 | Nets in other clock domains than the debugger's are read safely (synchronized), and the map says which are. | Later |
-| R12 | When the design already uses the UART pins, the build refuses with a clear error, or the configuration picks other pins. | Should |
-| R13 | Works for every family the engine builds (iCE40, ECP5, Gowin, Xilinx 7), with no per-family code in the debugger. | Should |
+| R12 | When the design already uses the UART pins, the build refuses with a clear error, or the configuration picks other pins. | Milestone 7 |
+| R13 | Works for every family the engine builds (iCE40, ECP5, Gowin, Xilinx 7), with no per-family code in the debugger. | Milestone 7 |
 | R14 | Capture (the planned next phase): record listed signals on the board, such as into block RAM from a trigger condition, and send them up to the host as a waveform. The first version's file, debugger and protocol leave room for it. | Next phase |
 | R15 | Other uplinks: JTAG, SPI, USB through a soft USB core. | Later |
 | R16 | Triggers (the next phase, before capture): conditions on listed signals, checked every clock of the design: a value under a mask, a rising or falling edge or any change, and AND or OR of a few of them. Which signals a trigger looks at is fixed by the build; its condition is set from the host while the design runs, with no rebuild. Sequences (A then B within N clocks) and a trigger output pin come later. | Next phase |
 | R17 | Counters (with triggers): each counts one trigger's events, every clock. A counter saturates at its limit and never wraps: binary all-ones by default, or a decimal limit such as 99999, so a counter at its limit means that many or more. The host reads counters as read-only values in the same snapshot as the watched nets, and clears them. | Next phase |
 | R18 | Triggers, counters and capture are each opt-in: a debug file without them builds no logic for them, and a normal build has none of the debugger. | Next phase |
-| R19 | External UARTs as board resources: a USB serial adapter wired to chosen pins is a `uart` resource like the board's own bridge, defined in the catalog (such as a PMOD UART module on a board's PMOD), in a custom board file (which an AI agent can already write), or chosen in a frontend such as Logix IDE. The clean way: users add resources of their own to a board, catalog or custom, without copying or editing its definition (a small file of extra resources on top of the board). These resources belong to the project, not the board: a UART on a header or PMOD that one project wires an adapter to is that project's configuration, and the board and other projects are unchanged. The debugger's uplink, a design's own data UART and a serial monitor then all name a UART the same way, so a design can keep the board's UART for its data while the debugger uses another (the user, 2026-11-28; after the debugger milestone). | Later |
+| R19 | External UARTs as board resources: a USB serial adapter wired to chosen pins is a `uart` resource like the board's own bridge, defined in the catalog (such as a PMOD UART module on a board's PMOD), in a custom board file (which an AI agent can already write), or chosen in a frontend such as Logix IDE. The clean way: users add resources of their own to a board, catalog or custom, without copying or editing its definition (a small file of extra resources on top of the board). These resources belong to the project, not the board: a UART on a header or PMOD that one project wires an adapter to is that project's configuration, and the board and other projects are unchanged. The debugger's uplink, a design's own data UART and a serial monitor then all name a UART the same way, so a design can keep the board's UART for its data while the debugger uses another (the user, 2026-11-28; in Milestone 7, the user's decision the same day). | Milestone 7 |
 
 Non-functional: the debugger stays small (a target under 300 iCE40 logic
 cells for 8 probes; to be measured), it must not lower the design's maximum
