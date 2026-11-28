@@ -329,7 +329,7 @@ Writes:
   its paths would be ambiguous. A pin wired to a dedicated pad, such as the
   iCE40 UltraPlus's RGB LED driver pins, can't reach the fabric and so can't
   be read.
-- Whole nets and buses only: no bit selects (`bus[7:4]`) and no wildcards in version 1.
+- Whole nets and buses only: no bit selects (`bus[7:4]`) and no wildcards in version 1. A word of an array that yosys splits into nets (`mem[3]`, which `list_nets` lists as neither watchable nor drivable) can't be named either, since its name looks like a bit select.
 - A name that matches no net, or more than one, is a build error (R9).
 
 Capture phase: the same selection marks capture signals (`"capture"` in the

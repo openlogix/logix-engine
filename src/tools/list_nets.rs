@@ -31,7 +31,8 @@ impl EngineTool for ListNets {
         top module's ports, internal otherwise), whether a debug file can watch it and drive \
         it, and why_not, the reason when it can't do both (a port of the top module can be \
         watched but not driven; a net wired to a cell port only the FPGA's pin may take, \
-        such as the iCE40 UltraPlus RGB LED driver's outputs, can be neither). It only reads and elaborates the design (no \
+        such as the iCE40 UltraPlus RGB LED driver's outputs, can be neither, and so can one \
+        word of an array, such as top.mem[3], which debug files can't name yet). It only reads and elaborates the design (no \
         synthesis), so it is quick. The board is needed for its FPGA's cell library.";
     const READ_ONLY: bool = true;
     type Input = ListNetsInput;
@@ -176,7 +177,17 @@ fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
                 .as_str()
                 .unwrap_or("internal")
                 .to_string();
-            let pad = unreachable(module, &n["bits"], top);
+            // A word of an array yosys splits into nets (mem[13]): debug
+            // files name whole nets, and brackets only for generate blocks.
+            let word = name.rsplit('.').next().is_some_and(|last| last.contains('['));
+            let pad = if word {
+                Some(format!(
+                    "It is one word of the array {}: debug files can't name a word of an array yet.",
+                    name.rsplit_once('[').map_or(name.as_str(), |(a, _)| a)
+                ))
+            } else {
+                unreachable(module, &n["bits"], top)
+            };
             let port = kind != "internal";
             let why_not = pad.clone().or_else(|| {
                 port.then(|| {
@@ -241,5 +252,21 @@ mod tests {
         assert_eq!(n[1].path, "top.rgb");
         assert!(!n[1].can_watch && !n[1].can_drive);
         assert!(n[1].why_not.as_deref().unwrap().contains("top.on"));
+    }
+
+    #[test]
+    fn words_of_an_array_can_be_neither() {
+        let j = json!({"modules": {"top": {
+            "netnames": {
+                "mem[13]": {"hide_name": 0, "bits": [2, 3]},
+                "gen[0].u.count": {"hide_name": 0, "bits": [4]}
+            }
+        }}});
+        let n = nets(&j, "top");
+        assert_eq!(n[0].path, "top.gen[0].u.count");
+        assert!(n[0].can_watch && n[0].can_drive);
+        assert_eq!(n[1].path, "top.mem[13]");
+        assert!(!n[1].can_watch && !n[1].can_drive);
+        assert!(n[1].why_not.as_deref().unwrap().contains("array mem"));
     }
 }
