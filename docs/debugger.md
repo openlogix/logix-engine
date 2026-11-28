@@ -221,8 +221,16 @@ net = "main.u_ctrl.state"
   `hex`, `dec` or `bin`, and for a drive entry, how a typed value is read
   (a value with its own `0x` or `0b` prefix means what it says). Optional:
   omitted means `dec` for one bit, so a bit shows as `1`, and `hex` for
-  more. In the panel, each row's Format menu changes it; a choice made
-  there is remembered by name in that browser and wins over the file's.
+  more. In the panel, each row's Format menu changes it: a host that
+  saves the layout (Logix IDE) writes the choice into the file, so the
+  file wins; in a plain browser, a choice is remembered by name in that
+  browser and wins over the file's.
+- `color` of a watch or drive entry (since 2026-11-28): its row's color
+  in the panel, `default` (black, the text color, so white in the dark
+  theme), `green`, `blue`, `orange`, `purple`, `magenta` or `teal`, Logix
+  Waveforms' signal colors. Optional: omitted means `default`. A
+  right-click on a row's name changes it, saved as `format` is. It isn't
+  part of the build ID: a color change needs no new build.
 - A drive entry has no mode: the debugger always overrides the net,
   taking it over from the design and releasing it back (see the next
   section). Until 2026-11-25 a `mode` key chose between `override` and
@@ -1003,7 +1011,7 @@ see the cost to-do under To do before porting.
   right (a right-click on the value chooses hex, decimal or binary,
   and a right-click on the name chooses the row's color from the
   waveform viewer's six or black (the default; white in the dark theme), for its name, bits, trace and value, both
-  remembered in that browser; a right-click on a Drive row's name
+  saved as the order is, below; a right-click on a Drive row's name
   colors its whole line the same way), over the last 10 seconds to 5 minutes: one bit as a high/low trace, more
   as a stepped line scaled to the values in view, with a hover cursor for a
   moment's time and values. A value holds until the next read, a failed
@@ -1022,10 +1030,19 @@ see the cost to-do under To do before porting.
   name moves it within its section, with a pointer cursor and a line
   showing where it goes, as in the waveform viewer. In a plain browser the order is kept
   per build in that browser; in a host that offers `saveDebugLayout`
-  (Logix IDE), every change of order, rate or span is passed to the host
-  as `{watch, drive, refresh_ms, window_s}` (rows by their `name`, else
-  their net), and the host writes it into `debug.toml`, so the next build
-  starts with it. A host that offers `chooseNets` gets a **Choose nets…**
+  (Logix IDE), every change of order, rate, span, format or color is
+  passed to the host as `{watch, drive, refresh_ms, window_s, formats,
+  colors}` (rows by their `name`, else their net; `formats` and `colors`
+  map a row to its format and color name, for every row whose file entry
+  gives one or whose value isn't the default; since 2026-11-28), and the
+  host writes it into `debug.toml`, so the next build starts with it. The
+  host sets `format` and `color` on the rows listed and removes them from
+  the others; a layout without `formats` or `colors` (older engines)
+  leaves those keys as they are. Until the next build, the panel keeps
+  such a choice per build in that browser, while the file still gives
+  what it gave when it was chosen, so a hand edit of the file wins. In a
+  plain browser, formats and colors are remembered by name in that
+  browser and win over the file's. A host that offers `chooseNets` gets a **Choose nets…**
   button in the tool row, which hands the choice back to the host (Logix
   IDE opens its nets picker, which rebuilds). The panel calls them on
   `window.logixHost` (the page contract in `tool-api.md`); one that

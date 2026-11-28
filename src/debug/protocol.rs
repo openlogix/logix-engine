@@ -154,6 +154,9 @@ pub struct MapWatch {
     /// The debug file's format for showing it (hex, dec or bin), if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    /// The debug file's color for its row, if any. Not part of the build ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -171,6 +174,9 @@ pub struct MapDrive {
     /// The debug file's format for showing it (hex, dec or bin), if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    /// The debug file's color for its row, if any. Not part of the build ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     /// Its bit in the override enables.
     pub enable_bit: usize,
 }

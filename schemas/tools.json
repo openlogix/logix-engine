@@ -5423,6 +5423,13 @@
                 "null"
               ]
             },
+            "color": {
+              "description": "The debug file's color for its row, if any. Not part of the build ID.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "enable_bit": {
               "description": "Its bit in the override enables.",
               "type": "integer",
@@ -5468,6 +5475,13 @@
             },
             "format": {
               "description": "The debug file's format for showing it (hex, dec or bin), if any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "color": {
+              "description": "The debug file's color for its row, if any. Not part of the build ID.",
               "type": [
                 "string",
                 "null"
@@ -8287,7 +8301,14 @@
               "minimum": 0
             },
             "format": {
-              "description": "For watched nets: the debug file's format for showing it.",
+              "description": "The debug file's format for showing it, if any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "color": {
+              "description": "The debug file's color for its row, if any.",
               "type": [
                 "string",
                 "null"

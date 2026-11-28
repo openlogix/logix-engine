@@ -129,6 +129,17 @@
               "type": "null"
             }
           ]
+        },
+        "color": {
+          "description": "The row's color in hosts such as the debug panel: default, green,\nblue, orange, purple, magenta or teal, as for a watch entry.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -159,6 +170,19 @@
         "bin"
       ]
     },
+    "RowColor": {
+      "description": "A row's color in hosts such as the debug panel.",
+      "type": "string",
+      "enum": [
+        "default",
+        "green",
+        "blue",
+        "orange",
+        "purple",
+        "magenta",
+        "teal"
+      ]
+    },
     "WatchNet": {
       "description": "A net the debugger reads.",
       "type": "object",
@@ -179,6 +203,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ValueFormat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "description": "The row's color in hosts such as the debug panel: default (the\ntext color, black or white by the theme), green, blue, orange,\npurple, magenta or teal, Logix Waveforms' signal colors. Omitted\nmeans default.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowColor"
             },
             {
               "type": "null"

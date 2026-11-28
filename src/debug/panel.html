@@ -326,7 +326,17 @@
       drive: driveNames(),
       refresh_ms: Number($("rate").value),
       window_s: Number($("plot-window").value) / 1000,
+      // Each row's format and color, where the debug file gives one or
+      // it isn't the default; the host removes the others' from the file.
+      formats: {},
+      colors: {},
     };
+    for (const name of [...layout.watch, ...layout.drive]) {
+      const f = formatOf(name, widths[name], fileFormats[name]);
+      if (fileFormats[name] || f !== defaultFormat(widths[name])) layout.formats[name] = f;
+      const c = colorOf(name);
+      if (fileColors[name] || c !== 7) layout.colors[name] = COLOR_NAMES[c];
+    }
     try { localStorage.setItem(ORDER_KEY + buildId, JSON.stringify({ watch: layout.watch, drive: layout.drive })); } catch { /* not kept */ }
     if (hostHas("saveDebugLayout")) {
       try { host.saveDebugLayout(layout); } catch { /* the host didn't take it */ }
@@ -348,17 +358,42 @@
     if (best) sel.value = best.value;
   }
 
-  // Each row's format, watched or driven: the one chosen in its menu
-  // (remembered by name in this browser), else the debug file's, else
-  // decimal for one bit and hex for more.
+  // Each row's format and color, watched or driven. With a host that
+  // saves the layout (saveDebugLayout), the debug file wins: a choice in
+  // a menu is written into the file at once, and kept in this browser
+  // for the build only while the file still gives what it gave when it
+  // was chosen, so a hand edit of the file wins too. Without one, a
+  // choice is remembered by name in this browser and wins over the
+  // file. Else the file's, else the default: decimal for one bit and
+  // hex for more, and black.
   const FORMATS = [["hex", "Hex"], ["dec", "Decimal"], ["bin", "Binary"]];
   const FORMATS_KEY = "logix-debug-panel.formats";
+  const PICKS_KEY = "logix-debug-panel.picks.";
+  const saves = () => hostHas("saveDebugLayout");
   let formats = {};
   try { formats = JSON.parse(localStorage.getItem(FORMATS_KEY) || "{}") || {}; } catch { formats = {}; }
+  // The debug file's values and the rows' widths, by name; and, with a
+  // host that saves, this build's choices ({ "format:<name>": { file, chosen } }).
+  let fileFormats = {}, fileColors = {}, widths = {}, picks = {};
+  const defaultFormat = (width) => (width === 1 ? "dec" : "hex");
+  function picked(kind, name, file) {
+    const p = picks[`${kind}:${name}`];
+    return p && p.file === (file || "") ? p.chosen : null;
+  }
+  function pick(kind, name, file, chosen) {
+    picks[`${kind}:${name}`] = { file: file || "", chosen };
+    try { localStorage.setItem(PICKS_KEY + buildId, JSON.stringify(picks)); } catch { /* kept for this page only */ }
+  }
   function formatOf(name, width, fileFormat) {
-    return formats[name] || fileFormat || (width === 1 ? "dec" : "hex");
+    if (saves()) return picked("format", name, fileFormat) || fileFormat || defaultFormat(width);
+    return formats[name] || fileFormat || defaultFormat(width);
   }
   function saveFormat(name, fmt) {
+    if (saves()) {
+      pick("format", name, fileFormats[name], fmt);
+      saveLayout();
+      return;
+    }
     formats[name] = fmt;
     try { localStorage.setItem(FORMATS_KEY, JSON.stringify(formats)); } catch { /* kept for this page only */ }
   }
@@ -376,13 +411,19 @@
 
   // Rows' colors (1 to 7, the --s colors: Logix Waveforms' six, then
   // black, the default, which is the text color, so white in the dark
-  // theme), by name, for Watch and Drive
-  // rows alike, chosen with a right-click on a name; kept in this
-  // browser, as the formats.
+  // theme), by name, for Watch and Drive rows alike, chosen with a
+  // right-click on a name; kept as the formats are. COLOR_NAMES are the
+  // debug file's names for them.
+  const COLOR_NAMES = ["", "green", "blue", "orange", "purple", "magenta", "teal", "default"];
+  const colorNumber = (n) => Math.max(0, COLOR_NAMES.indexOf(n || "")) || 0;
   const COLORS_KEY = "logix-debug-panel.colors";
   let colors = {};
   try { colors = JSON.parse(localStorage.getItem(COLORS_KEY) || "{}") || {}; } catch { colors = {}; }
-  const colorOf = (name) => colors[name] || 7;
+  function colorOf(name) {
+    const file = colorNumber(fileColors[name]);
+    if (saves()) return picked("color", name, fileColors[name]) || file || 7;
+    return colors[name] || file || 7;
+  }
   // A Drive row's --row: unset for black, so its state keeps the usual
   // driven and released colors.
   function rowColor(tr, c) {
@@ -390,6 +431,11 @@
     else tr.style.setProperty("--row", `var(--s${c})`);
   }
   function saveColor(name, c) {
+    if (saves()) {
+      pick("color", name, fileColors[name], c);
+      saveLayout();
+      return;
+    }
     colors[name] = c;
     try { localStorage.setItem(COLORS_KEY, JSON.stringify(colors)); } catch { /* kept for this page only */ }
   }
@@ -480,6 +526,13 @@
     buildId = info.build_id;
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(ORDER_KEY + buildId) || "{}") || {}; } catch { saved = {}; }
+    try { picks = JSON.parse(localStorage.getItem(PICKS_KEY + buildId) || "{}") || {}; } catch { picks = {}; }
+    fileFormats = {}; fileColors = {}; widths = {};
+    for (const i of [...info.watch, ...info.drive]) {
+      widths[i.name] = i.width;
+      if (i.format) fileFormats[i.name] = i.format;
+      if (i.color) fileColors[i.name] = i.color;
+    }
     watchRows = ordered(info.watch.map((i) => ({ name: i.name, net: i.net, width: i.width, fileFormat: i.format })), saved.watch);
     // The debug file's rate and span, the nearest the panel offers.
     const panel = info.panel || {};
@@ -1162,7 +1215,7 @@
       const b = document.createElement("button");
       b.style.setProperty("--c", `var(--s${c})`);
       b.className = colorOf(name) === c ? "on" : "";
-      b.setAttribute("aria-label", c === 7 ? "Black" : `Color ${c}`);
+      b.setAttribute("aria-label", c === 7 ? "Default (black)" : COLOR_NAMES[c][0].toUpperCase() + COLOR_NAMES[c].slice(1));
       b.onclick = () => {
         saveColor(name, c);
         closeMenu();

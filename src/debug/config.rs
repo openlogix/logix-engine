@@ -119,6 +119,12 @@ pub struct WatchNet {
     /// or bin. Omitted means dec for one bit and hex for more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<ValueFormat>,
+    /// The row's color in hosts such as the debug panel: default (the
+    /// text color, black or white by the theme), green, blue, orange,
+    /// purple, magenta or teal, Logix Waveforms' signal colors. Omitted
+    /// means default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<RowColor>,
     /// The paths it reads, most significant first: the net, or the list's
     /// members. Set by parse.
     #[serde(skip)]
@@ -158,6 +164,33 @@ impl ValueFormat {
     }
 }
 
+/// A row's color in hosts such as the debug panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RowColor {
+    Default,
+    Green,
+    Blue,
+    Orange,
+    Purple,
+    Magenta,
+    Teal,
+}
+
+impl RowColor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RowColor::Default => "default",
+            RowColor::Green => "green",
+            RowColor::Blue => "blue",
+            RowColor::Orange => "orange",
+            RowColor::Purple => "purple",
+            RowColor::Magenta => "magenta",
+            RowColor::Teal => "teal",
+        }
+    }
+}
+
 /// A net: one path, or a list of one-bit nets and pins combined.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(untagged)]
@@ -185,6 +218,10 @@ pub struct DriveNet {
     /// or bin. Omitted means dec for one bit and hex for more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<ValueFormat>,
+    /// The row's color in hosts such as the debug panel: default, green,
+    /// blue, orange, purple, magenta or teal, as for a watch entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<RowColor>,
     /// The paths it drives, most significant first. Set by parse.
     #[serde(skip)]
     #[schemars(skip)]
@@ -403,6 +440,13 @@ name = "two_pins"
         assert_eq!(c.watch[2].parts, vec!["pin.21", "pin.20"]);
         assert_eq!(c.watch[0].format, Some(ValueFormat::Dec));
         assert_eq!(c.watch[1].format, None);
+        assert_eq!(c.watch[0].color, None);
+        assert!(parse_json(r#"{"clock":"c","uplink":{"kind":"uart","resource":"uart"},"watch":[{"net":"main.a","color":"red"}]}"#).is_err());
+        let c = parse_json(r#"{"clock":"c","uplink":{"kind":"uart","resource":"uart"},"watch":[{"net":"main.a","color":"magenta"}],"drive":[{"net":"main.b","color":"teal"}]}"#).unwrap();
+        assert_eq!(
+            (c.watch[0].color, c.drive[0].color),
+            (Some(RowColor::Magenta), Some(RowColor::Teal))
+        );
         assert!(parse_json(r#"{"clock":"c","uplink":{"kind":"uart","resource":"uart"},"watch":[{"net":"main.a","format":"octal"}]}"#).is_err());
     }
 

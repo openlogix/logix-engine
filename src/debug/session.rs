@@ -465,9 +465,12 @@ pub struct NetInfo {
     pub name: String,
     pub net: String,
     pub width: usize,
-    /// For watched nets: the debug file's format for showing it.
+    /// The debug file's format for showing it, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    /// The debug file's color for its row, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 static NEXT: AtomicU32 = AtomicU32::new(1);
@@ -580,6 +583,7 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
                 net: i.net.clone(),
                 width: i.width,
                 format: i.format.clone(),
+                color: i.color.clone(),
             })
             .collect(),
         drive: s
@@ -590,7 +594,8 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
                 name: o.name.clone(),
                 net: o.net.clone(),
                 width: o.width,
-                format: None,
+                format: o.format.clone(),
+                color: o.color.clone(),
             })
             .collect(),
     };
@@ -1013,6 +1018,9 @@ pub struct OutputState {
     /// The debug file's format for showing it, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    /// The debug file's color for its row, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 pub fn info(id: &str) -> Result<SessionInfo, ToolError> {
@@ -1043,6 +1051,7 @@ pub fn info(id: &str) -> Result<SessionInfo, ToolError> {
                     net: i.net.clone(),
                     width: i.width,
                     format: i.format.clone(),
+                    color: i.color.clone(),
                 })
                 .collect(),
             drive: s
@@ -1063,6 +1072,7 @@ pub fn info(id: &str) -> Result<SessionInfo, ToolError> {
                             .map(|&b| if b { '1' } else { '0' })
                             .collect(),
                         format: o.format.clone(),
+                        color: o.color.clone(),
                     }
                 })
                 .collect(),
