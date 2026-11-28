@@ -96,6 +96,15 @@ pub fn resources(arch: Toolchain, usage: &BTreeMap<String, ResourceUsage>) -> Ve
     list
 }
 
+/// The plain name of the resource a toolchain cell or site type belongs
+/// to, such as "RAM blocks" for ICESTORM_RAM; None for one not listed.
+pub fn kind_name(arch: Toolchain, toolchain_name: &str) -> Option<&'static str> {
+    kinds(arch)
+        .iter()
+        .find(|(_, _, names)| names.contains(&toolchain_name))
+        .map(|(_, label, _)| *label)
+}
+
 /// Per family, the kinds of resources, the family's main capacity measure
 /// first, each with the toolchain names whose counts are added up.
 fn kinds(arch: Toolchain) -> &'static [(&'static str, &'static str, &'static [&'static str])] {

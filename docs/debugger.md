@@ -331,6 +331,7 @@ Writes:
   be read.
 - Whole nets and buses only: no bit selects (`bus[7:4]`) and no wildcards in version 1. A word of an array that yosys splits into nets (`mem[3]`, which `list_nets` lists as neither watchable nor drivable) can't be named either, since its name looks like a bit select.
 - A name that matches no net, or more than one, is a build error (R9).
+- A design that doesn't fit in the FPGA with the debugger is a design error in plain words: which resource ran out (in `resources_summary`'s words, such as "RAM blocks"), what the debugger alone takes, and what to do (watch or drive fewer nets or bits, or free a RAM block for the debugger's buffer); nextpnr's own message stays in the details.
 
 Capture phase: the same selection marks capture signals (`"capture"` in the
 file), so nothing here changes.

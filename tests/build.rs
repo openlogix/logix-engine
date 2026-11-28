@@ -1633,3 +1633,156 @@ fn fake_program(dir: &std::path::Path, name: &str, sh: &str, cmd: &str) -> std::
         path
     }
 }
+
+/// `n` items spread evenly over `items`, first and last included.
+fn spread<T: Clone>(items: &[T], n: usize) -> Vec<T> {
+    if items.len() <= n {
+        return items.to_vec();
+    }
+    (0..n)
+        .map(|i| items[i * (items.len() - 1) / (n - 1)].clone())
+        .collect()
+}
+
+/// What Logix IDE's net picker does, without a board: list_nets on a
+/// large design (tests/designs/nested-mix, about 80% of the Alhambra II's
+/// logic cells, with generate blocks nested three deep, parameterized
+/// submodules, memories and an array split into words), nets it offers
+/// to watch and drive written into a debug file, then a debug build with
+/// it. Catches a net the picker offers that the debug build refuses (such
+/// as a word of an array, main.reg_array6[13], 2026-11-28).
+#[tokio::test]
+async fn a_debug_build_takes_the_nets_list_nets_offers() {
+    let state = engine().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = dunce::canonicalize(tmp.path()).unwrap();
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/designs/nested-mix");
+    for f in ["main.v", "parts.v", "pinout.pcf"] {
+        std::fs::copy(from.join(f), src.join(f)).unwrap();
+    }
+    let files = ["main.v", "parts.v"];
+    let input: logix_engine::tools::list_nets::ListNetsInput = serde_json::from_value(json!({
+        "board": "alhambra-ii",
+        "top_module": "main",
+        "source_folder": src,
+        "source_files": files,
+    }))
+    .unwrap();
+    let nets = logix_engine::tools::list_nets::run(&state, input, &call())
+        .await
+        .unwrap()
+        .nets;
+
+    // Words of the split arrays are listed, but offered for neither.
+    let words: Vec<_> = nets
+        .iter()
+        .filter(|n| n.path.rsplit('.').next().unwrap().contains('['))
+        .collect();
+    assert!(
+        !words.is_empty(),
+        "nested-mix has an array split into words"
+    );
+    for n in &words {
+        assert!(!n.can_watch && !n.can_drive, "{} is offered", n.path);
+    }
+
+    // A spread of what the picker offers, in 256 bits (a driven bit takes
+    // two: its value and its enable), which fits next to the design.
+    let watch: Vec<_> = nets.iter().filter(|n| n.can_watch).collect();
+    let drive: Vec<_> = nets
+        .iter()
+        .filter(|n| n.can_drive && n.width <= 32)
+        .collect();
+    let mut watch = spread(&watch, 16);
+    let drive = spread(&drive, 4);
+    let mut bits: usize = drive.iter().map(|n| 2 * n.width).sum();
+    watch.retain(|n| {
+        bits += n.width;
+        bits <= 256
+    });
+    assert!(watch.len() >= 4 && drive.len() >= 2, "too few nets offered");
+    let mut toml = String::from(
+        "clock = \"sys_clk\"\nuplink = { kind = \"uart\", resource = \"uart\", baud = 115200 }\n",
+    );
+    for n in &watch {
+        toml += &format!("\n[[watch]]\nnet = \"{}\"\n", n.path);
+    }
+    for n in &drive {
+        toml += &format!("\n[[drive]]\nnet = \"{}\"\n", n.path);
+    }
+    std::fs::write(src.join("debug.toml"), &toml).unwrap();
+
+    let out = build_it(
+        &state,
+        &src,
+        json!({
+            "source_files": files,
+            "debug_file": "debug.toml",
+            "build_folder": src.join("_build_debug"),
+        }),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the debug build failed with\n{toml}\n{e:?}"));
+    let debug = out.debug.expect("a debug build says what it inserted");
+    let watched: Vec<_> = debug.watch.iter().map(|w| w.net.as_str()).collect();
+    let driven: Vec<_> = debug.drive.iter().map(|d| d.net.as_str()).collect();
+    for n in &watch {
+        assert!(
+            watched.contains(&n.path.as_str()),
+            "{} isn't watched",
+            n.path
+        );
+    }
+    for n in &drive {
+        assert!(driven.contains(&n.path.as_str()), "{} isn't driven", n.path);
+    }
+    assert!(src.join("_build_debug/debug_map.json").exists());
+}
+
+/// A debug build that doesn't fit says so in plain words: the Alhambra II
+/// area test (tests/designs/area-test) fills every RAM block, and the
+/// debugger needs one for its buffer.
+#[tokio::test]
+async fn a_debug_build_that_doesnt_fit_says_so() {
+    let state = engine().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = dunce::canonicalize(tmp.path()).unwrap();
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/designs/area-test");
+    for f in ["main.v", "bram.v", "pinout.pcf"] {
+        std::fs::copy(from.join(f), src.join(f)).unwrap();
+    }
+    std::fs::write(
+        src.join("debug.toml"),
+        "clock = \"sys_clk\"\nuplink = { kind = \"uart\", resource = \"uart\", baud = 115200 }\n\n[[watch]]\nnet = \"main.leds\"\n",
+    )
+    .unwrap();
+    let err = build_it(
+        &state,
+        &src,
+        json!({
+            "source_files": ["main.v", "bram.v"],
+            "debug_file": "debug.toml",
+            "build_folder": src.join("_build_debug"),
+        }),
+    )
+    .await
+    .expect_err("the area test and the debugger don't fit together");
+    assert_eq!(err.category, logix_engine::errors::Category::Design);
+    assert!(
+        err.message
+            .starts_with("The design and the debugger don't fit in the FPGA together"),
+        "{}",
+        err.message
+    );
+    assert!(
+        err.message.contains("there aren't enough RAM blocks")
+            && err
+                .message
+                .contains("The debugger alone takes about 1 RAM block")
+            && err.message.contains("Free a RAM block in the design"),
+        "{}",
+        err.message
+    );
+    // nextpnr's own words stay in the details.
+    assert!(err.details.contains("ICESTORM_RAM"), "{}", err.details);
+}

@@ -318,7 +318,25 @@ pub async fn run(
         lint: false,
         debug_file: None,
     };
-    let mut build = Box::pin(engine_build::run(state, inner, call)).await?;
+    let mut build = match Box::pin(engine_build::run(state, inner, call)).await {
+        Ok(build) => build,
+        Err(err) => {
+            let Some(short) = out_of_room(&err) else {
+                return Err(err);
+            };
+            let debugger =
+                debugger_use(board.fpga.family, &map, &link, &gen_dir, &bin, call, None).await;
+            let stat =
+                std::fs::read_to_string(gen_dir.join("debugger_stat.txt")).unwrap_or_default();
+            return Err(doesnt_fit(
+                err,
+                toolchain,
+                &short,
+                &debugger,
+                ram_blocks(toolchain, &stat),
+            ));
+        }
+    };
     let value = serde_json::to_value(&build).unwrap_or_default();
 
     write(
@@ -1327,6 +1345,98 @@ fn debug_top(
     v
 }
 
+// --- A debug build that doesn't fit ----------------------------------------
+
+/// The toolchain type that ran out when a build failed for lack of room,
+/// such as ICESTORM_RAM, from nextpnr's "no BELs remaining to implement
+/// cell type 'ICESTORM_RAM'" or "Failed to expand region ... of 8259
+/// ICESTORM_LCs"; "" when it failed for lack of room without naming one,
+/// None for any other failure.
+fn out_of_room(err: &ToolError) -> Option<String> {
+    if err.category != Category::Design {
+        return None;
+    }
+    let text = format!("{}\n{}", err.message, err.details);
+    if let Some(at) = text.find("no BELs remaining to implement cell type '") {
+        let rest = &text[at + "no BELs remaining to implement cell type '".len()..];
+        return Some(rest.split('\'').next().unwrap_or_default().to_string());
+    }
+    if let Some(at) = text.find("Failed to expand region") {
+        let line = text[at..].lines().next().unwrap_or_default();
+        let last = line.split_whitespace().last().unwrap_or_default();
+        return Some(last.strip_suffix('s').unwrap_or(last).to_string());
+    }
+    None
+}
+
+/// RAM blocks in the debugger's own synthesis (yosys's stat), in the
+/// FPGA's RAM blocks (on Xilinx, an 18 Kbit block is half of one, rounded
+/// up).
+fn ram_blocks(toolchain: Toolchain, stat: &str) -> u32 {
+    let (mut whole, mut halves) = (0u32, 0u32);
+    for line in stat.lines() {
+        let w: Vec<&str> = line.split_whitespace().collect();
+        let [n, cell] = w.as_slice() else { continue };
+        let Ok(n) = n.parse::<u32>() else { continue };
+        match (toolchain, *cell) {
+            (Toolchain::Ice40, "SB_RAM40_4K") | (Toolchain::Ecp5, "DP16KD") => whole += n,
+            (Toolchain::Gowin, c)
+                if ["SP", "SPX9", "SDPB", "SDPX9B", "DPB", "DPX9B"].contains(&c) =>
+            {
+                whole += n
+            }
+            (Toolchain::Openxc7, "RAMB36E1") => whole += n,
+            (Toolchain::Openxc7, "RAMB18E1") => halves += n,
+            _ => {}
+        }
+    }
+    whole + halves.div_ceil(2)
+}
+
+/// The error for a debug build whose design and debugger don't fit
+/// together, in plain words, with what the debugger takes and what to do;
+/// the build's own message stays in the details.
+fn doesnt_fit(
+    err: ToolError,
+    toolchain: Toolchain,
+    short: &str,
+    debugger: &DebuggerUse,
+    debugger_rams: u32,
+) -> ToolError {
+    let kind = crate::build::summary::kind_name(toolchain, short);
+    let mut message = String::from("The design and the debugger don't fit in the FPGA together");
+    match kind {
+        Some(kind) => message.push_str(&format!(": there aren't enough {kind}.")),
+        None => message.push('.'),
+    }
+    let blocks = match debugger_rams {
+        0 => String::new(),
+        1 => "1 RAM block, ".into(),
+        n => format!("{n} RAM blocks, "),
+    };
+    if debugger.luts > 0 {
+        message.push_str(&format!(
+            " The debugger alone takes about {blocks}{} LUTs and {} flip-flops.",
+            debugger.luts, debugger.flip_flops
+        ));
+    }
+    if kind == Some("RAM blocks") && debugger_rams > 0 {
+        message.push_str(" Free a RAM block in the design for the debugger's buffer.");
+    } else {
+        message.push_str(" Watch or drive fewer nets or bits, or make room in the design.");
+    }
+    let mut out = ToolError::new(Category::Design, message);
+    out.details = if err.details.is_empty() {
+        err.message
+    } else {
+        format!("{}\n\n{}", err.message, err.details)
+    };
+    out.diagnostics = err.diagnostics;
+    out.action = err.action;
+    out.data = err.data;
+    out
+}
+
 // --- The debugger's own share ----------------------------------------------
 
 async fn debugger_use(
@@ -1478,6 +1588,38 @@ fn diagnostic(file: &str, line: u32, message: &str) -> Diagnostic {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn out_of_room_names_what_ran_out() {
+        let design = |m: &str, d: &str| {
+            let mut e = ToolError::new(Category::Design, m);
+            e.details = d.into();
+            e
+        };
+        let ram = design(
+            "The design has errors. Unable to place cell 'x_RAM', no BELs remaining to implement cell type 'ICESTORM_RAM'",
+            "",
+        );
+        assert_eq!(out_of_room(&ram).as_deref(), Some("ICESTORM_RAM"));
+        let cells = design(
+            "The design has errors.",
+            "ERROR: Failed to expand region (0, 0) |_> (33, 33) of 8259 ICESTORM_LCs\n",
+        );
+        assert_eq!(out_of_room(&cells).as_deref(), Some("ICESTORM_LC"));
+        assert_eq!(
+            crate::build::summary::kind_name(Toolchain::Ice40, "ICESTORM_LC"),
+            Some("logic cells")
+        );
+        assert_eq!(
+            out_of_room(&design("The design has errors. main.v:3: syntax error", "")),
+            None
+        );
+        assert_eq!(
+            ram_blocks(Toolchain::Ice40, "   1   SB_RAM40_4K\n  460   SB_LUT4\n"),
+            1
+        );
+        assert_eq!(ram_blocks(Toolchain::Openxc7, "   3   RAMB18E1\n"), 2);
+    }
 
     #[test]
     fn lpf_pins_read_locate_comp() {
