@@ -988,8 +988,9 @@ see the cost to-do under To do before porting.
 - **Progress:** `debug_build` reports no progress while it runs yet.
 - **The toolbar:** one row, as in Logix Waveforms and Logix Diagrams, with no
   page name (the window title says it): the status, Pause or Resume and
-  Read now, then the board and port at the right; it wraps on narrow
-  windows. The refresh rate is in the Watch section, next to the plot's
+  Read now, then the port at the right; it wraps on narrow windows. The
+  board is in the title (`Logix Debug · <board ID>` in a browser; a host's
+  window gives its own, such as Logix IDE's project and board names). The refresh rate is in the Watch section, next to the plot's
   time window.
 - **The Watch section:** the panel draws every read's watched values,
   a row per net with its name, its number of bits and its value at the

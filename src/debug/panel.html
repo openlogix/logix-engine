@@ -183,7 +183,6 @@
   <div class="right">
     <!-- Shown only when several debug sessions are open, such as two boards. -->
     <span class="meta" id="session-box" hidden>Session <select id="session"></select></span>
-    <span class="meta">Board <b id="board">–</b></span>
     <span class="meta">Port <b id="port">–</b></span>
   </div>
 </header>
@@ -648,7 +647,8 @@
     const info = state.info;
     const key = `${info.session}/${info.build_id}`;
     if (key !== built) { build(info); built = key; }
-    $("board").textContent = info.board;
+    // The board is in the title (a host's window shows its own).
+    document.title = `Logix Debug · ${info.board}`;
     $("port").textContent = info.port;
     for (const o of info.drive) {
       const tr = $("drive").querySelector(`tr[data-name="${CSS.escape(o.name)}"]`);
