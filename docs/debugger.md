@@ -97,6 +97,7 @@ constrain them.
 | R16 | Triggers (the next phase, before capture): conditions on listed signals, checked every clock of the design: a value under a mask, a rising or falling edge or any change, and AND or OR of a few of them. Which signals a trigger looks at is fixed by the build; its condition is set from the host while the design runs, with no rebuild. Sequences (A then B within N clocks) and a trigger output pin come later. | Next phase |
 | R17 | Counters (with triggers): each counts one trigger's events, every clock. A counter saturates at its limit and never wraps: binary all-ones by default, or a decimal limit such as 99999, so a counter at its limit means that many or more. The host reads counters as read-only values in the same snapshot as the watched nets, and clears them. | Next phase |
 | R18 | Triggers, counters and capture are each opt-in: a debug file without them builds no logic for them, and a normal build has none of the debugger. | Next phase |
+| R19 | External UARTs as board resources: a USB serial adapter wired to chosen pins is a `uart` resource like the board's own bridge, defined in the catalog (such as a PMOD UART module on a board's PMOD), in a custom board file (which an AI agent can already write), or chosen in a frontend such as Logix IDE. The debugger's uplink, a design's own data UART and a serial monitor then all name a UART the same way, so a design can keep the board's UART for its data while the debugger uses another (the user, 2026-11-28; after the debugger milestone). | Later |
 
 Non-functional: the debugger stays small (a target under 300 iCE40 logic
 cells for 8 probes; to be measured), it must not lower the design's maximum
@@ -543,6 +544,9 @@ only saves the user from typing it.
   - Or any two free pins wired to a USB serial adapter (3.3 V), with
     `uplink = { kind = "uart", tx = "...", rx = "..." }`. Every board can use
     the debugger this way.
+  - Later, such an adapter can be a `uart` resource of its own, in the
+    catalog, a custom board or the frontend, named like the board's bridge
+    (R19).
 - **A baud rate the clock can make.** `baud` defaults to 115200. The build
   accepts any rate the clock divides with at least 8 clocks a bit and at
   most 2% error. 1,000,000 is the fastest tested (five boards, see Batches)
