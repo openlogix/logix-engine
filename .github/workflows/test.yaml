@@ -1,6 +1,6 @@
 # Runs all code checks and tests (scripts/test.sh).
 
-name: Test
+name: test
 
 on:
   push:
