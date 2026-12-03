@@ -38,7 +38,7 @@ The same docs are published at [www.openlogix.org/logix-engine](https://www.open
 
 | Document | What it covers |
 | --- | --- |
-| [Tutorial: FPGA design with Logix Engine and Claude Code](docs/tutorial-claude-code.md) | Step by step, from installing the engine to designing, testing and programming a board by prompts |
+| [Tutorial: FPGA design with Logix Engine and an AI agent](docs/tutorial.md) | Step by step, with an AI agent such as Google Antigravity or Claude Code, from installing the engine to designing, testing and programming a board by prompts |
 | [Requirements](docs/requirements.md) | Goals and non-goals, supported platforms, required capabilities, file safety, versioning, error model, phasing and open questions |
 | [Architecture](docs/architecture.md) | The proposed design: components, technology choices, testing, distribution and host code examples |
 | [Tool API](docs/tool-api.md) | The MCP tools, their inputs, outputs and errors |

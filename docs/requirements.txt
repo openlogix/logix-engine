@@ -2,3 +2,5 @@
 mkdocs-material==9.6.14
 # GitHub's callouts (> [!NOTE]), as the tutorial uses them.
 markdown-callouts==0.4.0
+# Redirects from pages' old addresses (mkdocs.yml, plugins).
+mkdocs-redirects==1.2.2

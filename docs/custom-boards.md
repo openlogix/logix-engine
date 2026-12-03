@@ -12,7 +12,7 @@ A custom board can use any of the
 those no supported board has yet. Custom boards add boards, never FPGAs.
 
 This page is for people using the engine with an AI agent, such as in the
-[Claude Code tutorial](tutorial-claude-code.md), and for developers of
+[tutorial](tutorial.md), and for developers of
 frontends. Using Logix IDE? Its
 [Custom boards](https://www.openlogix.org/logix-ide/custom-boards/) page
 says how it does it.

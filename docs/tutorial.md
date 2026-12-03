@@ -1,35 +1,52 @@
-# FPGA Design with Logix Engine and Claude Code
+# FPGA Design with Logix Engine and an AI Agent
 
-In this tutorial, [Claude Code](https://claude.com/claude-code) designs
-hardware for you through Logix Engine. You describe what you want, such as
-"make the LED fade through the colors of the rainbow", and Claude writes the necessary source
-files, builds them, tests them, shows the waveforms and programs the board.
-You don't need to set up a toolchain, write Verilog yourself or even
-understand the Verilog language.
+In this tutorial, an AI agent designs hardware for you through Logix Engine.
+You describe what you want, such as "make the LED fade through the colors of
+the rainbow", and the agent writes the necessary source files, builds them,
+tests them, shows the waveforms and programs the board. You don't need to
+set up a toolchain, write Verilog yourself or even understand the Verilog
+language.
+
+The steps work with any AI agent that can use MCP servers. They show two:
+[Google Antigravity](https://antigravity.google/), which you can use for
+free with a Google account, and
+[Claude Code](https://claude.com/claude-code). Where the agents differ, a
+step has a tab for each: choose yours once, and every tab follows.
 
 > [!TIP]
 > The prompts in this tutorial are in English, but you can write them in any
-> language Claude understands, such as Spanish, German, Hebrew, Japanese or even French.
+> language your agent understands, such as Spanish, German, Hebrew, Japanese or even French.
 
 ## Background
 
 Logix Engine ("the engine" in short) is an open source MCP server that takes
 care of the FPGA design cycle: lint, build, test, simulate and program the
-board. It works with AI agents such as Claude Code, and with regular apps
-such as the [Logix IDE](https://www.openlogix.org/ide/). It downloads the
-open source FPGA tools it needs, and knows about boards, with their FPGAs and
-pins. Logix Engine is part of the [Open Logix](https://www.openlogix.org)
-project.
+board. It works with AI agents, and with regular apps such as the
+[Logix IDE](https://www.openlogix.org/ide/). It downloads the open source
+FPGA tools it needs, and knows about boards, with their FPGAs and pins.
+Logix Engine is part of the [Open Logix](https://www.openlogix.org) project.
 
-![You talk to Claude Code, Claude Code uses Logix Engine and its open source FPGA tools, and the engine programs the FPGA board over USB](images/tutorial-blocks.svg)
+![You talk to your AI agent, the agent uses Logix Engine and its open source FPGA tools, and the engine programs the FPGA board over USB](images/tutorial-blocks.svg)
 
 ## What you need
 
 - **A computer:** a Mac with Apple Silicon (M1 or later), or a 64-bit (x64) PC
   with Windows 10 or 11, or with Linux (such as Ubuntu 22.04 or later).
-- **Claude Code:** installed and signed in to your Claude account, so that
-  `claude` starts it in a terminal (on Windows, in PowerShell). If it isn't installed yet, follow the
-  official [Claude Code installation instructions](https://code.claude.com/docs/en/setup).
+- **An AI agent** that runs in a terminal (on Windows, in PowerShell):
+
+    === "Antigravity"
+
+        The Antigravity CLI, installed and signed in with your Google
+        account (the free plan works), so that `agy` starts it. If it isn't
+        installed yet, follow
+        [Antigravity's instructions](https://antigravity.google/docs/getting-started/).
+
+    === "Claude Code"
+
+        Claude Code, installed and signed in to your Claude account, so that
+        `claude` starts it. If it isn't installed yet, follow the official
+        [Claude Code installation instructions](https://code.claude.com/docs/en/setup).
+
 - **An FPGA board (optional):** one of the [supported boards](https://www.openlogix.org/logix-catalog/boards/)
   (or [your own](tool-api.md#board-specification)), with its USB cable.
   Without one, you can do every step but 9. The examples use the
@@ -48,20 +65,19 @@ echo "a command to run in a terminal"
 **AI prompt:**
 
 ```text
-A prompt to type in Claude Code.
+A prompt to type in your AI agent.
 ```
 
 Type the prompts as they are, or in your own words or language.
 
 Where the steps differ between macOS, Windows and Linux, they have a tab for
-each: choose yours once, and every tab follows. On Windows, the terminal is
-**PowerShell** (Start menu, type `PowerShell`).
+each, as they have for the agents: choose yours once, and every tab follows.
+On Windows, the terminal is **PowerShell** (Start menu, type `PowerShell`).
 
-## 1. Start Claude Code in a new folder
+## 1. Start your agent in a new folder
 
-Make a folder for the tutorial's project, and start Claude Code there. Choose
-your system in the tabs below (macOS, Windows or Linux): every tab on the
-page follows.
+Make a folder for the tutorial's project, and go there. Choose your system
+in the tabs below (macOS, Windows or Linux): every tab on the page follows.
 
 === "macOS"
 
@@ -70,7 +86,6 @@ page follows.
     ```sh
     mkdir -p ~/logix-tutorial
     cd ~/logix-tutorial
-    claude
     ```
 
 === "Windows"
@@ -80,7 +95,6 @@ page follows.
     ```powershell
     mkdir $HOME\logix-tutorial
     cd $HOME\logix-tutorial
-    claude
     ```
 
 === "Linux"
@@ -90,27 +104,45 @@ page follows.
     ```sh
     mkdir -p ~/logix-tutorial
     cd ~/logix-tutorial
+    ```
+
+Then start your agent there:
+
+=== "Antigravity"
+
+    **Terminal command:**
+
+    ```sh
+    agy
+    ```
+
+=== "Claude Code"
+
+    **Terminal command:**
+
+    ```sh
     claude
     ```
 
-If Claude Code asks whether you trust the folder, say yes.
+If the agent asks whether you trust the folder, say yes.
 
-## 2. Let Claude install the engine
+## 2. Let the agent install the engine
 
-Claude installs Logix Engine for you, following this page:
+The agent installs Logix Engine for you, following this page:
 
 **AI prompt:**
 
 ```text
 Install Logix Engine for me. Follow "Install the engine yourself" at
-https://www.openlogix.org/logix-engine/tutorial-claude-code/
+https://www.openlogix.org/logix-engine/tutorial/
 ```
 
-Claude downloads the engine from its Latest release, checks that it runs,
-and connects it to Claude Code. It asks before each command it runs: read
-what it says, and approve. It ends by asking you to restart Claude Code.
+The agent downloads the engine from its Latest release, checks that it
+runs, and connects it to itself. It asks before each command it runs and
+each file it changes: read what it says, and approve. It ends by asking you
+to restart it.
 
-Restart Claude Code, so it connects to the engine. Leave Claude Code:
+Restart the agent, so it connects to the engine. Leave it:
 
 **AI prompt:**
 
@@ -120,11 +152,21 @@ Restart Claude Code, so it connects to the engine. Leave Claude Code:
 
 Then start it again in the same folder:
 
-**Terminal command:**
+=== "Antigravity"
 
-```sh
-claude
-```
+    **Terminal command:**
+
+    ```sh
+    agy
+    ```
+
+=== "Claude Code"
+
+    **Terminal command:**
+
+    ```sh
+    claude
+    ```
 
 Check that it's connected:
 
@@ -135,7 +177,7 @@ Check that it's connected:
 ```
 
 The list shows `logix-engine` as connected. If you'd rather install the
-engine yourself, or Claude gets stuck, follow
+engine yourself, or the agent gets stuck, follow
 [Install the engine yourself](#install-the-engine-yourself) at the end of
 this page, then come back here.
 
@@ -149,14 +191,23 @@ Ask what the engine can do:
 What can Logix Engine do? Keep it short.
 ```
 
-Claude lists the engine's tools: lint, build, test, simulate, program the
+The agent lists the engine's tools: lint, build, test, simulate, program the
 board and more.
 
-> [!IMPORTANT]
-> The first time Claude uses one of the engine's tools, Claude Code asks for
-> permission: choose **"Yes, and don't ask again"** for the `logix-engine`
-> tools, so the rest of the tutorial flows. Claude also asks before it
-> writes files in your folder.
+The agent asks for your permission before it uses the engine's tools and
+before it writes files in your folder. Let it use the engine's tools without
+asking, so the rest of the tutorial flows:
+
+=== "Antigravity"
+
+    Press `y` to allow each tool call. To stop Antigravity asking about the
+    engine's tools, type `/permissions` and add an allow rule for
+    `mcp(logix-engine/*)`.
+
+=== "Claude Code"
+
+    The first time Claude uses one of the engine's tools, choose
+    **"Yes, and don't ask again"** for the `logix-engine` tools.
 
 Now tell the engine to fetch the open source FPGA tools it needs:
 
@@ -168,9 +219,9 @@ Download the FPGA tools the engine needs, and show me the progress.
 
 > [!NOTE]
 > The tools are downloaded into the engine's own folder,
-> `.logix/claude-code/engine-data` in your home folder, and don't change your
-> computer's setup. This takes
-> a minute or two, only the first time.
+> `.logix/antigravity/engine-data` (or `.logix/claude-code/engine-data`) in
+> your home folder, and don't change your computer's setup. This takes a
+> minute or two, only the first time.
 
 ## 4. Choose your board
 
@@ -189,7 +240,7 @@ what's on their pins. Find yours, and ask about it:
 Tell me about the iCESugar v1.5: its FPGA, its clock, its LED and its switches.
 ```
 
-Claude answers from what the engine knows about its [supported boards](https://www.openlogix.org/logix-catalog/boards/): an iCE40 UltraPlus UP5K, a
+The agent answers from what the engine knows about its [supported boards](https://www.openlogix.org/logix-catalog/boards/): an iCE40 UltraPlus UP5K, a
 12 MHz clock on pin 35, an RGB LED that's lit when its pins are low, and 4
 switches, with their pins. It never has to guess a pin.
 To see how two boards differ:
@@ -208,11 +259,11 @@ Compare the iCESugar v1.5 with the iCEBreaker.
 Start a new project here for the iCESugar v1.5: blink the RGB LED in green about once a second. Then build it.
 ```
 
-Claude writes three files and builds them:
+The agent writes three files and builds them:
 
 - `main.v`: the design, a counter whose top bit drives the LED's green pin.
 - `pinout.pcf`: which FPGA pins the design's signals use.
-- `logix.json`: Claude's notes on the project, such as its board.
+- `logix.json`: the agent's notes on the project, such as its board.
 
 The build ends with a bitstream in the `_build/` folder in the project, and
 a short report: how much of the FPGA the design uses, and the fastest clock
@@ -238,7 +289,7 @@ Try it:
   name and width.
 - **Drag** to move the drawing, **scroll** to zoom, and click **Fit** to see
   all of it again.
-- Ask Claude about what you see, such as "What's the block between the
+- Ask the agent about what you see, such as "What's the block between the
   counter and the LED?"
 
 ## 7. Test it
@@ -252,7 +303,7 @@ simulation that checks what the design does:
 Write a testbench that checks the green LED turns on and off at the right times, using a small counter so the test is quick. Run it.
 ```
 
-Claude writes `main_tb.v`, and the test passes. Now see a failure:
+The agent writes `main_tb.v`, and the test passes. Now see a failure:
 
 **AI prompt:**
 
@@ -261,7 +312,7 @@ Change the testbench to expect the LED to turn on one clock cycle too early. Run
 ```
 
 The engine reports the failed check at its line and simulation time, and
-Claude explains what went wrong.
+the agent explains what went wrong.
 
 ## 8. See the signals
 
@@ -289,7 +340,7 @@ Try it:
 - **Cycles** counts time in clock cycles instead of nanoseconds.
 - **Show a signal:** tick its box in the signal list on the left.
 
-Close the window when you're done. The windows also close when Claude Code ends.
+Close the window when you're done. The windows also close when the agent ends.
 
 ## 9. Program the board
 
@@ -301,7 +352,7 @@ Connect the board with its USB cable.
 Is my board connected?
 ```
 
-Claude lists what's connected, and how well each device matches your board.
+The agent lists what's connected, and how well each device matches your board.
 
 === "macOS"
 
@@ -311,7 +362,7 @@ Claude lists what's connected, and how well each device matches your board.
 
     The iCESugar v1.5 needs no driver. Many other boards, such as those with
     an FTDI chip, need the WinUSB driver before the engine can program them,
-    and Claude says so when it lists the devices. Then ask:
+    and the agent says so when it lists the devices. Then ask:
 
     **AI prompt:**
 
@@ -319,15 +370,15 @@ Claude lists what's connected, and how well each device matches your board.
     Install the driver my board needs.
     ```
 
-    Claude explains what changes and asks you first. Then Windows asks
+    The agent explains what changes and asks you first. Then Windows asks
     whether Logix Engine may make changes to your device: choose **Yes**.
     Installing takes a minute or two. To give the board its old driver back
-    later, for the board maker's own tools, ask Claude to remove it.
+    later, for the board maker's own tools, ask the agent to remove it.
 
 === "Linux"
 
     On Linux, your board needs a udev rule that lets your user account open
-    it before the engine can program it. If Claude says it
+    it before the engine can program it. If the agent says it
     can't open the board, ask:
 
     **AI prompt:**
@@ -336,7 +387,7 @@ Claude lists what's connected, and how well each device matches your board.
     Write the udev rule my board needs, and tell me how to install it.
     ```
 
-    Claude writes a rule for your board's USB IDs only, and gives you the
+    The agent writes a rule for your board's USB IDs only, and gives you the
     commands that install it, which ask for your password (`sudo`). Then
     unplug the board and plug it in again.
 
@@ -353,7 +404,7 @@ sentence to real hardware.
 
 ## 10. Change it with prompts
 
-From here on, say what you want, and Claude changes the design in your
+From here on, say what you want, and the agent changes the design in your
 project folder, tests it and programs the board. Try these one at a time,
 and watch the board after each:
 
@@ -391,11 +442,11 @@ Put the rainbow in its own module with a speed parameter, give it its own testbe
 
 > [!TIP]
 > If the board does something you didn't expect, say what you see, such as
-> "the LED is green when it should be red", and let Claude find out why.
+> "the LED is green when it should be red", and let the agent find out why.
 
 ## 11. Ask questions
 
-Claude knows your design and the engine's reports, so ask about either:
+The agent knows your design and the engine's reports, so ask about either:
 
 **AI prompt:**
 
@@ -423,8 +474,8 @@ Why did you choose that counter width? What would happen with a 20-bit counter?
 
 ## 12. When things go wrong
 
-The engine reports problems as data, with their file and line, so Claude can
-fix them:
+The engine reports problems as data, with their file and line, so the agent
+can fix them:
 
 **AI prompt:**
 
@@ -452,8 +503,8 @@ Disconnect the board, then:
 Program the board with the design.
 ```
 
-Claude reports that the board isn't connected, and what to check. Connect it
-again and ask again.
+The agent reports that the board isn't connected, and what to check.
+Connect it again and ask again.
 
 ## 13. Keep going
 
@@ -464,49 +515,123 @@ Some ideas, each one prompt:
 - "Turn the color sequence into a table at the top of main.v that I can edit."
 - "Make the design work on the iCEBreaker too." Then ask what changed.
 
-Start each new design in its own folder, and run `claude` there.
+Start each new design in its own folder, and start your agent there.
 
 ## Clean up
 
-- Build files: ask Claude to clean the build folder, or delete `_build/`.
-- To disconnect the engine from Claude Code:
-  `claude mcp remove --scope user logix-engine`
-- To remove the engine, delete `.logix/claude-code` in your home folder:
-  it holds the engine and its engine folder. On Windows, if Claude installed
-  a WinUSB driver for a board, ask Claude to remove it first. On Linux, if
-  you installed a udev rule for a board, delete its file in
-  `/etc/udev/rules.d/` (with `sudo`).
+- Build files: ask the agent to clean the build folder, or delete `_build/`.
+- To disconnect the engine from your agent:
+
+    === "Antigravity"
+
+        Delete the `logix-engine` entry from `.gemini/config/mcp_config.json`
+        in your home folder.
+
+    === "Claude Code"
+
+        `claude mcp remove --scope user logix-engine`
+
+- To remove the engine, delete your agent's folder in `.logix` in your home
+  folder, `.logix/antigravity` or `.logix/claude-code`: it holds the engine
+  and its engine folder. On Windows, if the agent installed a WinUSB driver
+  for a board, ask it to remove it first. On Linux, if you installed a udev
+  rule for a board, delete its file in `/etc/udev/rules.d/` (with `sudo`).
 
 ## Install the engine yourself
 
-These are the steps Claude follows in step 2, if you'd rather do them
-yourself. Claude: run them for the user, on their computer, then ask them to
-restart Claude Code.
+These are the steps the agent follows in step 2, if you'd rather do them
+yourself. Agent: run them for the user, on their computer, then ask them to
+restart you.
+
+Each agent gets its own folder in `.logix` in your home folder, where the
+engine goes: `antigravity` for Antigravity, `claude-code` for Claude Code
+(for another agent, a short name of its own, such as `my-agent`).
 
 1. **Install the engine.** Open the engine's
     [**Latest** release](https://github.com/openlogix/logix-engine/releases/latest)
-    and follow all the steps for your system on that page. They unpack the
-    engine into `.logix/claude-code/engine-program` in your home folder, check
-    that it runs,
-    and connect it to Claude Code. They say exactly what that release needs,
-    such as a step for files that aren't signed yet. Newer pre-releases on the
+    and follow the steps for your system on that page. They unpack the
+    engine into `.logix/claude-code/engine-program` in your home folder,
+    check that it runs, and connect it to Claude Code. They say exactly what
+    that release needs, such as a step for files that aren't signed yet.
+    Newer pre-releases on the
     [releases page](https://github.com/openlogix/logix-engine/releases) are
     development builds.
 
-2. **Restart Claude Code**, so it connects to the engine: `/exit`, then
-    `claude` in the project folder.
+    === "Antigravity"
+
+        Take steps 1 to 3 with `antigravity` in place of `claude-code`, so
+        the engine goes into `.logix/antigravity/engine-program`. In place
+        of the step that connects it to Claude Code, add the engine to
+        Antigravity's MCP servers, in `.gemini/config/mcp_config.json` in
+        your home folder: make the file if it isn't there, and keep any
+        servers it already has. Write full paths, with your home folder in
+        place of `<home>` (JSON doesn't understand `~` or `$HOME`):
+
+        === "macOS"
+
+            ```json
+            {
+              "mcpServers": {
+                "logix-engine": {
+                  "command": "<home>/.logix/antigravity/engine-program/logix-engine",
+                  "args": ["--engine-folder", "<home>/.logix/antigravity/engine-data"]
+                }
+              }
+            }
+            ```
+
+            Your home folder is `/Users/` and your user name.
+
+        === "Windows"
+
+            ```json
+            {
+              "mcpServers": {
+                "logix-engine": {
+                  "command": "<home>\\.logix\\antigravity\\engine-program\\logix-engine.exe",
+                  "args": ["--engine-folder", "<home>\\.logix\\antigravity\\engine-data"]
+                }
+              }
+            }
+            ```
+
+            Your home folder is `C:\Users\` and your user name. Write each
+            `\` twice, as JSON needs.
+
+        === "Linux"
+
+            ```json
+            {
+              "mcpServers": {
+                "logix-engine": {
+                  "command": "<home>/.logix/antigravity/engine-program/logix-engine",
+                  "args": ["--engine-folder", "<home>/.logix/antigravity/engine-data"]
+                }
+              }
+            }
+            ```
+
+            Your home folder is `/home/` and your user name.
+
+    === "Claude Code"
+
+        Take all the steps as they are.
+
+2. **Restart the agent**, so it connects to the engine: `/exit`, then start
+    it again in the project folder.
 
 The engine keeps the FPGA tools it downloads, and its logs, in its engine
-folder, `.logix/claude-code/engine-data` in your home folder. Each Claude Code
-session's logs are in a folder of their own in its `logs` folder, named by
-the session's start time.
+folder, `engine-data` in the agent's folder, such as
+`.logix/antigravity/engine-data` in your home folder. Each session's logs
+are in a folder of their own in its `logs` folder, named by the session's
+start time.
 
 ## Learn more
 
 - [Logix Engine](https://www.openlogix.org/engine/): what it is and where
   it's going.
-- [Tool API](tool-api.md): every tool Claude used here, for writing your own
-  frontend or agent.
+- [Tool API](tool-api.md): every tool the agent used here, for writing your
+  own frontend or agent.
 - [Logix IDE](https://www.openlogix.org/ide/): the same engine in an app,
   the Arduino experience, for FPGAs.
 - [Supported boards](https://www.openlogix.org/logix-catalog/boards/) and [supported FPGAs](https://www.openlogix.org/logix-catalog/fpgas/): what the engine

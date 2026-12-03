@@ -25,7 +25,7 @@ MIT or Apache 2.0.
 
 | Page | What it covers |
 | --- | --- |
-| [Tutorial: Claude Code](tutorial-claude-code.md) | Step by step, from installing the engine to designing, testing and programming a board by prompts |
+| [Tutorial](tutorial.md) | Step by step, with an AI agent such as Google Antigravity or Claude Code, from installing the engine to designing, testing and programming a board by prompts |
 | [Custom boards](custom-boards.md) | Adding a board that isn't one of the supported boards, step by step, by hand or with an AI agent |
 | [Tool API](tool-api.md) | Every tool, its inputs, outputs and errors, and recipes for frontend developers |
 | [Command line](command-line.md) | Launch arguments and logging |

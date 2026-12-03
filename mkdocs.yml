@@ -63,6 +63,10 @@ extra_javascript:
 
 plugins:
   - search
+  # The tutorial's address before it covered every AI agent (2026-12-02).
+  - redirects:
+      redirect_maps:
+        tutorial-claude-code.md: tutorial.md
 
 markdown_extensions:
   - admonition
@@ -78,7 +82,7 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - "Tutorial: Claude Code": tutorial-claude-code.md
+  - Tutorial: tutorial.md
   - Custom boards: custom-boards.md
   - Tool API: tool-api.md
   - Debugger: debugger.md
