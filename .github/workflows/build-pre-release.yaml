@@ -138,7 +138,7 @@ jobs:
              claude mcp add -s user logix-engine -- ~/.logix/claude-code/engine-program/logix-engine --engine-folder ~/.logix/claude-code/engine-data
              \`\`\`
 
-          You can then delete the downloaded file. On its first use, the engine downloads the FPGA tools it needs into its engine folder, \`~/.logix/claude-code/engine-data\`, which also holds its logs. To update, quit Claude Code, delete \`~/.logix/claude-code/engine-program\` and repeat steps 1 to 3. To uninstall, run \`claude mcp remove -s user logix-engine\` and delete \`~/.logix/claude-code\`.
+          You can then delete the downloaded file. On its first use, the engine downloads the FPGA tools it needs into its engine folder, \`~/.logix/claude-code/engine-data\`, which also holds its logs. To update, quit Claude Code, delete \`~/.logix/claude-code/engine-program\` and repeat steps 1 to 3. To uninstall, run \`claude mcp remove -s user logix-engine\` and delete \`~/.logix/claude-code\`. For another AI agent, take the same steps with its own folder in place of \`claude-code\`, such as \`antigravity\`, and add the engine the way that agent adds an MCP server.
 
           EOF
           win="logix-engine-windows-x86-64-${PACKAGE_TAG}.tgz"
@@ -161,7 +161,7 @@ jobs:
              claude mcp add -s user logix-engine '--' \$HOME\\.logix\\claude-code\\engine-program\\logix-engine.exe --engine-folder \$HOME\\.logix\\claude-code\\engine-data
              \`\`\`
 
-          You can then delete the downloaded file. On its first use, the engine downloads the FPGA tools it needs into its engine folder, \`.logix\\claude-code\\engine-data\` in your user folder, which also holds its logs. To update, quit Claude Code, delete \`.logix\\claude-code\\engine-program\` and repeat steps 1 to 3. To uninstall, run \`claude mcp remove -s user logix-engine\` and delete \`.logix\\claude-code\`.
+          You can then delete the downloaded file. On its first use, the engine downloads the FPGA tools it needs into its engine folder, \`.logix\\claude-code\\engine-data\` in your user folder, which also holds its logs. To update, quit Claude Code, delete \`.logix\\claude-code\\engine-program\` and repeat steps 1 to 3. To uninstall, run \`claude mcp remove -s user logix-engine\` and delete \`.logix\\claude-code\`. For another AI agent, take the same steps with its own folder in place of \`claude-code\`, such as \`antigravity\`, and add the engine the way that agent adds an MCP server.
 
           EOF
           lin="logix-engine-linux-x86-64-${PACKAGE_TAG}.tgz"
@@ -183,7 +183,7 @@ jobs:
              claude mcp add -s user logix-engine -- ~/.logix/claude-code/engine-program/logix-engine --engine-folder ~/.logix/claude-code/engine-data
              \`\`\`
 
-          You can then delete the downloaded file. On its first use, the engine downloads the FPGA tools it needs into its engine folder, \`~/.logix/claude-code/engine-data\`, which also holds its logs. To update, quit Claude Code, delete \`~/.logix/claude-code/engine-program\` and repeat steps 1 to 3. To uninstall, run \`claude mcp remove -s user logix-engine\` and delete \`~/.logix/claude-code\`.
+          You can then delete the downloaded file. On its first use, the engine downloads the FPGA tools it needs into its engine folder, \`~/.logix/claude-code/engine-data\`, which also holds its logs. To update, quit Claude Code, delete \`~/.logix/claude-code/engine-program\` and repeat steps 1 to 3. To uninstall, run \`claude mcp remove -s user logix-engine\` and delete \`~/.logix/claude-code\`. For another AI agent, take the same steps with its own folder in place of \`claude-code\`, such as \`antigravity\`, and add the engine the way that agent adds an MCP server.
           EOF
           # A line before, between and after the platforms' sections, so
           # each is easy to find (the user's request, 2026-11-17).

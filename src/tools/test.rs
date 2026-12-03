@@ -24,7 +24,9 @@ impl EngineTool for Test {
         common testbench assertion macros (*** ASSERTION FAILED or ERROR at file:line); it must end \
         with $finish, and must not \
         call $dumpfile, since the engine sets where its waveform goes (call $dumpvars to \
-        write one). Every listed testbench runs, even after one fails; \
+        write one). Report a failed check with $error (expected and actual values) and keep \
+        going; use $fatal only when going on makes no sense, since it ends the run and the \
+        waveform there even in simulate. Every listed testbench runs, even after one fails; \
         each stops at its first failure unless stop_at_first_failure is false. A failing testbench is \
         the result, not an error: passed is false, and each testbench's diagnostics and output \
         say why. Compile errors are a design error with diagnostics at file and line. The \

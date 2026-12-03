@@ -21,7 +21,7 @@ impl EngineTool for CleanLogs {
     const DESCRIPTION: &'static str = "Deletes a host's old log session folders, by the policy \
         the Logix Engine uses for its own logs. A host that keeps its logs in session folders \
         (one folder per run, named <yyyymmdd>-<hhmmss>-<pid>, holding only .log files) calls it \
-        with its logs folder, such as /home/user/.myhost/logs, usually once at startup, and names \
+        with its logs folder, such as /home/user/.logix/myhost/logs, usually once at startup, and names \
         its current session folder in keep. The newest 10 session folders are kept, at most \
         100 MB in all, none older than 30 days; folders changed in the last 24 hours (a program \
         in them may still run), the ones in keep, and anything that isn't a session folder are \

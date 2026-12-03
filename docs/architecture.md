@@ -97,7 +97,7 @@ from mcp.client.stdio import stdio_client
 # Launch the engine as a child process, passing its engine folder.
 ENGINE = StdioServerParameters(
     command="logix-engine",                      # engine binary bundled with the tool
-    args=["--engine-folder", os.path.expanduser("~/.myhost/engine")],
+    args=["--engine-folder", os.path.expanduser("~/.logix/myhost/engine-data")],
 )
 
 async def on_progress(progress, total, message):

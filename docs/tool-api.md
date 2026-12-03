@@ -570,7 +570,7 @@ To stop a testbench, the engine asks vvp to exit, which writes out the waveform 
 These are the Logix Engine's guidelines for testbenches. The engine defines the macro `LOGIX_SIM`: 0 in `test` and `lint`, 1 in `simulate`. Assertion failure lines count as failures.
 
 1. **Report a failure with `$error`, then keep going.** Put the expected and actual values in the message. The engine reads `$error` with its file, line and simulation time, and decides whether to stop.
-2. **Use `$fatal` only when going on makes no sense,** such as a missing data file. It stops the run in both modes.
+2. **Use `$fatal` only when going on makes no sense,** such as a missing data file. It stops the run in both modes, so `simulate`'s waveform ends there and the checks after it never run: with `$error`, `simulate` runs to the end and shows every failure, and `test` still stops at the first one.
 3. **Don't check the mode.** No ``if (!`LOGIX_SIM) $fatal``: the engine stops `test` at the first failure and lets `simulate` run to the end.
 4. **End with `$finish`.** A testbench that runs out of things to do without it fails, and one that never ends is stopped by a limit (Runs that don't end) and fails.
 5. **Call `$dumpvars(0, <testbench module>)` at the start** to write a waveform, and **never call `$dumpfile`**: the engine decides where the waveform goes.
@@ -1236,18 +1236,18 @@ Output:
   "platform": "darwin-arm64",
   "operating_system": "macOS 26.5",
   "engine_commit": "a1b2c3d",
-  "engine_folder": "/Users/user/.myhost/engine",
+  "engine_folder": "/Users/user/.logix/myhost/engine-data",
   "auto_download": true,
-  "command_line": ["--engine-folder", "/Users/user/.myhost/engine"],
-  "log_file": "/Users/user/.myhost/logs/20261201-093000-4120/myhost.engine.log",
+  "command_line": ["--engine-folder", "/Users/user/.logix/myhost/engine-data"],
+  "log_file": "/Users/user/.logix/myhost/logs/20261201-093000-4120/myhost.engine.log",
   "packages": [
     { "name": "logix-catalog", "version": "2026.11.10", "status": "ready" },
     { "name": "logix-core", "version": "2026.11.10", "status": "ready", "components": [
-      { "name": "verible", "description": "CHIPS Alliance Verible: the Verilog formatter and language server", "bin_folder": "/Users/user/.myhost/engine/packages/logix-core/2026-11-10/verible/bin" }
+      { "name": "verible", "description": "CHIPS Alliance Verible: the Verilog formatter and language server", "bin_folder": "/Users/user/.logix/myhost/engine-data/packages/logix-core/2026-11-10/verible/bin" }
     ] }
   ],
   "language_server": {
-    "command": "/Users/user/.myhost/engine/packages/logix-core/2026-11-10/verible/bin/verible-verilog-ls",
+    "command": "/Users/user/.logix/myhost/engine-data/packages/logix-core/2026-11-10/verible/bin/verible-verilog-ls",
     "args": ["--ruleset=none", "--lsp_enable_hover=true"],
     "env": {}
   },
@@ -1442,7 +1442,7 @@ The logs folder's last folder name must be `logs`, as given and after resolving 
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `logs_folder` | absolute path | Yes | The host's logs folder, the parent of its session folders, such as `/home/user/.myhost/logs` |
+| `logs_folder` | absolute path | Yes | The host's logs folder, the parent of its session folders, such as `/home/user/.logix/myhost/logs` |
 | `keep` | list of absolute paths | No | Session folders never to delete, such as the host's current session. Omitted means none beyond the policy's own |
 
 **Table 44.** clean_logs tool outputs
@@ -1458,13 +1458,13 @@ The logs folder's last folder name must be `logs`, as given and after resolving 
 Input:
 
 ```json
-{ "logs_folder": "/home/user/.myhost/logs", "keep": ["/home/user/.myhost/logs/20261201-093000-4120"] }
+{ "logs_folder": "/home/user/.logix/myhost/logs", "keep": ["/home/user/.logix/myhost/logs/20261201-093000-4120"] }
 ```
 
 Output:
 
 ```json
-{ "deleted": ["/home/user/.myhost/logs/20261020-081500-3311"] }
+{ "deleted": ["/home/user/.logix/myhost/logs/20261020-081500-3311"] }
 ```
 
 ## Serial ports
