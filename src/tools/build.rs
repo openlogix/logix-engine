@@ -108,11 +108,16 @@ pub struct BuildInput {
     pub lint: bool,
     /// A debug build: the Logix debugger inserted into the design, so a
     /// host can watch and drive its nets on the board while it runs
-    /// (open_debug, read_debug, write_debug; docs/debugger.md). The debug
-    /// file, relative to the source folder, such as debug.toml: the nets to
-    /// watch and drive, by instance path from the top module (list_nets
-    /// lists them), and the clock the debugger runs on. The debugger talks
-    /// over the board's UART, so the design must not use its pins. The
+    /// (open_debug, read_debug, write_debug;
+    /// https://www.openlogix.org/logix-engine/debugger/ describes the
+    /// file). The debug file, relative to the source folder, such as
+    /// debug.toml: the nets to watch and drive, by instance path from the
+    /// top module (list_nets lists them), the clock the debugger runs on,
+    /// and uplink, where the debugger talks to the host: a UART of the
+    /// board by its resource name (resource), or two FPGA pins (tx, rx)
+    /// for a USB serial adapter, at baud (default 115200). The design must
+    /// not use the uplink's pins. An optional [panel] table holds the debug
+    /// panel's settings (refresh_ms, window_s); it costs no logic. The
     /// sources are unchanged; the build writes debug_map.json next to the
     /// bitstream and returns debug. Use a build folder of its own, such as
     /// _build_debug, so a normal build keeps its own. Omitted means a

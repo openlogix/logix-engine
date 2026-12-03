@@ -918,7 +918,7 @@ Hosts show the level, in their own words, and compare levels (weak < possible < 
 | --- | --- | --- | --- |
 | `custom_boards_folder` | custom boards folder | No | The host's own boards (see Board specification), matched as well as the catalog's. Omitted means none |
 | `display_paths` | display paths | No | How to name paths in what people read. Omitted means as the request gave them (see Display paths) |
-| `build_folder` | build folder path | No | A successful build's folder. When given, only the devices that fit the build's board in its board variant are listed, in `devices` and `unreachable`, each with `build_match`, strongest first: the devices `program_board` can program that build into. The board comes from the build record, so it works for custom boards too |
+| `build_folder` | build folder path | No | A successful build's folder. When given, only the devices that fit the build's board in its board variant are listed, in `devices` and `unreachable`, each with `build_match`, strongest first: the devices `program_board` can program that build into. Their `boards` then hold the build's board alone (since 2026-12-02; they listed every board with the device's USB IDs). The board comes from the build record, so it works for custom boards too |
 | `board` | board ID | No | The board the user has chosen, such as the one selected in a frontend's toolbar (a catalog board or one in `custom_boards_folder`). A device that may be it is named as it in `who`, in its `driver` texts and in `note`, `status` says whether it's connected, and, without `build_folder`, devices (and unreachable ones) are listed in this order: those that may be this board, then those that may be other boards, then the rest, in scan order within each. Omitted means none |
 
 **Table 12.** list_devices tool outputs
@@ -1545,9 +1545,9 @@ Four tools give frontends and AI agents a board's serial port, such as its UART 
 
 ## Debugging a design on the board
 
-A debug build adds a small debugger, the Logix debugger, to the user's design, so a frontend or an AI agent can watch and drive chosen nets while the design runs on the board, over the board's USB serial port. A debug file, `debug.toml`, names the nets; `build` with `debug_file` inserts the debugger and its UART; the session tools then talk to it. The design itself is unchanged: the same sources build normally without `debug_file`. [The debugger's design](debugger.md) owns the file format, the debug map, the protocol and the hardware.
+A debug build adds a small debugger, the Logix debugger, to the user's design, so a frontend or an AI agent can watch and drive chosen nets while the design runs on the board, over the board's USB serial port. A debug file, `debug.toml`, names the nets, the clock the debugger runs on and its `uplink`, where it talks to the host: a UART of the board by its resource name, or two FPGA pins for a USB serial adapter; an optional `[panel]` table holds the debug panel's settings. `build` with `debug_file` inserts the debugger and its UART; the session tools then talk to it. The design itself is unchanged: the same sources build normally without `debug_file`. [The debugger's design](debugger.md) (https://www.openlogix.org/logix-engine/debugger/, the address the tool descriptions give) owns the file format, the debug map, the protocol and the hardware.
 
-**The flow.** `list_nets` lists the design's nets, for a host to offer to choose from; the host writes the debug file; `build` with `debug_file` builds the debug build, and `program_board` programs its bitstream; `open_debug` opens a session on the board's serial port, which checks that the board runs this build (its build ID); `read_debug` reads the watched nets in one snapshot and `write_debug` drives, releases or pulses the driven ones; `close_debug` releases everything and ends the session. `open_debug_panel` gives a page that does the same interactively.
+**The flow.** `list_nets` lists the design's nets, for a host to offer to choose from; the host writes the debug file; `build` with `debug_file` builds the debug build, and `program_board` programs its bitstream; `open_debug` opens a session on the board's device (its serial port: the engine picks the uplink's UART, or the host names a port), which checks that the board runs this build (its build ID); `read_debug` reads the watched nets in one snapshot and `write_debug` drives, releases or pulses the driven ones; `close_debug` releases everything and ends the session. `open_debug_panel` gives a page that does the same interactively.
 
 **Sessions** live in the engine, as serial sessions do, until `close_debug` or until the engine exits. The debugger owns the port while a session is open, so `open_serial` on the same port is refused. With `device`, a session finds its port again after the board is unplugged, even under another name. While `program_board` writes the board, its debug sessions close their ports and refuse reads and writes with a setup error; the next read or write after it reopens the port and checks the build ID again, so the same build goes on (with every override released, since the board restarted) and another build is refused.
 
@@ -1571,15 +1571,15 @@ A debug build adds a small debugger, the Logix debugger, to the user's design, s
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `build_folder` | absolute path | Yes | The debug build's folder, with its `debug_map.json` |
-| `port` | text | Yes | The board's serial port, such as a device's `serial_port` from `list_devices` |
-| `device` | device ID | No | The device the port is on, as for `open_serial` |
+| `port` | text | No | The serial port, such as one of a device's `serial_ports` from `list_devices`. Omitted means the port of `device`'s UART that the debug file's `uplink` names, picked as `list_devices` picks a device's `serial_port` (since 2026-12-02; it was required). Required without `device`, and when the uplink is on pins (a USB serial adapter's port): a request error says so |
+| `device` | device ID | No | The board's device, as for `open_serial`: the session then finds its port again after an unplug. Required without `port` |
 
 **Table 58.** open_debug tool outputs
 
 | Field | Type | Description |
 | --- | --- | --- |
 | `session` | text | The session's ID, for the other debug tools |
-| `port`, `device` | text | The port opened, and the device given |
+| `port`, `device` | text | The port opened (the request's, or the one the engine picked), and the device given |
 | `build_id` | text | The build ID the board's debugger reported, which matches the debug map |
 | `drive`, `watch` | list of objects | What can be driven and watched: each net's `name` (as the debug file names it, or its own name there), `net`, `width`, and, when the debug file gives them, `format` (its format for showing it) and `color` (its row's color, since 2026-11-28) |
 
@@ -1592,18 +1592,21 @@ A debug build adds a small debugger, the Logix debugger, to the user's design, s
 | `write_debug` | `name` | text | Yes | A driven net |
 | `write_debug` | `value` | integer or text | No | The value to drive (a number, or text such as `0x1f`). Required unless `release` |
 | `write_debug` | `release` | boolean | No | Give the net back to the design. Defaults to false |
-| `write_debug` | `pulse` | boolean | No | For a one-bit net: flip it for one clock, then leave it as it was. Defaults to false |
+| `write_debug` | `pulse` | boolean | No | For a one-bit net: invert its value for one clock cycle of the debugger's clock, whether driven or released, then leave it as it was (driven at its value, or released to the design). Defaults to false. A `value` instead holds the net at that value until `release` |
 
 **Table 60.** read_debug and write_debug tool outputs
 
 | Tool | Field | Type | Description |
 | --- | --- | --- | --- |
 | `read_debug` | `values` | list of objects | One snapshot: each net's `name`, `net`, `width`, `value` (a number, when it has 53 bits or fewer), `hex` (such as `0x5b8d7f`) and `bits` (most significant first) |
-| `write_debug` | `name`, `driven`, `hex` | | The net, whether the debugger drives it now, and the value it drives, read back from the board (omitted when released) |
+| both | `time_ms` | integer | When the snapshot was read, or the write done: milliseconds since `open_debug`, by the host's clock (since 2026-12-02). Within a few milliseconds, the serial link's delay; there is no clock cycle count |
+| `write_debug` | `name`, `net`, `width`, `driven` | | The net, as `read_debug` gives it, and whether the debugger drives it now |
+| `write_debug` | `value`, `hex`, `bits` | | The value it drives, read back from the board, as `read_debug` gives values; omitted when released (`hex` since the first version, the others since 2026-12-02) |
+| `write_debug` | `pulsed` | boolean | True for a pulse; omitted otherwise (since 2026-12-02) |
 
 `close_debug` takes `session` and returns `released`, false when the overrides couldn't be released (such as with the board unplugged). `open_debug_panel` takes `session` and `open` (default true: open it in the browser) and returns `url` and `opened`: the panel's page, served by the engine on 127.0.0.1 with a random token in its address, which shows the watched nets live and drives the driven ones through the same session. A host that shows pages itself passes `open` false and shows `url`. It's to become a Logix Viewer app of its own.
 
-**Errors:** request errors for an unknown session or net, a value that doesn't fit, or a pulse on a net wider than one bit; setup errors when the port can't be opened, while the board is programmed, or when the board runs another build (build the debug build again and program it); design errors from the debug build for a debug file that names a net the design doesn't have, or a board with no UART the debugger can use.
+**Errors:** request errors for an unknown session or net, `open_debug` without `port` when the uplink is on pins or without `device`, a value that doesn't fit, or a pulse on a net wider than one bit; setup errors when the port can't be opened, when `open_debug` without `port` can't find the device or tell its port (give `port`), while the board is programmed, or when the board runs another build (build the debug build again and program it); design errors from the debug build for a debug file that names a net the design doesn't have, or a board with no UART the debugger can use.
 
 ## open_waveform tool
 

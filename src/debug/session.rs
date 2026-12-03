@@ -45,6 +45,13 @@ struct Session {
     /// Set while program_board writes the board: the port stays closed,
     /// and reads and writes are refused, until it's done (Pause).
     paused: bool,
+    /// When open_debug opened it: results' time_ms count from here.
+    opened: Instant,
+}
+
+/// Milliseconds since the session opened, by the host's clock.
+fn elapsed_ms(s: &Session) -> u64 {
+    s.opened.elapsed().as_millis() as u64
 }
 
 fn sessions() -> &'static Mutex<BTreeMap<String, Session>> {
@@ -416,15 +423,18 @@ pub struct DebugOpen;
 impl EngineTool for DebugOpen {
     const NAME: &'static str = "open_debug";
     const DESCRIPTION: &'static str = "Opens a debug session with the Logix debugger on a board, \
-        for a build made by build with debug_file and programmed with program_board. Give the build \
-        folder (its debug_map.json names the nets) and the board's serial port (a device's \
-        serial_port from list_devices). Give device too (its id from list_devices): then the \
-        session finds the port again when the board is plugged back in, even under another \
-        name. Checks that the board runs that very build, by its build ID, and refuses \
-        another. Opening releases every override, so the design runs on \
-        its own. The debugger owns the port while the session is open: don't open a serial \
-        session on it too. program_board on the board pauses the session, which reconnects \
-        after and checks the build again.";
+        for a build made by build with debug_file and programmed with program_board \
+        (https://www.openlogix.org/logix-engine/debugger/). Give the build folder (its \
+        debug_map.json names the nets) and device, the board's id from list_devices: the engine \
+        opens the serial port of the board's UART that the debug file's uplink names, and the \
+        result says which. Give port instead, or too, for another port, such as a USB serial \
+        adapter's when the uplink is on header pins. With device, the session finds the port again \
+        when the board is plugged back in, even under another name. Checks that the board runs \
+        that very build, by its build ID, and refuses another. Opening releases every override, \
+        so the design runs on its own. The debugger owns the port while the session is open: \
+        don't open a serial session on it too. program_board on the board pauses the session, \
+        which reconnects after and checks the build again. Results' time_ms count \
+        milliseconds from the opening, by this computer's clock.";
     const READ_ONLY: bool = false;
     type Input = DebugOpenInput;
     type Output = DebugOpenOutput;
@@ -435,11 +445,16 @@ impl EngineTool for DebugOpen {
 pub struct DebugOpenInput {
     /// The debug build's folder, as an absolute path.
     pub build_folder: String,
-    /// The serial port, such as /dev/cu.usbmodem1102 or COM5.
-    pub port: String,
-    /// The device the port belongs to, by its id from list_devices, so the
-    /// session finds the port again after the board is unplugged, even
-    /// under another name. Omitted means the port alone.
+    /// The serial port, such as /dev/cu.usbmodem1102 or COM5. Omitted means
+    /// the port of device's UART that the debug file's uplink names;
+    /// required without device, or when the uplink is on pins (a USB
+    /// serial adapter's port).
+    #[serde(default)]
+    pub port: Option<String>,
+    /// The board's device, by its id from list_devices: the engine opens
+    /// its UART when port is omitted, and the session finds the port again
+    /// after the board is unplugged, even under another name. Omitted
+    /// means port alone.
     #[serde(default)]
     pub device: Option<String>,
 }
@@ -448,6 +463,8 @@ pub struct DebugOpenInput {
 pub struct DebugOpenOutput {
     /// The session's ID, for the other debug tools.
     pub session: String,
+    /// The serial port the session opened: the request's, or the one the
+    /// engine picked for device.
     pub port: String,
     /// The device given, whose port the session follows.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -475,6 +492,38 @@ pub struct NetInfo {
 
 static NEXT: AtomicU32 = AtomicU32::new(1);
 
+/// The serial port of `device`'s UART that the debug map's uplink names,
+/// found as list_devices finds a device's serial_port: by the UART's USB
+/// interface in the build's board, else the device's only port.
+fn device_uart(build_folder: &str, map: &DebugMap, device: &str) -> Result<String, ToolError> {
+    let give_port = "Give port: the serial port to use, such as one of the device's \
+        serial_ports from list_devices.";
+    let Some(resource) = &map.uplink_resource else {
+        return Err(ToolError::request(format!(
+            "The debug file's uplink is on pins {} and {}, not a UART of the board, so the engine can't tell its serial port. {give_port}",
+            map.tx_pin, map.rx_pin
+        )));
+    };
+    let (_, record) = crate::tools::program_board::read_build(build_folder)?;
+    let interface = match record.board.resources.get(resource.as_str()) {
+        Some(crate::resources::Resource::Uart(u)) => u.usb_interface,
+        _ => None,
+    };
+    let devices = crate::devices::scan()?;
+    let Some(index) = devices.iter().position(|d| d.id == device) else {
+        return Err(ToolError::setup(format!(
+            "device: {device:?} isn't connected. List the devices again with list_devices: the board may have been unplugged, or moved to another USB port."
+        )));
+    };
+    let ports = crate::serial::ports_of_devices(&devices, &usb_ports());
+    crate::serial::uart_port(&ports[index], interface).ok_or_else(|| {
+        ToolError::setup(format!(
+            "Can't tell which serial port of {} is the board's {resource}. {give_port}",
+            devices[index].who
+        ))
+    })
+}
+
 pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
     let folder = PathBuf::from(&input.build_folder);
     if !folder.is_absolute() {
@@ -500,6 +549,19 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
             protocol::PROTOCOL_VERSION
         )));
     }
+    let port_name = match (&input.port, &input.device) {
+        (Some(port), _) => port.clone(),
+        (None, Some(device)) => device_uart(&input.build_folder, &map, device)?,
+        (None, None) => {
+            return Err(ToolError::request(
+                "Give device (the board's id from list_devices), or port.",
+            ));
+        }
+    };
+    let input = DebugOpenInput {
+        port: Some(port_name.clone()),
+        ..input
+    };
     // The port's own key and USB interface, as the serial port list reports
     // them (its serial number may differ from the device ID's), as the
     // engine's open_serial finds them.
@@ -508,7 +570,7 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
             let device = device_key(id)?;
             usb_ports()
                 .into_iter()
-                .find(|(k, p)| k.vid == device.vid && k.pid == device.pid && p.port == input.port)
+                .find(|(k, p)| k.vid == device.vid && k.pid == device.pid && p.port == port_name)
                 .map(|(k, p)| (k, p.interface))
         }
         None => None,
@@ -517,18 +579,18 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
         let all = sessions().lock().unwrap_or_else(|e| e.into_inner());
         if let Some((id, _)) = all
             .iter()
-            .find(|(_, s)| lock::same_port(&s.port_name, &input.port))
+            .find(|(_, s)| lock::same_port(&s.port_name, &port_name))
         {
             return Err(ToolError::request(format!(
                 "Debug session {id} already has {}: use it, or close it first.",
-                input.port
+                port_name
             )));
         }
     }
-    let port_lock = lock::take(&input.port).map_err(|h| {
+    let port_lock = lock::take(&port_name).map_err(|h| {
         ToolError::setup(format!(
             "{} is in a debug session in another program{}.",
-            input.port,
+            port_name,
             h.process()
         ))
         .with_details(
@@ -536,11 +598,11 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
              debug_panel.py, or call close_debug in the program that opened it.",
         )
     })?;
-    let port = serialport::new(&input.port, map.baud)
+    let port = serialport::new(&port_name, map.baud)
         .timeout(Duration::from_millis(20))
         .open()
         .map_err(|e| {
-            ToolError::setup(format!("Can't open {}: {e}", input.port)).with_details(
+            ToolError::setup(format!("Can't open {port_name}: {e}")).with_details(
                 "Check the port with list_devices, and that no serial session (close_serial) \
                  or other program has it.",
             )
@@ -548,13 +610,14 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
     let mut s = Session {
         port: Some(port),
         reconnected: false,
-        port_name: input.port.clone(),
+        port_name: port_name.clone(),
         wr: vec![false; map.write_bits],
         en: vec![false; map.enables],
         map,
         _lock: port_lock,
         owner,
         paused: false,
+        opened: Instant::now(),
     };
     let board_id = match board_build(&mut s)? {
         Ok(id) => id,
@@ -571,7 +634,7 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
     reset(&mut s)?;
     let out = DebugOpenOutput {
         session: String::new(),
-        port: input.port.clone(),
+        port: port_name.clone(),
         device: input.device.clone(),
         build_id: board_id,
         watch: s
@@ -616,7 +679,9 @@ impl EngineTool for DebugRead {
     const DESCRIPTION: &'static str = "Reads nets of the running design through a debug \
         session, all in one snapshot taken in a single clock cycle. Give the watched names to \
         read (from open_debug), or none for all. Each value comes as bits (most significant \
-        first), as hex and, up to 53 bits, as a number.";
+        first), as hex and, up to 53 bits, as a number. time_ms is when the snapshot was \
+        read, in milliseconds since open_debug by this computer's clock (within a few \
+        milliseconds: the serial link's delay).";
     const READ_ONLY: bool = true;
     type Input = DebugReadInput;
     type Output = DebugReadOutput;
@@ -634,6 +699,9 @@ pub struct DebugReadInput {
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct DebugReadOutput {
+    /// When the snapshot was read: milliseconds since open_debug, by this
+    /// computer's clock.
+    pub time_ms: u64,
     pub values: Vec<NetValue>,
 }
 
@@ -679,8 +747,10 @@ pub fn read(input: DebugReadInput) -> Result<DebugReadOutput, ToolError> {
         let replies = transact_many(s, &frames)?;
         let build = info_build(s, &replies[0])?;
         build_ok(s, build)?;
+        let time_ms = elapsed_ms(s);
         let bytes = take_read(s, &replies[1])?;
         Ok(DebugReadOutput {
+            time_ms,
             values: wanted
                 .into_iter()
                 .map(|i| {
@@ -728,10 +798,13 @@ pub struct DebugWrite;
 impl EngineTool for DebugWrite {
     const NAME: &'static str = "write_debug";
     const DESCRIPTION: &'static str = "Drives a net of the running design through a debug \
-        session: one of its drive names from open_debug. Writing takes the net over from the \
-        design until release; release gives it back. The value is a number, or a string in hex (0x..), binary (0b..) \
-        or decimal, and must fit the net's width. pulse, for a one-bit net, flips its value for one \
-        clock, whether it is driven or released, and leaves it as it was.";
+        session: one of its drive names from open_debug. value takes the net over from the \
+        design and holds it at that value until release gives it back. The value is a number, \
+        or a string in hex (0x..), binary (0b..) or decimal, and must fit the net's width. \
+        pulse, for a one-bit net, inverts the net's value for exactly one clock cycle of the \
+        debugger's clock, then leaves it as it was: driven at its value, or released to the \
+        design. The result is the net's state after the write: driven, and while driven the \
+        value the debugger holds, as read_debug gives values.";
     const READ_ONLY: bool = false;
     type Input = DebugWriteInput;
     type Output = DebugWriteOutput;
@@ -750,8 +823,9 @@ pub struct DebugWriteInput {
     /// Give an override net back to the design. Defaults to false.
     #[serde(default)]
     pub release: bool,
-    /// For a one-bit net: flip its value for one clock, driven or released,
-    /// then leave it as it was. Defaults to false.
+    /// For a one-bit net: invert its value for one clock cycle of the
+    /// debugger's clock, driven or released, then leave it as it was.
+    /// Defaults to false.
     #[serde(default)]
     pub pulse: bool,
 }
@@ -759,12 +833,44 @@ pub struct DebugWriteInput {
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct DebugWriteOutput {
     pub name: String,
+    pub net: String,
+    pub width: usize,
     /// True while the debugger drives the net.
     pub driven: bool,
-    /// The value the debugger drives, read back from it, in hex; omitted
-    /// when it doesn't drive the net.
+    /// True when the net was pulsed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pulsed: bool,
+    /// The value the debugger drives, read back from it, as a number when
+    /// it has 53 bits or fewer; omitted when it doesn't drive the net.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<u64>,
+    /// The same in hex; omitted when it doesn't drive the net.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hex: Option<String>,
+    /// The same as bits, most significant first; omitted when it doesn't
+    /// drive the net.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bits: Option<String>,
+    /// When the write was done: milliseconds since open_debug, by this
+    /// computer's clock.
+    pub time_ms: u64,
+}
+
+/// A driven net's state after a write, read back from the debugger.
+fn write_output(s: &Session, o: &protocol::MapDrive, pulsed: bool) -> DebugWriteOutput {
+    let driven = s.en[o.enable_bit];
+    let held = driven.then(|| net_value(&o.name, &o.net, &s.wr[o.offset..o.offset + o.width]));
+    DebugWriteOutput {
+        name: o.name.clone(),
+        net: o.net.clone(),
+        width: o.width,
+        driven,
+        pulsed,
+        value: held.as_ref().and_then(|v| v.value),
+        hex: held.as_ref().map(|v| v.hex.clone()),
+        bits: held.map(|v| v.bits),
+        time_ms: elapsed_ms(s),
+    }
 }
 
 pub fn write(input: DebugWriteInput) -> Result<DebugWriteOutput, ToolError> {
@@ -805,13 +911,7 @@ pub fn write(input: DebugWriteInput) -> Result<DebugWriteOutput, ToolError> {
             let frames: Vec<Frame> = vec![(protocol::PULSE, protocol::pack(&mask)), read_frame()];
             let replies = transact_many(s, &frames)?;
             take_read(s, &replies[1])?;
-            let driven = s.en[bit];
-            let held = s.wr[o.offset..o.offset + o.width].to_vec();
-            return Ok(DebugWriteOutput {
-                name: o.name.clone(),
-                driven,
-                hex: driven.then(|| net_value(&o.name, &o.net, &held).hex),
-            });
+            return Ok(write_output(s, &o, true));
         }
         if input.release {
             if input.value.is_some() {
@@ -822,12 +922,7 @@ pub fn write(input: DebugWriteInput) -> Result<DebugWriteOutput, ToolError> {
             let frames = vec![write_frame(s), read_frame()];
             let replies = transact_many(s, &frames)?;
             take_read(s, &replies[1])?;
-            let driven = s.en[bit];
-            return Ok(DebugWriteOutput {
-                name: o.name,
-                driven,
-                hex: None,
-            });
+            return Ok(write_output(s, &o, false));
         }
         let Some(value) = &input.value else {
             return Err(ToolError::request(
@@ -843,13 +938,7 @@ pub fn write(input: DebugWriteInput) -> Result<DebugWriteOutput, ToolError> {
         let replies = transact_many(s, &frames)?;
         // What the debugger now holds.
         take_read(s, &replies[1])?;
-        let held = s.wr[o.offset..o.offset + o.width].to_vec();
-        let driven = s.en[bit];
-        Ok(DebugWriteOutput {
-            name: o.name.clone(),
-            driven,
-            hex: driven.then(|| net_value(&o.name, &o.net, &held).hex),
-        })
+        Ok(write_output(s, &o, false))
     })
 }
 
@@ -954,6 +1043,25 @@ pub fn close(input: DebugCloseInput) -> Result<DebugCloseOutput, ToolError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_needs_a_port_or_a_device() {
+        let input: DebugOpenInput =
+            serde_json::from_value(serde_json::json!({"build_folder": "/b", "device": "usb:1"}))
+                .unwrap();
+        assert_eq!(input.port, None);
+        let map: DebugMap = serde_json::from_value(serde_json::json!({
+            "format": "logix-debug-map-v1", "protocol": 1, "build_id": "0000abcd",
+            "board": "b", "top_module": "main", "clock": "clk", "clock_mhz": 12.0,
+            "baud": 115200, "tx_pin": "6", "rx_pin": "4", "read_bits": 1,
+            "write_bits": 1, "enables": 1, "drive": [], "watch": []
+        }))
+        .unwrap();
+        // An uplink on pins can't name a port of the device.
+        let e = device_uart("/b", &map, "usb:1").unwrap_err();
+        assert_eq!(e.category, crate::errors::Category::Request);
+        assert!(e.message.contains("Give port"), "{}", e.message);
+    }
 
     #[test]
     fn values_parse_in_three_bases() {

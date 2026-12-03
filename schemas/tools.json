@@ -4940,7 +4940,7 @@
           "default": false
         },
         "debug_file": {
-          "description": "A debug build: the Logix debugger inserted into the design, so a\nhost can watch and drive its nets on the board while it runs\n(open_debug, read_debug, write_debug; docs/debugger.md). The debug\nfile, relative to the source folder, such as debug.toml: the nets to\nwatch and drive, by instance path from the top module (list_nets\nlists them), and the clock the debugger runs on. The debugger talks\nover the board's UART, so the design must not use its pins. The\nsources are unchanged; the build writes debug_map.json next to the\nbitstream and returns debug. Use a build folder of its own, such as\n_build_debug, so a normal build keeps its own. Omitted means a\nnormal build.",
+          "description": "A debug build: the Logix debugger inserted into the design, so a\nhost can watch and drive its nets on the board while it runs\n(open_debug, read_debug, write_debug;\nhttps://www.openlogix.org/logix-engine/debugger/ describes the\nfile). The debug file, relative to the source folder, such as\ndebug.toml: the nets to watch and drive, by instance path from the\ntop module (list_nets lists them), the clock the debugger runs on,\nand uplink, where the debugger talks to the host: a UART of the\nboard by its resource name (resource), or two FPGA pins (tx, rx)\nfor a USB serial adapter, at baud (default 115200). The design must\nnot use the uplink's pins. An optional [panel] table holds the debug\npanel's settings (refresh_ms, window_s); it costs no logic. The\nsources are unchanged; the build writes debug_map.json next to the\nbitstream and returns debug. Use a build folder of its own, such as\n_build_debug, so a normal build keeps its own. Omitted means a\nnormal build.",
           "type": [
             "string",
             "null"
@@ -5651,7 +5651,7 @@
   },
   {
     "name": "list_devices",
-    "description": "Lists the USB devices connected to this computer, with their USB IDs, names and serial numbers, and for each the boards it may be: catalog boards and the request's custom_boards_folder, best first, each with the variants it fits and how well it matches: strong (very likely this board), possible (a few other boards look the same) or weak (many boards fit). Show the level as it is: how the engine decides it is internal and changes without notice. program_board needs the id of one of these devices. Given a build_folder, it lists only the devices that fit that build's board and variant, best first, each with its build_match: program the only one, or ask the user when there are several. Devices that need a driver or permissions first are listed apart, under unreachable, with the fix. On Windows, a device whose board's programmer needs a driver has driver: the one it needs (WinUSB), on which USB interface, the one it has and whether it's ready; on Linux, every device that fits a board has driver: its udev rule's state. Each device has who, its name for people, and driver has texts for people: its state, and the question to ask before install_driver (add) or uninstall_driver (remove). Give board, the user's chosen board, to name devices by it, list its devices first and get status: whether it's connected, in words for people (with build_folder, the build's board). When custom_boards_folder has a problem, the devices are still listed, against the catalog's boards only, and custom_boards_problem has the error.",
+    "description": "Lists the USB devices connected to this computer, with their USB IDs, names and serial numbers, and for each the boards it may be: catalog boards and the request's custom_boards_folder, best first, each with the variants it fits and how well it matches: strong (very likely this board), possible (a few other boards look the same) or weak (many boards fit). Show the level as it is: how the engine decides it is internal and changes without notice. program_board needs the id of one of these devices. Given a build_folder, it lists only the devices that fit that build's board and variant, best first, each with its build_match and, in boards, the build's board alone: program the only one, or ask the user when there are several. Devices that need a driver or permissions first are listed apart, under unreachable, with the fix. On Windows, a device whose board's programmer needs a driver has driver: the one it needs (WinUSB), on which USB interface, the one it has and whether it's ready; on Linux, every device that fits a board has driver: its udev rule's state. Each device has who, its name for people, and driver has texts for people: its state, and the question to ask before install_driver (add) or uninstall_driver (remove). Give board, the user's chosen board, to name devices by it, list its devices first and get status: whether it's connected, in words for people (with build_folder, the build's board). When custom_boards_folder has a problem, the devices are still listed, against the catalog's boards only, and custom_boards_problem has the error.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "ListDevicesInput",
@@ -8224,7 +8224,7 @@
   },
   {
     "name": "open_debug",
-    "description": "Opens a debug session with the Logix debugger on a board, for a build made by build with debug_file and programmed with program_board. Give the build folder (its debug_map.json names the nets) and the board's serial port (a device's serial_port from list_devices). Give device too (its id from list_devices): then the session finds the port again when the board is plugged back in, even under another name. Checks that the board runs that very build, by its build ID, and refuses another. Opening releases every override, so the design runs on its own. The debugger owns the port while the session is open: don't open a serial session on it too. program_board on the board pauses the session, which reconnects after and checks the build again.",
+    "description": "Opens a debug session with the Logix debugger on a board, for a build made by build with debug_file and programmed with program_board (https://www.openlogix.org/logix-engine/debugger/). Give the build folder (its debug_map.json names the nets) and device, the board's id from list_devices: the engine opens the serial port of the board's UART that the debug file's uplink names, and the result says which. Give port instead, or too, for another port, such as a USB serial adapter's when the uplink is on header pins. With device, the session finds the port again when the board is plugged back in, even under another name. Checks that the board runs that very build, by its build ID, and refuses another. Opening releases every override, so the design runs on its own. The debugger owns the port while the session is open: don't open a serial session on it too. program_board on the board pauses the session, which reconnects after and checks the build again. Results' time_ms count milliseconds from the opening, by this computer's clock.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "DebugOpenInput",
@@ -8235,11 +8235,15 @@
           "type": "string"
         },
         "port": {
-          "description": "The serial port, such as /dev/cu.usbmodem1102 or COM5.",
-          "type": "string"
+          "description": "The serial port, such as /dev/cu.usbmodem1102 or COM5. Omitted means\nthe port of device's UART that the debug file's uplink names;\nrequired without device, or when the uplink is on pins (a USB\nserial adapter's port).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         },
         "device": {
-          "description": "The device the port belongs to, by its id from list_devices, so the\nsession finds the port again after the board is unplugged, even\nunder another name. Omitted means the port alone.",
+          "description": "The board's device, by its id from list_devices: the engine opens\nits UART when port is omitted, and the session finds the port again\nafter the board is unplugged, even under another name. Omitted\nmeans port alone.",
           "type": [
             "string",
             "null"
@@ -8249,8 +8253,7 @@
       },
       "additionalProperties": false,
       "required": [
-        "build_folder",
-        "port"
+        "build_folder"
       ]
     },
     "outputSchema": {
@@ -8263,6 +8266,7 @@
           "type": "string"
         },
         "port": {
+          "description": "The serial port the session opened: the request's, or the one the\nengine picked for device.",
           "type": "string"
         },
         "device": {
@@ -8343,7 +8347,7 @@
   },
   {
     "name": "read_debug",
-    "description": "Reads nets of the running design through a debug session, all in one snapshot taken in a single clock cycle. Give the watched names to read (from open_debug), or none for all. Each value comes as bits (most significant first), as hex and, up to 53 bits, as a number.",
+    "description": "Reads nets of the running design through a debug session, all in one snapshot taken in a single clock cycle. Give the watched names to read (from open_debug), or none for all. Each value comes as bits (most significant first), as hex and, up to 53 bits, as a number. time_ms is when the snapshot was read, in milliseconds since open_debug by this computer's clock (within a few milliseconds: the serial link's delay).",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "DebugReadInput",
@@ -8375,6 +8379,11 @@
       "title": "DebugReadOutput",
       "type": "object",
       "properties": {
+        "time_ms": {
+          "description": "When the snapshot was read: milliseconds since open_debug, by this\ncomputer's clock.",
+          "type": "integer",
+          "minimum": 0
+        },
         "values": {
           "type": "array",
           "items": {
@@ -8383,6 +8392,7 @@
         }
       },
       "required": [
+        "time_ms",
         "values"
       ],
       "$defs": {
@@ -8434,7 +8444,7 @@
   },
   {
     "name": "write_debug",
-    "description": "Drives a net of the running design through a debug session: one of its drive names from open_debug. Writing takes the net over from the design until release; release gives it back. The value is a number, or a string in hex (0x..), binary (0b..) or decimal, and must fit the net's width. pulse, for a one-bit net, flips its value for one clock, whether it is driven or released, and leaves it as it was.",
+    "description": "Drives a net of the running design through a debug session: one of its drive names from open_debug. value takes the net over from the design and holds it at that value until release gives it back. The value is a number, or a string in hex (0x..), binary (0b..) or decimal, and must fit the net's width. pulse, for a one-bit net, inverts the net's value for exactly one clock cycle of the debugger's clock, then leaves it as it was: driven at its value, or released to the design. The result is the net's state after the write: driven, and while driven the value the debugger holds, as read_debug gives values.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "DebugWriteInput",
@@ -8458,7 +8468,7 @@
           "default": false
         },
         "pulse": {
-          "description": "For a one-bit net: flip its value for one clock, driven or released,\nthen leave it as it was. Defaults to false.",
+          "description": "For a one-bit net: invert its value for one clock cycle of the\ndebugger's clock, driven or released, then leave it as it was.\nDefaults to false.",
           "type": "boolean",
           "default": false
         }
@@ -8477,21 +8487,56 @@
         "name": {
           "type": "string"
         },
+        "net": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0
+        },
         "driven": {
           "description": "True while the debugger drives the net.",
           "type": "boolean"
         },
+        "pulsed": {
+          "description": "True when the net was pulsed.",
+          "type": "boolean"
+        },
+        "value": {
+          "description": "The value the debugger drives, read back from it, as a number when\nit has 53 bits or fewer; omitted when it doesn't drive the net.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
         "hex": {
-          "description": "The value the debugger drives, read back from it, in hex; omitted\nwhen it doesn't drive the net.",
+          "description": "The same in hex; omitted when it doesn't drive the net.",
           "type": [
             "string",
             "null"
           ]
+        },
+        "bits": {
+          "description": "The same as bits, most significant first; omitted when it doesn't\ndrive the net.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "time_ms": {
+          "description": "When the write was done: milliseconds since open_debug, by this\ncomputer's clock.",
+          "type": "integer",
+          "minimum": 0
         }
       },
       "required": [
         "name",
-        "driven"
+        "net",
+        "width",
+        "driven",
+        "pulsed",
+        "time_ms"
       ]
     },
     "annotations": {

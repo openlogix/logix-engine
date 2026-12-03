@@ -22,7 +22,8 @@ impl EngineTool for ListDevices {
         is internal and changes without notice. \
         program_board needs the id of one of these devices. Given a build_folder, it lists only \
         the devices that fit that build's board and variant, best first, each with its \
-        build_match: program the only one, or ask the user when there are several. \
+        build_match and, in boards, the build's board alone: program the only one, or ask the \
+        user when there are several. \
         Devices that need a driver or permissions first are listed apart, under unreachable, \
         with the fix. On Windows, a device whose board's programmer needs a driver has driver: \
         the one it needs (WinUSB), on which USB interface, the one it has and whether it's ready; \
@@ -387,6 +388,14 @@ pub fn run_with_drivers(
                 l
             }
         });
+        // With a build, the device is the build's board: its other
+        // candidates would only blur that.
+        let matches = match &build_board {
+            Some(board) if build_match.is_some() => {
+                matches.into_iter().filter(|m| &m.board == board).collect()
+            }
+            _ => matches,
+        };
         if d.reachable {
             d.driver = driver;
             d.likely_boards = devices::likely_boards(&matches);
