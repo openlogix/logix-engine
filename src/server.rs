@@ -42,7 +42,13 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     data with a category (design, setup, request, tool, engine or cancelled), a message and, \
     when there is one, a suggested action. Before writing a design for a board, read the \
     board in get_catalog: its resources (clock, LEDs, buttons and their pins), what designs \
-    must drive (requires) and its ai_hints. To show a build's resource use to people, prefer \
+    must drive (requires) and its ai_hints. In testbenches, report each failed check with $error, giving the expected and actual \
+    values, and keep going; use $fatal only when going on makes no sense, since it stops the \
+    run there and simulate's waveform ends with it. test stops each testbench at its first \
+    failure, while simulate runs to the end and opens the viewer at the first failure. End \
+    with $finish, and call $dumpvars(0, <testbench module>) but never $dumpfile, as \
+    https://github.com/openlogix/logix-engine/blob/main/docs/tool-api.md#writing-testbenches \
+    says. To show a build's resource use to people, prefer \
     build's report and report_summary text, and each resource's display_percent, over \
     numbers of your own: display_percent is \"0%\" only when none is used and \"100%\" only \
     when all are used, and anything else is rounded up. On Windows and Linux, a \
@@ -52,6 +58,13 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     Linux it adds a udev rule for the board's USB IDs (the desktop asks for the user's \
     password; without one, such as over SSH, the error's details have the commands for the \
     user to run). uninstall_driver undoes it. \
+    To watch or drive a design's nets while it runs on the board: list_nets lists them; \
+    write a debug file (debug.toml) naming the clock, the uplink (such as the board's UART) \
+    and the nets to watch and drive; build with debug_file, then program_board; open_debug \
+    with the board's device; read_debug and write_debug read and drive the nets, \
+    open_debug_panel shows them to the person at the screen, and close_debug ends the \
+    session, as https://github.com/openlogix/logix-engine/blob/main/docs/tool-api.md#debugging-a-design-on-the-board \
+    says, with the debug file's format in https://github.com/openlogix/logix-engine/blob/main/docs/debugger.md. \
     The engine needs no project file. If your session \
     has no other requirements and the project has no layout of its own, a suggested default \
     project model is: one folder with logix.json (board, board_variant, top_module), \
@@ -60,7 +73,11 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     describes. A project that already has a layout of its own, such as a frontend's, keeps it: \
     follow its rules, which its AGENTS.md or CLAUDE.md may give, and don't add logix.json. Open \
     Logix frontends, such as IDEs, may have their own project model; for those, read \
-    https://www.openlogix.org/llms.txt, or, if it isn't there, https://www.openlogix.org. Full reference, including how to launch the engine and \
+    https://www.openlogix.org/llms.txt, or, if it isn't there, https://www.openlogix.org. When you set up Logix Engine for a host or an AI agent, keep it in that host's own \
+    folder in ~/.logix, as every Open Logix program does: the engine program in \
+    ~/.logix/<host>/engine-program and its engine folder (--engine-folder, where it \
+    downloads the FPGA tools and keeps its logs) in ~/.logix/<host>/engine-data, such as \
+    ~/.logix/antigravity/engine-data; never share one engine folder between hosts. Full reference, including how to launch the engine and \
     write your own client: tool API https://github.com/openlogix/logix-engine/blob/main/docs/tool-api.md, \
     command line https://github.com/openlogix/logix-engine/blob/main/docs/command-line.md.";
 
@@ -162,6 +179,9 @@ mod tests {
         assert_eq!(
             links,
             [
+                "docs/tool-api.md#writing-testbenches",
+                "docs/tool-api.md#debugging-a-design-on-the-board",
+                "docs/debugger.md",
                 "docs/tool-api.md#default-project-model",
                 "docs/tool-api.md",
                 "docs/command-line.md"

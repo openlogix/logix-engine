@@ -6,7 +6,7 @@ A host launches the engine as a child process on the same computer and talks MCP
 
 | Argument | Required | Description |
 | --- | --- | --- |
-| `--engine-folder <absolute path>` | Yes | The host's engine folder. It must satisfy the path keyword rules. Hosts don't share engine folders by default |
+| `--engine-folder <absolute path>` | Yes | The host's engine folder. It must satisfy the path keyword rules. Hosts don't share engine folders by default. Where it goes: see Where the engine goes |
 | `--no-auto-download` | No | Turns off automatic package download and repair, and the engine's own reading of its remote config. A missing or broken package is then a setup error with `download_packages`; `check_updates` (and the deprecated `download_packages`) still work, since the host asks |
 | `--log-level <level>` | No | One of `error`, `warn`, `info` and `debug`. Defaults to `info` |
 | `--log-folder <absolute path>` | No | The host's log session folder (see Logs). The engine writes its log there and deletes nothing in it. Without it, the engine is at the top and makes its own session folder in its engine folder's `logs` |
@@ -17,8 +17,12 @@ A host launches the engine as a child process on the same computer and talks MCP
 Example:
 
 ```
-logix-engine --engine-folder /Users/user/.myhost/engine --log-level debug
+logix-engine --engine-folder /Users/user/.logix/myhost/engine-data --log-level debug
 ```
+
+## Where the engine goes
+
+Every Open Logix program keeps its data in its own folder in `~/.logix` (on every OS), and a host of the engine does the same: whoever sets the engine up for a host or an AI agent (a person, an install guide or an AI agent doing it for the user) puts the engine program in `~/.logix/<host>/engine-program` and passes `--engine-folder ~/.logix/<host>/engine-data`, where the engine downloads the FPGA tools and keeps its logs. `<host>` is the host's short name, lowercase with `-` between words: Logix IDE uses `~/.logix/ide/`, Claude Code `~/.logix/claude-code/` (the release text's install steps), and another agent its own, such as `~/.logix/antigravity/` or `~/.logix/codex/`. Hosts never share an engine folder. The engine has no default folder: `--engine-folder` is required, so the host's setup decides, and this is the convention to follow. Deleting a host's folder in `~/.logix` uninstalls that setup.
 
 ## Rules
 

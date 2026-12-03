@@ -89,7 +89,7 @@ pub fn check_engine_folder(s: &str, home: Option<&Path>) -> Result<PathBuf, Stri
     let given = check_absolute_path(s)?;
     if !last_name(&given).contains("engine") {
         return Err(format!(
-            "the last folder name of the engine folder {s:?} must contain \"engine\", such as ~/.myhost/engine"
+            "the last folder name of the engine folder {s:?} must contain \"engine\", such as ~/.logix/myhost/engine-data"
         ));
     }
     let resolved =
@@ -114,7 +114,7 @@ pub fn check_logs_folder(s: &str, home: Option<&Path>) -> Result<PathBuf, String
     let given = check_absolute_path(s)?;
     if last_name(&given) != "logs" {
         return Err(format!(
-            "the last folder name of the logs folder {s:?} must be \"logs\", such as ~/.myhost/logs"
+            "the last folder name of the logs folder {s:?} must be \"logs\", such as ~/.logix/myhost/logs"
         ));
     }
     let resolved =

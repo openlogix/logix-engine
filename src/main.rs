@@ -17,7 +17,7 @@ use logix_engine::{catalog, logging, paths, server};
 #[command(name = "logix-engine", version = state::ENGINE_VERSION)]
 struct Args {
     /// The host's engine folder, as an absolute path. Its last folder name
-    /// must contain "engine", such as ~/.myhost/engine.
+    /// must contain "engine", such as ~/.logix/myhost/engine-data.
     #[arg(long, value_name = "absolute path")]
     engine_folder: String,
 

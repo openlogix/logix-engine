@@ -220,7 +220,7 @@ The engine works with three shared folders. The engine has no hard-wired disk lo
 
 Note: the folders may overlap. This allows project models where the build folder is inside the source folder, and the source folder also holds other files, such as a frontend's project file. However, the engine does not require this or any other project model.
 
-**Engine folder location.** Each host keeps its own engine folder inside its own home folder, for example `~/.logix/ide/engine-data` (Logix IDE: each Open Logix program has its own folder in `~/.logix`) or `~/.myhost/engine`, and passes it at launch. Users deal only with the host and do not need to know about the engine. Hosts do not share engine folders by default. This keeps them independent, which matters because different hosts are likely to be pinned to different engine versions.
+**Engine folder location.** Each host keeps its own engine folder in its own folder in `~/.logix`, as every Open Logix program keeps its data (Logix IDE: `~/.logix/ide/engine-data`; another host or an AI agent: `~/.logix/<host>/engine-data`, such as `~/.logix/claude-code/engine-data`), and passes it at launch. Users deal only with the host and do not need to know about the engine. Hosts do not share engine folders by default. This keeps them independent, which matters because different hosts are likely to be pinned to different engine versions.
 
 ## Safe file changes
 

@@ -28,7 +28,9 @@ impl EngineTool for Simulate {
         unless save_view is false. If the window can't open, viewer_problem says why. Set open to \
         false to only write the waveform and the page, such as when no one is at the screen \
         or the host shows the page in a window of its own. A failing testbench runs to the end \
-        and is shown, with passed false. Compile errors are a design error with diagnostics at \
+        and is shown, with passed false, when it reports failures with $error; $fatal ends \
+        the run and the waveform where it's called, so use it only when going on makes no \
+        sense. Compile errors are a design error with diagnostics at \
         file and line. To just check whether testbenches pass, use test.";
     const READ_ONLY: bool = false;
     const OPEN_WORLD: bool = true;
