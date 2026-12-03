@@ -9,10 +9,13 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::board::{CustomBoard, CustomBoards};
+use indexmap::IndexMap;
+
+use crate::board::{CustomBoard, CustomBoards, Origin};
 use crate::catalog::{self, PROGRAMMERS, STANDARD_DIMENSIONS, Variant};
 use crate::errors::{Diagnostic, Severity, ToolError};
 use crate::json_pos::{Position, PositionIndex, segment};
+use crate::resources::{Resource, Resources, in_type_order};
 
 /// A board file to read: its name for diagnostics (the folder as the
 /// request gave it, then the file name), its board ID (the file name
@@ -169,6 +172,10 @@ fn parse_board(text: &str, id: &str) -> (Option<CustomBoard>, Vec<Found>) {
             problem,
         ));
     }
+    if root.get("base").is_some() {
+        let board = parse_patch(&doc, &mut found).filter(|_| found.is_empty());
+        return (board, found);
+    }
     let variants_value = root.get("variants").and_then(|v| v.as_array());
     let board = doc.read_board("");
     if let Err(e) = &board {
@@ -198,6 +205,267 @@ fn parse_board(text: &str, id: &str) -> (Option<CustomBoard>, Vec<Found>) {
         _ => None,
     };
     (board, found)
+}
+
+/// A board file built on a catalog board (its `base`): the rest of the file
+/// is a JSON Merge Patch (RFC 7386) of the catalog board (Logix Catalog's
+/// docs/model.md, Custom boards). The merged board, with where each resource
+/// comes from and the ones the file removes, when it has no problem; its
+/// problems go to `found`, at their places in the file. Each part the file
+/// gives is read on its own, as in a full board, and the merged board is
+/// then checked as a full board is: a problem in what the file doesn't
+/// change is at its nearest part in the file, or at `base`.
+fn parse_patch(doc: &Doc, found: &mut Vec<Found>) -> Option<CustomBoard> {
+    let at_key = |path: &str| doc.index.key(path);
+    let at_value = |path: &str| doc.index.value(path);
+    let c = catalog::get();
+    let base_id = match doc.root.get("base") {
+        Some(serde_json::Value::String(id)) if c.boards.contains_key(id) => id.clone(),
+        other => {
+            let what = match other {
+                Some(serde_json::Value::String(id)) => format!("{id:?} isn't a supported board."),
+                _ => "base must be a board ID.".into(),
+            };
+            found.push(Found::at(
+                at_value("/base"),
+                format!("{what} base names a catalog board (get_catalog lists them), never a custom board."),
+            ));
+            return None;
+        }
+    };
+    let base = &c.boards[&base_id];
+    let mut b = CustomBoard {
+        schema: None,
+        name: base.name.clone(),
+        fpga_id: base.fpga_id.clone(),
+        dimensions: Vec::new(),
+        variants: base.variants.clone(),
+        requires: base.requires.clone(),
+        resources: base.resources.clone(),
+        ai_hints: base.ai_hints.clone(),
+        base: Some(base_id.clone()),
+        origins: IndexMap::new(),
+        hidden: Resources::new(),
+    };
+    // The file's own variants, with their places in its list.
+    let mut variants = Vec::new();
+    let mut variant_count = None;
+    let fields = doc.root.as_object().cloned().unwrap_or_default();
+    for (key, value) in &fields {
+        let path = format!("/{}", segment(key));
+        let required = ["name", "fpga_id", "variants"].contains(&key.as_str());
+        if value.is_null() && required {
+            found.push(Found::at(
+                at_key(&path),
+                format!("{key} can't be removed: a board needs one."),
+            ));
+            continue;
+        }
+        let mut read = |result: Result<(), Found>| {
+            if let Err(e) = result {
+                found.push(e);
+            }
+        };
+        match key.as_str() {
+            k if k == catalog::SCHEMA_KEY || k == "base" => {}
+            // Ignored, as in a full board: derived from the variants.
+            "dimensions" => {}
+            "name" => read(doc.read(&path).map(|v| b.name = v)),
+            "fpga_id" => read(doc.read(&path).map(|v| b.fpga_id = v)),
+            "requires" if value.is_null() => b.requires.clear(),
+            "requires" => read(doc.read(&path).map(|v| b.requires = v)),
+            "ai_hints" if value.is_null() => b.ai_hints = None,
+            "ai_hints" => read(doc.read(&path).map(|v| b.ai_hints = Some(v))),
+            "variants" => match value.as_array() {
+                Some(list) => {
+                    variant_count = Some(list.len());
+                    for i in 0..list.len() {
+                        match doc.read::<Variant>(&format!("/variants/{i}")) {
+                            Ok(v) => variants.push((i, v)),
+                            Err(e) => found.push(e),
+                        }
+                    }
+                }
+                None => read(doc.read::<Vec<Variant>>(&path).map(|_| ())),
+            },
+            "resources" => patch_resources(doc, value, base, &mut b, found),
+            _ => found.push(Found::at(at_key(&path), format!("Unknown field {key:?}."))),
+        }
+    }
+    if variant_count.is_some() {
+        b.variants = variants.iter().map(|(_, v)| v.clone()).collect();
+    }
+    // Without resources in the file, every resource is the base's.
+    if !fields.contains_key("resources") {
+        b.origins = b
+            .resources
+            .keys()
+            .map(|name| (name.clone(), Origin::Base))
+            .collect();
+    }
+    // A changed FPGA stays in the base's family.
+    if b.fpga_id != base.fpga_id
+        && let (Some(new), Some(old)) = (c.fpgas.get(&b.fpga_id), c.fpgas.get(&base.fpga_id))
+        && new.family != old.family
+    {
+        found.push(Found::at(
+            at_value("/fpga_id"),
+            format!(
+                "{:?} is a {} FPGA: a board built on {base_id} may only change its FPGA to another {} FPGA.",
+                b.fpga_id,
+                new.family.label(),
+                old.family.label()
+            ),
+        ));
+    }
+    // The merged board, checked as a full board, its problems at their
+    // places in the file, or the nearest part of it.
+    let place = |path: &str, key: bool| {
+        let mut p = path.to_string();
+        let mut first = true;
+        loop {
+            let pos = if first && key {
+                at_key(&p)
+            } else {
+                at_value(&p)
+            };
+            if pos.is_some() && !p.is_empty() {
+                return pos;
+            }
+            first = false;
+            match p.rfind('/') {
+                Some(i) if i > 0 => p.truncate(i),
+                _ => return at_value("/base"),
+            }
+        }
+    };
+    for p in board_problems(Some(&b), variant_count, &variants) {
+        let pos = match &p.at {
+            At::Key(path) => place(path, true),
+            At::Value(path) => place(path, false),
+        };
+        found.push(Found::at(pos, p.text));
+    }
+    Some(b)
+}
+
+/// Applies a board file's `resources` (`value`) to the board built on
+/// `base`: a resource the base has is merged into it field by field, or
+/// removed with null; one it doesn't have is added, a full resource. Sets
+/// the board's resources, where each comes from and the removed ones.
+fn patch_resources(
+    doc: &Doc,
+    value: &serde_json::Value,
+    base: &catalog::BoardDefinition,
+    b: &mut CustomBoard,
+    found: &mut Vec<Found>,
+) {
+    let mut origins: IndexMap<String, Origin> = IndexMap::new();
+    match value {
+        serde_json::Value::Null => {
+            b.hidden = std::mem::take(&mut b.resources);
+        }
+        serde_json::Value::Object(patch) => {
+            for (name, change) in patch {
+                let path = format!("/resources/{}", segment(name));
+                match (base.resources.get(name), change) {
+                    (Some(r), serde_json::Value::Null) => {
+                        b.resources.shift_remove(name);
+                        b.hidden.insert(name.clone(), r.clone());
+                    }
+                    (Some(r), serde_json::Value::Object(fields)) => {
+                        let mut merged = serde_json::to_value(r).unwrap_or_default();
+                        let old_type = merged.get("type").cloned();
+                        if let Some(t) = fields.get("type")
+                            && Some(t) != old_type.as_ref()
+                        {
+                            found.push(Found::at(
+                                doc.index.value(&format!("{path}/type")),
+                                format!(
+                                    "{name:?} can't change its type: remove it (null) and add a resource under another name."
+                                ),
+                            ));
+                            continue;
+                        }
+                        merge_patch(&mut merged, change);
+                        match serde_json::from_value::<Resource>(merged) {
+                            Ok(new) => {
+                                let origin = if &new == r {
+                                    Origin::Base
+                                } else {
+                                    Origin::Changed
+                                };
+                                b.resources.insert(name.clone(), new);
+                                origins.insert(name.clone(), origin);
+                            }
+                            Err(e) => {
+                                let text = serde_message(&e);
+                                // An unknown field the file gives is at its key.
+                                let pos = fields
+                                    .keys()
+                                    .find(|k| text == format!("Unknown field {k:?}."))
+                                    .and_then(|k| doc.index.key(&format!("{path}/{}", segment(k))))
+                                    .or_else(|| doc.index.key(&path));
+                                found.push(Found::at(pos, text));
+                            }
+                        }
+                    }
+                    (Some(_), _) => found.push(Found::at(
+                        doc.index.value(&path),
+                        format!("Expected {name:?}'s changes (an object), or null to remove it."),
+                    )),
+                    (None, serde_json::Value::Null) => found.push(Found::at(
+                        doc.index.key(&path),
+                        format!("The base board has no resource {name:?} to remove."),
+                    )),
+                    (None, _) => match doc.read::<Resource>(&path) {
+                        Ok(r) => {
+                            b.resources.insert(name.clone(), r);
+                            origins.insert(name.clone(), Origin::Added);
+                        }
+                        Err(e) => found.push(e),
+                    },
+                }
+            }
+        }
+        _ => found.push(Found::at(
+            doc.index.value("/resources"),
+            "Expected the resources' changes (an object), or null to remove them all.".into(),
+        )),
+    }
+    b.resources = in_type_order(std::mem::take(&mut b.resources));
+    b.origins = b
+        .resources
+        .keys()
+        .map(|name| {
+            (
+                name.clone(),
+                origins.get(name).copied().unwrap_or(Origin::Base),
+            )
+        })
+        .collect();
+}
+
+/// RFC 7386's JSON Merge Patch: `patch` applied to `target`. An object is
+/// merged member by member, null removing one; anything else replaces the
+/// target whole.
+fn merge_patch(target: &mut serde_json::Value, patch: &serde_json::Value) {
+    let serde_json::Value::Object(members) = patch else {
+        *target = patch.clone();
+        return;
+    };
+    if !target.is_object() {
+        *target = serde_json::Value::Object(Default::default());
+    }
+    if let serde_json::Value::Object(t) = target {
+        for (k, v) in members {
+            if v.is_null() {
+                t.remove(k);
+            } else {
+                merge_patch(t.entry(k.clone()).or_insert(serde_json::Value::Null), v);
+            }
+        }
+    }
 }
 
 /// A problem found, at its place in the file when known.
@@ -861,5 +1129,171 @@ mod tests {
                 .contains("can't read")
         );
         assert!(load(None).unwrap().is_empty());
+    }
+
+    // A board built on a catalog board (base): a merge patch.
+
+    const PATCH: &str = r#"{
+  "base": "icesugar-1-5",
+  "name": "My iCESugar",
+  "resources": {
+    "sys_clk": {"mhz": 12, "user_notes": "Mine."},
+    "switches": null,
+    "uart": {"user_notes": null},
+    "ext_uart": {"type": "uart", "tx": "2", "rx": "3", "source": {"kind": "user"}}
+  }
+}
+"#;
+
+    #[test]
+    fn a_patch_changes_hides_and_adds_resources() {
+        let boards = parse("/p", &[file("mine", PATCH)]).unwrap();
+        let b = &boards["mine"];
+        let base = &catalog::get().boards["icesugar-1-5"];
+        assert_eq!(b.base.as_deref(), Some("icesugar-1-5"));
+        assert_eq!(b.name, "My iCESugar");
+        assert_eq!(b.fpga_id, base.fpga_id);
+        assert_eq!(b.variants, base.variants);
+        assert_eq!(b.origins["sys_clk"], Origin::Changed);
+        assert_eq!(b.origins["rgb_led"], Origin::Base);
+        assert_eq!(b.origins["ext_uart"], Origin::Added);
+        assert!(!b.resources.contains_key("switches"));
+        assert!(b.hidden.contains_key("switches"));
+        assert_eq!(b.origins.len(), b.resources.len());
+        // The two UARTs sit together, in type order.
+        let names: Vec<_> = b.resources.keys().map(String::as_str).collect();
+        let at = |n: &str| names.iter().position(|x| *x == n).unwrap();
+        assert_eq!(at("ext_uart"), at("uart") + 1, "{names:?}");
+        // Removing a field the base has changes the resource.
+        let uart_notes = serde_json::to_value(&b.resources["uart"]).unwrap();
+        if base.resources["uart"] != b.resources["uart"] {
+            assert!(uart_notes.get("user_notes").is_none());
+            assert_eq!(b.origins["uart"], Origin::Changed);
+        }
+    }
+
+    #[test]
+    fn a_patch_with_only_a_base_is_the_base_board() {
+        let boards = parse("/p", &[file("same", "{\"base\": \"icesugar-1-5\"}")]).unwrap();
+        let b = &boards["same"];
+        let base = &catalog::get().boards["icesugar-1-5"];
+        assert_eq!(b.resources, base.resources);
+        assert!(b.origins.values().all(|o| *o == Origin::Base));
+        assert_eq!(b.origins.len(), b.resources.len());
+        assert!(b.hidden.is_empty());
+        // Null for all the resources hides them all.
+        let none = parse(
+            "/p",
+            &[file(
+                "none",
+                "{\"base\": \"icesugar-1-5\", \"resources\": null}",
+            )],
+        )
+        .unwrap();
+        assert!(none["none"].resources.is_empty());
+        assert_eq!(none["none"].hidden.len(), base.resources.len());
+    }
+
+    #[test]
+    fn the_fpga_may_change_only_within_its_family() {
+        let same = "{\"base\": \"icesugar-1-5\", \"fpga_id\": \"ice40hx1k-tq144\"}";
+        let boards = parse("/p", &[file("same", same)]).unwrap();
+        assert_eq!(boards["same"].fpga_id, "ice40hx1k-tq144");
+        let d = diags("{\"base\": \"icesugar-1-5\",\n \"fpga_id\": \"lfe5u-12f-6bg256c\"}");
+        assert_eq!(d.len(), 1, "{d:?}");
+        assert_eq!((d[0].0, d[0].1), (Some(2), Some(13)), "{d:?}");
+        assert!(
+            d[0].2
+                .contains("may only change its FPGA to another iCE40 FPGA"),
+            "{d:?}"
+        );
+    }
+
+    #[test]
+    fn patch_problems_point_at_their_places() {
+        let one = |text: &str| {
+            let d = diags(text);
+            assert_eq!(d.len(), 1, "{text}: {d:?}");
+            d.into_iter().next().unwrap()
+        };
+        // The base must be a catalog board.
+        let d = one("{\"base\": \"my-other-board\"}");
+        assert_eq!((d.0, d.1), (Some(1), Some(10)));
+        assert!(
+            d.2.starts_with("\"my-other-board\" isn't a supported board."),
+            "{d:?}"
+        );
+        assert!(
+            one("{\"base\": 3}")
+                .2
+                .starts_with("base must be a board ID.")
+        );
+        // Required fields can't be removed.
+        let d = one("{\"base\": \"icesugar-1-5\",\n \"variants\": null}");
+        assert_eq!(
+            (d.0, d.1, d.2.as_str()),
+            (
+                Some(2),
+                Some(2),
+                "variants can't be removed: a board needs one."
+            )
+        );
+        // Unknown fields, at their keys.
+        let d = one("{\"base\": \"icesugar-1-5\",\n \"colour\": 1}");
+        assert_eq!(
+            (d.0, d.1, d.2.as_str()),
+            (Some(2), Some(2), "Unknown field \"colour\".")
+        );
+        let d = one("{\"base\": \"icesugar-1-5\", \"resources\": {\n \"sys_clk\": {\"hz\": 1}}}");
+        assert_eq!((d.0, d.1), (Some(2), Some(14)), "{d:?}");
+        // A type can't change.
+        let d =
+            one("{\"base\": \"icesugar-1-5\", \"resources\": {\n \"uart\": {\"type\": \"leds\"}}}");
+        assert_eq!((d.0, d.1), (Some(2), Some(19)), "{d:?}");
+        assert!(d.2.contains("can't change its type"), "{d:?}");
+        // Removing what the base lacks.
+        let d = one("{\"base\": \"icesugar-1-5\", \"resources\": {\n \"nope\": null}}");
+        assert_eq!(
+            (d.0, d.1, d.2.as_str()),
+            (
+                Some(2),
+                Some(2),
+                "The base board has no resource \"nope\" to remove."
+            )
+        );
+        // A change that isn't an object.
+        assert!(
+            one("{\"base\": \"icesugar-1-5\", \"resources\": {\"uart\": 1}}")
+                .2
+                .starts_with("Expected \"uart\"'s changes")
+        );
+        assert!(
+            one("{\"base\": \"icesugar-1-5\", \"resources\": []}")
+                .2
+                .starts_with("Expected the resources' changes")
+        );
+        // A merged value checked as in a full board, at its value.
+        let d = one("{\"base\": \"icesugar-1-5\", \"resources\": {\n \"sys_clk\": {\"mhz\": 0}}}");
+        assert_eq!(
+            (d.0, d.1, d.2.as_str()),
+            (Some(2), Some(21), "0 isn't a frequency in MHz.")
+        );
+        // An added resource is read as a full one.
+        let d =
+            one("{\"base\": \"icesugar-1-5\", \"resources\": {\n \"x\": {\"type\": \"lamp\"}}}");
+        assert_eq!(d.0, Some(2), "{d:?}");
+    }
+
+    #[test]
+    fn merge_patch_follows_rfc_7386() {
+        let mut t = serde_json::json!({"a": "b", "c": {"d": "e", "f": "g"}, "l": [1, 2]});
+        merge_patch(
+            &mut t,
+            &serde_json::json!({"a": "z", "c": {"f": null}, "l": [3]}),
+        );
+        assert_eq!(t, serde_json::json!({"a": "z", "c": {"d": "e"}, "l": [3]}));
+        let mut t = serde_json::json!([1]);
+        merge_patch(&mut t, &serde_json::json!({"a": {"b": null}}));
+        assert_eq!(t, serde_json::json!({"a": {}}));
     }
 }

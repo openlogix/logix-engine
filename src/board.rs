@@ -63,6 +63,31 @@ pub struct CustomBoard {
     /// instructions. Short lines, always last. Omitted when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_hints: Option<crate::resources::AiHints>,
+    /// For a board file built on a catalog board (its `base`): the catalog
+    /// board's ID. Set when the engine merges the file with its base
+    /// (`custom_boards`), never read from a file.
+    #[serde(skip)]
+    pub base: Option<String>,
+    /// For a board with a base: where each resource comes from, by name, in
+    /// the board's order.
+    #[serde(skip)]
+    pub origins: indexmap::IndexMap<String, Origin>,
+    /// For a board with a base: the base's resources the file removes
+    /// (null), as the base has them.
+    #[serde(skip)]
+    pub hidden: catalog::Resources,
+}
+
+/// Where a resource of a board built on a catalog board comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Origin {
+    /// The catalog board's, unchanged.
+    Base,
+    /// The catalog board's, changed by the file.
+    Changed,
+    /// Added by the file.
+    Added,
 }
 
 /// A board variant in a request: some or all of a selector's values, such
@@ -84,6 +109,12 @@ pub struct KnownBoard<'a> {
     pub requires: &'a crate::resources::Requires,
     pub resources: &'a catalog::Resources,
     pub ai_hints: Option<&'a crate::resources::AiHints>,
+    /// For a custom board built on a catalog board: the catalog board's ID.
+    pub base: Option<&'a str>,
+    /// For a board with a base: where each resource comes from.
+    pub origins: Option<&'a indexmap::IndexMap<String, Origin>>,
+    /// For a board with a base: the base's resources the file removes.
+    pub hidden: Option<&'a catalog::Resources>,
 }
 
 /// A custom board's FPGA: its catalog ID and definition.
@@ -113,6 +144,9 @@ pub fn known_boards(custom: &CustomBoards) -> BTreeMap<&str, KnownBoard<'_>> {
                     requires: &b.requires,
                     resources: &b.resources,
                     ai_hints: b.ai_hints.as_ref(),
+                    base: None,
+                    origins: None,
+                    hidden: None,
                 },
             ))
         })
@@ -133,6 +167,9 @@ pub fn known_boards(custom: &CustomBoards) -> BTreeMap<&str, KnownBoard<'_>> {
                 requires: &b.requires,
                 resources: &b.resources,
                 ai_hints: b.ai_hints.as_ref(),
+                base: b.base.as_deref(),
+                origins: b.base.as_ref().map(|_| &b.origins),
+                hidden: b.base.as_ref().map(|_| &b.hidden),
             },
         );
     }
@@ -462,6 +499,9 @@ mod tests {
             requires: b.requires.clone(),
             resources: b.resources.clone(),
             ai_hints: b.ai_hints.clone(),
+            base: None,
+            origins: Default::default(),
+            hidden: Default::default(),
         };
         let ram = pick("usb", "ram");
         let from_list = resolve("icesugar-pro", &ram, &boards([("icesugar-pro", same)])).unwrap();

@@ -122,6 +122,20 @@ pub struct CatalogBoard {
     /// catalog boards.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub custom: bool,
+    /// For a custom board built on a catalog board (its file's base): the
+    /// catalog board's ID. Omitted otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    /// For a board with a base: where each resource comes from, by name:
+    /// base (the catalog board's, unchanged), changed (the file changes
+    /// it) or added (the file adds it). Omitted otherwise.
+    #[serde(default, skip_serializing_if = "indexmap::IndexMap::is_empty")]
+    pub resource_origins: indexmap::IndexMap<String, crate::board::Origin>,
+    /// For a board with a base: the catalog board's resources the file
+    /// removes (null), as the base has them, with their texts, so tools can
+    /// show them and bring them back. Omitted when none.
+    #[serde(default, skip_serializing_if = "indexmap::IndexMap::is_empty")]
+    pub hidden_resources: catalog::Resources,
     /// What every design for the board must do, such as driving a pin
     /// that would otherwise reset the FPGA ({"type": "drive", "name":
     /// "wifi_gpio0", "pins": ["L2"], "level": "high"}), or a setup a person
@@ -196,6 +210,14 @@ impl From<&KnownBoard<'_>> for CatalogBoard {
             dimensions: catalog::derive_dimensions(b.variants),
             variants: b.variants.iter().map(Into::into).collect(),
             custom: b.custom,
+            base: b.base.map(str::to_string),
+            resource_origins: b.origins.cloned().unwrap_or_default(),
+            hidden_resources: b
+                .hidden
+                .into_iter()
+                .flatten()
+                .map(|(name, r)| (name.clone(), r.with_texts()))
+                .collect(),
             requires: b.requires.iter().map(|q| q.with_text()).collect(),
             resources: b
                 .resources
@@ -357,6 +379,26 @@ mod tests {
         assert!(json["boards"]["icestick"].get("custom").is_none());
         assert!(json["boards"]["icestick"].get("fpga").is_none());
         assert!(json["boards"]["mine"]["variants"][0].get("usb").is_none());
+        assert!(json["boards"]["mine"].get("base").is_none());
+        assert!(json["boards"]["mine"].get("resource_origins").is_none());
+        // A board built on a catalog board says so, and where each resource
+        // comes from.
+        let (_tmp3, patched) = crate::custom_boards::test_folder(&json!({"mine": {
+            "base": "icesugar-1-5",
+            "resources": {"switches": null, "sys_clk": {"user_notes": "Mine."},
+                "ext": {"type": "leds", "pins": ["2"], "source": {"kind": "user"}}}
+        }}));
+        let out = ask(json!({"boards": {"fetch": true, "ids": ["mine"]},
+            "custom_boards_folder": patched}))
+        .unwrap();
+        let json = serde_json::to_value(&out).unwrap();
+        let b = &json["boards"]["mine"];
+        assert_eq!(b["base"], "icesugar-1-5");
+        assert_eq!(b["resource_origins"]["sys_clk"], "changed");
+        assert_eq!(b["resource_origins"]["ext"], "added");
+        assert_eq!(b["resource_origins"]["rgb_led"], "base");
+        assert_eq!(b["hidden_resources"]["switches"]["type_label"], "Switches");
+        assert!(b["resources"].get("switches").is_none());
         // A bad board is a request error, with a diagnostic at its line.
         let (_tmp2, bad) =
             crate::custom_boards::test_folder(&json!({"x": {"name": "x", "variants": []}}));

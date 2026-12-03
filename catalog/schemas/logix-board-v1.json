@@ -2,16 +2,31 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://www.openlogix.org/schemas/logix-board-v1.json",
   "title": "Logix Catalog board",
-  "description": "One board of Logix Catalog (github.com/openlogix/logix-catalog): its file, boards/<id>.json.",
-  "$ref": "#/$defs/BoardFields",
+  "description": "One board's file: boards/<id>.json in Logix Catalog (github.com/openlogix/logix-catalog), or a custom board's file in a project. A custom board's file may build on a catalog board, named by base: the rest of the file is then a patch of it (JSON Merge Patch).",
   "properties": {
     "$schema": {
       "const": "https://www.openlogix.org/schemas/logix-board-v1.json"
+    },
+    "base": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "description": "Custom boards only: the ID of the catalog board this file builds on. The rest of the file is then a JSON Merge Patch (RFC 7386) of that board: fields given replace or merge into the base's, null removes one (a resource, an optional field), and arrays (variants, a resource's pins) replace the base's whole."
     }
   },
   "required": [
     "$schema"
   ],
+  "if": {
+    "required": [
+      "base"
+    ]
+  },
+  "then": {
+    "$ref": "#/$defs/BoardPatch"
+  },
+  "else": {
+    "$ref": "#/$defs/BoardFields"
+  },
   "unevaluatedProperties": false,
   "$defs": {
     "Pin": {
@@ -878,6 +893,351 @@
           "additionalProperties": false
         }
       ]
+    },
+    "ResourcePatch": {
+      "type": "object",
+      "description": "Changes to a resource of the base board, with no type (a resource's type doesn't change): fields given replace the base's, null removes an optional one. The merged resource must be a valid resource.",
+      "properties": {
+        "pin": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Pin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mhz": {
+          "oneOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Its frequency in MHz."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "io_standard": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/IoStandard"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Source"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requires": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Requires"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "user_notes": {
+          "oneOf": [
+            {
+              "type": "string",
+              "description": "Warnings and missing information for users, such as a step the board needs before programming."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ai_hints": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AiHints"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pins": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Pin"
+              },
+              "minItems": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "active": {
+          "oneOf": [
+            {
+              "enum": [
+                "high",
+                "low"
+              ],
+              "description": "The logic level that turns it on. Left out when not known."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "red": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Pin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "green": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Pin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "blue": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Pin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "leds": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Pin"
+              },
+              "minItems": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "colors": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "red": {
+                  "$ref": "#/$defs/Pin"
+                },
+                "green": {
+                  "$ref": "#/$defs/Pin"
+                },
+                "blue": {
+                  "$ref": "#/$defs/Pin"
+                }
+              },
+              "required": [
+                "red",
+                "green",
+                "blue"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tx": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Pin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rx": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Pin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rts": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Pin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cts": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Pin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "usb_interface": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "The USB interface that carries this serial port on the board's USB device (the one its variants' usb filters match), when that device has several interfaces, such as 1 for an FTDI chip's second channel. Lets tools open the right serial port. Omitted when unknown."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "positions": {
+          "oneOf": [
+            {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/PositionId"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/Position"
+              },
+              "minProperties": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grid": {
+          "oneOf": [
+            {
+              "type": "array",
+              "description": "The positions as arranged, as rows of IDs: seen from the component side with the board edge nearest the header at the bottom, rows from that edge inward, left to right; null for a gap.",
+              "items": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/PositionId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "minItems": 1
+              },
+              "minItems": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "not": {
+        "required": [
+          "type"
+        ]
+      },
+      "minProperties": 1,
+      "additionalProperties": false
+    },
+    "BoardPatch": {
+      "type": "object",
+      "description": "A custom board built on a catalog board (base): only what differs from it. The merged board must be a valid board.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The board's name for people."
+        },
+        "fpga_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$",
+          "description": "Another FPGA of the base's FPGA family only, with every pin the board uses."
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Variant"
+          },
+          "minItems": 1,
+          "description": "Replaces the base's variants, all of them."
+        },
+        "resources": {
+          "type": "object",
+          "description": "Resources to add (a full resource, with its type), change (a resource patch, without type) or remove (null), by port name.",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Resource"
+              },
+              {
+                "$ref": "#/$defs/ResourcePatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "requires": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Requires"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ai_hints": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AiHints"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     }
   }
 }

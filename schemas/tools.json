@@ -1136,6 +1136,27 @@
               "description": "True for a board from the request's custom_boards_folder, omitted for\ncatalog boards.",
               "type": "boolean"
             },
+            "base": {
+              "description": "For a custom board built on a catalog board (its file's base): the\ncatalog board's ID. Omitted otherwise.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "resource_origins": {
+              "description": "For a board with a base: where each resource comes from, by name:\nbase (the catalog board's, unchanged), changed (the file changes\nit) or added (the file adds it). Omitted otherwise.",
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/Origin"
+              }
+            },
+            "hidden_resources": {
+              "description": "For a board with a base: the catalog board's resources the file\nremoves (null), as the base has them, with their texts, so tools can\nshow them and bring them back. Omitted when none.",
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/Resource"
+              }
+            },
             "requires": {
               "description": "What every design for the board must do, such as driving a pin\nthat would otherwise reset the FPGA ({\"type\": \"drive\", \"name\":\n\"wifi_gpio0\", \"pins\": [\"L2\"], \"level\": \"high\"}), or a setup a person\nmust do. Omitted when nothing.",
               "type": "array",
@@ -1285,163 +1306,24 @@
             "memory"
           ]
         },
-        "Requirement": {
-          "description": "What must be done for a board, or a resource, to work: in its\n`requires`.",
+        "Origin": {
+          "description": "Where a resource of a board built on a catalog board comes from.",
           "oneOf": [
             {
-              "description": "Pins a design must drive to a level, as a port of its own.",
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "const": "drive"
-                },
-                "name": {
-                  "description": "The port name, a Verilog identifier, unique on the board among\nresources and other drives, such as wifi_gpio0.",
-                  "type": "string"
-                },
-                "pins": {
-                  "description": "The FPGA pins, bit 0 first.",
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "minItems": 1
-                },
-                "level": {
-                  "description": "The level to drive the pins to: high or low.",
-                  "$ref": "#/$defs/ActiveLevel"
-                },
-                "io_standard": {
-                  "description": "The pins' I/O standard, when the FPGA family's pin files name one.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/IoStandard"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "why": {
-                  "description": "Why, for people, such as \"Keeps the ESP32 from resetting the board.\"",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "text": {
-                  "description": "What it asks, for people, such as \"Drive wifi_gpio0 (L2) high:\nKeeps the ESP32 from resetting the board.\" Only in results\n(get_catalog): in a board file it's a problem.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "additionalProperties": false,
-              "required": [
-                "type",
-                "name",
-                "pins",
-                "level"
-              ]
+              "description": "The catalog board's, unchanged.",
+              "type": "string",
+              "const": "base"
             },
             {
-              "description": "Something a person must do to the hardware, such as closing a jumper.",
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "const": "setup"
-                },
-                "text": {
-                  "description": "What to do, for people, such as \"Short jumper JP2\".",
-                  "type": "string"
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "additionalProperties": false,
-              "required": [
-                "type",
-                "text"
-              ]
-            }
-          ]
-        },
-        "ActiveLevel": {
-          "description": "The logic level that turns something on.",
-          "type": "string",
-          "enum": [
-            "high",
-            "low"
-          ]
-        },
-        "IoStandard": {
-          "description": "An I/O standard, one common name for every FPGA family; pin file writers\ntranslate it (IO_TYPE for ECP5 and Gowin, IOSTANDARD for Xilinx). iCE40\npin files have none.",
-          "type": "string",
-          "enum": [
-            "LVCMOS33",
-            "LVCMOS25",
-            "LVCMOS18",
-            "LVCMOS15",
-            "LVCMOS12",
-            "LVTTL",
-            "LVDS",
-            "SSTL15",
-            "SSTL135"
-          ]
-        },
-        "Source": {
-          "description": "Where facts come from: a resource's or a requirement's.",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "description": "hardware (tried on the board), schematic, maker (the maker's docs,\npin files or examples), litex or amaranth (imported from their board\nfiles), or user (reported, not yet checked); strongest first.",
-              "$ref": "#/$defs/SourceKind"
+              "description": "The catalog board's, changed by the file.",
+              "type": "string",
+              "const": "changed"
             },
-            "ref": {
-              "description": "The document, file and commit, or report.",
-              "type": [
-                "string",
-                "null"
-              ]
+            {
+              "description": "Added by the file.",
+              "type": "string",
+              "const": "added"
             }
-          },
-          "additionalProperties": false,
-          "required": [
-            "kind"
-          ]
-        },
-        "SourceKind": {
-          "type": "string",
-          "enum": [
-            "hardware",
-            "schematic",
-            "maker",
-            "litex",
-            "amaranth",
-            "user"
           ]
         },
         "Resource": {
@@ -2443,6 +2325,165 @@
                 "pins"
               ]
             }
+          ]
+        },
+        "IoStandard": {
+          "description": "An I/O standard, one common name for every FPGA family; pin file writers\ntranslate it (IO_TYPE for ECP5 and Gowin, IOSTANDARD for Xilinx). iCE40\npin files have none.",
+          "type": "string",
+          "enum": [
+            "LVCMOS33",
+            "LVCMOS25",
+            "LVCMOS18",
+            "LVCMOS15",
+            "LVCMOS12",
+            "LVTTL",
+            "LVDS",
+            "SSTL15",
+            "SSTL135"
+          ]
+        },
+        "Source": {
+          "description": "Where facts come from: a resource's or a requirement's.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "description": "hardware (tried on the board), schematic, maker (the maker's docs,\npin files or examples), litex or amaranth (imported from their board\nfiles), or user (reported, not yet checked); strongest first.",
+              "$ref": "#/$defs/SourceKind"
+            },
+            "ref": {
+              "description": "The document, file and commit, or report.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        "SourceKind": {
+          "type": "string",
+          "enum": [
+            "hardware",
+            "schematic",
+            "maker",
+            "litex",
+            "amaranth",
+            "user"
+          ]
+        },
+        "Requirement": {
+          "description": "What must be done for a board, or a resource, to work: in its\n`requires`.",
+          "oneOf": [
+            {
+              "description": "Pins a design must drive to a level, as a port of its own.",
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "drive"
+                },
+                "name": {
+                  "description": "The port name, a Verilog identifier, unique on the board among\nresources and other drives, such as wifi_gpio0.",
+                  "type": "string"
+                },
+                "pins": {
+                  "description": "The FPGA pins, bit 0 first.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                },
+                "level": {
+                  "description": "The level to drive the pins to: high or low.",
+                  "$ref": "#/$defs/ActiveLevel"
+                },
+                "io_standard": {
+                  "description": "The pins' I/O standard, when the FPGA family's pin files name one.",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/IoStandard"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "why": {
+                  "description": "Why, for people, such as \"Keeps the ESP32 from resetting the board.\"",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "description": "Where the facts come from.",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Source"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "text": {
+                  "description": "What it asks, for people, such as \"Drive wifi_gpio0 (L2) high:\nKeeps the ESP32 from resetting the board.\" Only in results\n(get_catalog): in a board file it's a problem.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "name",
+                "pins",
+                "level"
+              ]
+            },
+            {
+              "description": "Something a person must do to the hardware, such as closing a jumper.",
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "setup"
+                },
+                "text": {
+                  "description": "What to do, for people, such as \"Short jumper JP2\".",
+                  "type": "string"
+                },
+                "source": {
+                  "description": "Where the facts come from.",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Source"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "text"
+              ]
+            }
+          ]
+        },
+        "ActiveLevel": {
+          "description": "The logic level that turns something on.",
+          "type": "string",
+          "enum": [
+            "high",
+            "low"
           ]
         },
         "Colors": {
