@@ -2875,6 +2875,79 @@
     }
   },
   {
+    "name": "get_fpga_pins",
+    "description": "Lists an FPGA's package pins: the names a board's pin fields (pin, pins, tx, rx, header positions) may use, as board files and constraint files name them, such as 35 or B2. Only pins the FPGA's I/O can use are listed, in natural order (A2 before A10), each with its function where the FPGA tools' device database gives one (Gowin and Xilinx). It reads the databases the place and route tools check pins against, from logix-core, which it downloads first if needed. Takes a catalog FPGA's ID (fpga_id, as get_catalog and board files give it).",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "GetFpgaPinsInput",
+      "type": "object",
+      "properties": {
+        "fpga_id": {
+          "description": "The FPGA's ID in the catalog, such as ice40up5k-sg48, as a board's\nfpga_id.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "fpga_id"
+      ]
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "GetFpgaPinsOutput",
+      "type": "object",
+      "properties": {
+        "fpga_id": {
+          "description": "The FPGA's ID, as given.",
+          "type": "string"
+        },
+        "part_number": {
+          "description": "The vendor's part number, such as ICE40UP5K-SG48.",
+          "type": "string"
+        },
+        "pins": {
+          "description": "The package pins, in natural order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FpgaPin"
+          }
+        }
+      },
+      "required": [
+        "fpga_id",
+        "part_number",
+        "pins"
+      ],
+      "$defs": {
+        "FpgaPin": {
+          "description": "One package pin.",
+          "type": "object",
+          "properties": {
+            "pin": {
+              "description": "The pin's name in the package, as board files and constraint files\nname it, such as 35 (iCE40 QFN), B2 (a BGA ball) or P1.",
+              "type": "string"
+            },
+            "function": {
+              "description": "What the pin is, as the device database names it, when it says:\nfor Gowin its I/O and functions (IOL5A/JTAGSEL_N/LPLL_T_IN), for\nXilinx its function (IO_L1P_T0_34, MGTPTXN1_216). Absent for iCE40\nand ECP5.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "pin"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "lint",
     "description": "Checks Verilog and SystemVerilog sources for errors and likely mistakes with Verilator, without building. It is much faster than build and finds problems synthesis accepts, such as width mismatches. List the design files and, optionally, the testbenches; the engine doesn't search for them. The board selects the FPGA's primitive models, so designs that use them lint cleanly. Problems found are the result, not an error: passed is false and diagnostics lists each problem at file and line, with Verilator's warning code at the end of the text, which a /* verilator lint_off CODE */ comment can silence. The first call may download the toolchain package first, which takes a few minutes. Writes nothing.",
     "inputSchema": {

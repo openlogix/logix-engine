@@ -13,6 +13,7 @@ pub mod download_packages;
 pub mod format;
 pub mod get_catalog;
 pub mod get_engine_info;
+pub mod get_fpga_pins;
 pub mod install_driver;
 pub mod lint;
 pub mod list_devices;
@@ -195,6 +196,7 @@ pub fn all_definitions() -> Vec<Tool> {
         definition::<check_updates::CheckUpdates>(),
         definition::<get_catalog::GetCatalog>(),
         definition::<compare_boards::CompareBoards>(),
+        definition::<get_fpga_pins::GetFpgaPins>(),
         definition::<lint::Lint>(),
         definition::<test::Test>(),
         definition::<simulate::Simulate>(),
@@ -306,6 +308,7 @@ pub async fn call(
     use format::Format;
     use get_catalog::GetCatalog;
     use get_engine_info::GetEngineInfo;
+    use get_fpga_pins::GetFpgaPins;
     use install_driver::InstallDriver;
     use lint::Lint;
     use list_devices::ListDevices;
@@ -560,6 +563,16 @@ pub async fn call(
         CloseSerial::NAME => to_call_result(
             display,
             parse_input::<CloseSerial>(arguments).and_then(serial::close),
+        ),
+        GetFpgaPins::NAME => to_call_result(
+            display,
+            with_commands(
+                match parse_input::<GetFpgaPins>(arguments) {
+                    Ok(input) => get_fpga_pins::run(state, input, call).await,
+                    Err(e) => Err(e),
+                },
+                call,
+            ),
         ),
         ListNets::NAME => to_call_result(
             display,

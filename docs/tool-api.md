@@ -1,6 +1,6 @@
 # Tool API
 
-The Logix Engine is an MCP server that offers FPGA tools: lint, test, simulate, format, diagram, build, program a board, list devices, compare boards and more. This document describes those tools for the people who use them:
+The Logix Engine is an MCP server that offers FPGA tools: lint, test, simulate, format, diagram, build, program a board, list devices, compare boards, list an FPGA's pins and more. This document describes those tools for the people who use them:
 
 - **AI agent users.** An AI agent connected to the Logix Engine reads the tool names, descriptions and schemas itself and decides which tools to call. You mostly need the concepts: boards and board variants, folders, testbenches, and what results and errors mean.
 - **Application developers.** A hardcoded client, such as the Logix IDE, launches the Logix Engine, calls its tools with JSON arguments over MCP and reads the JSON results. You need the full reference: every input and output field, the errors, and the progress and live output notifications.
@@ -1200,6 +1200,46 @@ Output:
     {"aspect": "clock", "same": "yes", "from": [12], "to": [12], "text": "Same clock: 12 MHz."},
     {"aspect": "leds", "same": "no", "from": 1, "to": 8, "text": "LEDs: 1 → 8."}
   ]
+}
+```
+
+## get_fpga_pins tool
+
+Lists a catalog FPGA's package pins: the names a board's pin fields may use (`pin`, `pins`, `tx`, `rx`, an RGB LED's colors, header positions), as board files and constraint files name them, such as `35` or `B2`. A host uses it to suggest and check pins where people type them, such as a custom board's form (Logix IDE's Board Setup). It reads the device databases the place and route tools check pins against, in logix-core: icebox's chip databases (iCE40), Project Trellis's (ECP5), Apicula's (Gowin) and Project X-Ray's (Xilinx). So a pin it lists is one a build accepts, and one it doesn't list fails the build.
+
+Only pins the FPGA's I/O can use are listed: power, ground and configuration-only pins are in none of these databases. It takes a catalog FPGA, since a custom board names one too (its `fpga_id`). It downloads logix-core first if it's missing (see Packages). The databases are read once and kept while the engine runs.
+
+**Table 61.** get_fpga_pins tool inputs
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `fpga_id` | string | Yes | The FPGA's catalog ID, as a board's `fpga_id` and get_catalog's `fpgas` give it, such as `ice40up5k-sg48` |
+
+**Table 62.** get_fpga_pins tool outputs
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `fpga_id` | string | The FPGA's ID, as given |
+| `part_number` | string | The vendor's part number, such as `ICE40UP5K-SG48` |
+| `pins` | list of objects | The package pins, in natural order (`A2` before `A10`), each with `pin` (its name) and, where the database gives one, `function` (what the pin is: for Gowin its I/O and functions, such as `IOL5A/JTAGSEL_N`; for Xilinx its function, such as `IO_L1P_T0_34`). iCE40 and ECP5 pins have no `function` |
+
+**Errors:** a request error for an FPGA that isn't in the catalog. Setup errors when logix-core can't be downloaded or is damaged. Engine errors.
+
+**Example**
+
+Input:
+
+```json
+{ "fpga_id": "ice40up5k-sg48" }
+```
+
+Output (shortened):
+
+```json
+{
+  "fpga_id": "ice40up5k-sg48",
+  "part_number": "ICE40UP5K-SG48",
+  "pins": [{"pin": "2"}, {"pin": "3"}, {"pin": "4"}, {"pin": "6"}, {"pin": "9"}, {"pin": "10"}]
 }
 ```
 

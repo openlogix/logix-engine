@@ -19,6 +19,7 @@ pub mod drivers;
 pub mod elevated;
 pub mod errors;
 pub mod format;
+pub mod fpga_pins;
 pub mod json_pos;
 pub mod launch;
 pub mod logging;
