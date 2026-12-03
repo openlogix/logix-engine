@@ -5,7 +5,7 @@
 # catalog/ by hand: change boards in logix-catalog,
 # then run this. catalog/SOURCE.json records the commit and its date. For
 # trying a local catalog clone in a running engine, set
-# LOGIX_ENGINE_DEV_CATALOG_FOLDER=<clone> instead.
+# LOGIX_DEV_CATALOG_FOLDER=<clone> instead.
 #
 #   scripts/update-catalog.sh [<ref>]
 

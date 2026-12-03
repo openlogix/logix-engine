@@ -64,7 +64,7 @@ pub struct GetEngineInfoOutput {
     /// Every package the engine uses, from its remote config, with its
     /// status. Empty until the engine has read its remote config (before
     /// its first operation that needs packages), except logix-core when
-    /// LOGIX_ENGINE_DEV_CORE_FOLDER is set.
+    /// LOGIX_DEV_ENGINE_CORE_FOLDER is set.
     pub packages: Vec<PackageInfo>,
     /// The engine's remote config: where its package releases come from.
     pub remote_config: RemoteConfigInfo,
@@ -88,13 +88,13 @@ pub struct GetEngineInfoOutput {
     /// check syntax only (Verible's style rules would flood beginners;
     /// lint finds design problems) and turn hover info on. Omitted until
     /// the FPGA tools (logix-core) are ready (downloaded or from
-    /// LOGIX_ENGINE_DEV_CORE_FOLDER).
+    /// LOGIX_DEV_ENGINE_CORE_FOLDER).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language_server: Option<LanguageServer>,
     /// The developer settings in effect: the environment variables the
     /// engine reads for development and diagnostics (LOGIX_ENGINE_CHANNEL,
-    /// LOGIX_ENGINE_DEV_REMOTE_CONFIG, LOGIX_ENGINE_DEV_CATALOG_FOLDER,
-    /// LOGIX_ENGINE_DEV_CORE_FOLDER, LOGIX_ENGINE_DEV_VIEWER_FOLDER), each
+    /// LOGIX_ENGINE_DEV_REMOTE_CONFIG, LOGIX_DEV_CATALOG_FOLDER,
+    /// LOGIX_DEV_ENGINE_CORE_FOLDER), each
     /// with its value, when set. Omitted when none is, as for users.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub developer_settings: Vec<crate::versions::DeveloperSetting>,
@@ -214,10 +214,10 @@ pub struct RemoteConfigInfo {
 pub struct CatalogInfo {
     /// The catalog's version: the date of the logix-catalog release this
     /// engine release pins, as yyyy.mm.dd, or "local" for a catalog folder
-    /// from LOGIX_ENGINE_DEV_CATALOG_FOLDER.
+    /// from LOGIX_DEV_CATALOG_FOLDER.
     pub version: String,
     /// True when the engine reads a catalog folder from
-    /// LOGIX_ENGINE_DEV_CATALOG_FOLDER (a diagnostic setting) instead of
+    /// LOGIX_DEV_CATALOG_FOLDER (a diagnostic setting) instead of
     /// its package; omitted otherwise.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub local: bool,
@@ -230,12 +230,12 @@ pub struct PackageInfo {
     /// The package name: logix-catalog or logix-core.
     pub name: String,
     /// The package version: its release date, as yyyy.mm.dd, or "local" for
-    /// a folder from LOGIX_ENGINE_DEV_CORE_FOLDER or
-    /// LOGIX_ENGINE_DEV_CATALOG_FOLDER.
+    /// a folder from LOGIX_DEV_ENGINE_CORE_FOLDER or
+    /// LOGIX_DEV_CATALOG_FOLDER.
     #[schemars(pattern(r"^([0-9]{4}\.[0-9]{2}\.[0-9]{2}|local)$"))]
     pub version: String,
     /// True when the engine reads a local folder from a diagnostic setting
-    /// (LOGIX_ENGINE_DEV_CORE_FOLDER or LOGIX_ENGINE_DEV_CATALOG_FOLDER)
+    /// (LOGIX_DEV_ENGINE_CORE_FOLDER or LOGIX_DEV_CATALOG_FOLDER)
     /// instead of its downloaded package; omitted otherwise.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub local: bool,

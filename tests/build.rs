@@ -40,7 +40,7 @@ async fn engine() -> EngineState {
     {
         let core_dir =
             logix_engine::packages::check_dev_core_folder(Path::new(&dev_core), &state::platform())
-                .expect("valid LOGIX_ENGINE_DEV_CORE_FOLDER");
+                .expect("valid LOGIX_DEV_ENGINE_CORE_FOLDER");
         packages = packages.with_dev_core(core_dir);
     }
     READY

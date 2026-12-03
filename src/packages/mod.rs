@@ -51,7 +51,7 @@ pub const CORE: &str = "logix-core";
 /// scripts/build-dev.sh's output in a logix-core clone) that the engine
 /// uses instead of its downloaded logix-core package: a diagnostic setting,
 /// for trying toolchain changes without a release.
-pub const DEV_CORE_VAR: &str = "LOGIX_ENGINE_DEV_CORE_FOLDER";
+pub const DEV_CORE_VAR: &str = "LOGIX_DEV_ENGINE_CORE_FOLDER";
 /// The core's own description of its components, at its top.
 pub const CORE_METADATA: &str = "logix-core.json";
 /// The platform key of a package file that serves every platform.

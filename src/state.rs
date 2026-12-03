@@ -133,7 +133,7 @@ impl EngineState {
     /// Makes sure the board catalog is loaded: the logix-catalog release the
     /// remote config names, downloaded first when needed and auto-download
     /// is on.
-    /// A catalog folder from LOGIX_ENGINE_DEV_CATALOG_FOLDER, loaded at
+    /// A catalog folder from LOGIX_DEV_CATALOG_FOLDER, loaded at
     /// startup, stays.
     pub async fn ensure_catalog(
         &self,

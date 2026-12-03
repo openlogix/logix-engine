@@ -2,7 +2,7 @@
 //! not code: Logix Catalog (github.com/openlogix/logix-catalog), one file per
 //! board in its format, read at runtime from the downloaded logix-catalog
 //! package (`crate::packages::CATALOG`), or from the folder
-//! LOGIX_ENGINE_DEV_CATALOG_FOLDER names. Nothing is built in. The catalog
+//! LOGIX_DEV_CATALOG_FOLDER names. Nothing is built in. The catalog
 //! format is part of the tool API.
 
 use std::collections::BTreeMap;
@@ -18,7 +18,7 @@ pub use crate::resources::{ActiveLevel, Resource, Resources};
 /// The variable naming a catalog folder (a logix-catalog clone) that the
 /// engine reads instead of its downloaded package: a diagnostic setting,
 /// for trying catalog changes without a release.
-pub const DEV_CATALOG_VAR: &str = "LOGIX_ENGINE_DEV_CATALOG_FOLDER";
+pub const DEV_CATALOG_VAR: &str = "LOGIX_DEV_CATALOG_FOLDER";
 
 /// Where the loaded catalog comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]

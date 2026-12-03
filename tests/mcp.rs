@@ -19,7 +19,7 @@ use tokio::process::Command;
 
 const ENGINE: &str = env!("CARGO_BIN_EXE_logix-engine");
 
-/// Starts the engine on the repo's catalog/ copy (LOGIX_ENGINE_DEV_CATALOG_FOLDER),
+/// Starts the engine on the repo's catalog/ copy (LOGIX_DEV_CATALOG_FOLDER),
 /// so tools that read boards need no download.
 async fn start(engine_folder: &Path, extra: &[&str]) -> RunningService<RoleClient, ()> {
     let mut cmd = Command::new(ENGINE);
@@ -88,7 +88,7 @@ async fn get_engine_info_reports_the_launch_settings() {
         out["boards_schema"],
         "https://www.openlogix.org/schemas/logix-board-v1.json"
     );
-    // The catalog folder from LOGIX_ENGINE_DEV_CATALOG_FOLDER.
+    // The catalog folder from LOGIX_DEV_CATALOG_FOLDER.
     assert_eq!(out["catalog"], json!({"version": "local", "local": true}));
     // It's a developer setting: listed, and in the report's own section.
     // (Others may be set too, such as CI's LOGIX_ENGINE_CHANNEL.)
@@ -96,7 +96,7 @@ async fn get_engine_info_reports_the_launch_settings() {
     assert!(
         settings
             .iter()
-            .any(|s| s["name"] == "LOGIX_ENGINE_DEV_CATALOG_FOLDER"),
+            .any(|s| s["name"] == "LOGIX_DEV_CATALOG_FOLDER"),
         "{settings:?}"
     );
     let report = out["report"].as_str().unwrap();
@@ -108,7 +108,7 @@ async fn get_engine_info_reports_the_launch_settings() {
     assert!(
         section
             .lines()
-            .any(|l| l.starts_with("  LOGIX_ENGINE_DEV_CATALOG_FOLDER = ")),
+            .any(|l| l.starts_with("  LOGIX_DEV_CATALOG_FOLDER = ")),
         "{report}"
     );
     // The version tree: the engine alone, before its remote config is read.
@@ -843,7 +843,7 @@ async fn dev_core_folder_works_offline_and_appears_in_get_engine_info() {
     );
     assert_eq!(
         core_entry["notes"],
-        json!(["dev override: LOGIX_ENGINE_DEV_CORE_FOLDER"])
+        json!(["dev override: LOGIX_DEV_ENGINE_CORE_FOLDER"])
     );
     assert_eq!(
         core_entry["details"],
@@ -872,7 +872,7 @@ async fn dev_core_folder_works_offline_and_appears_in_get_engine_info() {
     );
     assert!(report.contains("logix-core local folder"), "{report}");
     assert!(
-        report.contains("dev override: LOGIX_ENGINE_DEV_CORE_FOLDER"),
+        report.contains("dev override: LOGIX_DEV_ENGINE_CORE_FOLDER"),
         "{report}"
     );
     assert!(report.contains("OSS CAD Suite 2026-11-04"), "{report}");

@@ -55,7 +55,7 @@ Check the setup with `cargo --version`.
 
 | Script | What it does |
 | --- | --- |
-| `scripts/test.sh` | All checks and tests: format, lint, unit, schema, command-line, build and end-to-end MCP tests, then the page tests in WebKit (they need Node). Run it before committing. CI runs it too. The first run downloads the FPGA tools (the `logix-core` package) for the build tests; when `LOGIX_ENGINE_DEV_CORE_FOLDER` is set, the build tests use that local folder instead |
+| `scripts/test.sh` | All checks and tests: format, lint, unit, schema, command-line, build and end-to-end MCP tests, then the page tests in WebKit (they need Node). Run it before committing. CI runs it too. The first run downloads the FPGA tools (the `logix-core` package) for the build tests; when `LOGIX_DEV_ENGINE_CORE_FOLDER` is set, the build tests use that local folder instead |
 | `scripts/build.sh` | Builds the release binary, `target/release/logix-engine` |
 | `scripts/run-in-claude.sh` | Builds if needed and starts Claude Code with the engine connected, so you can prompt it. Claude works in `~/.logix/engine-dev/playground`, and the engine uses `~/.logix/engine-dev/engine-data` |
 | `scripts/run-in-grok.sh` | The same with Grok as the host. It writes the engine into the playground's `.grok/config.toml` |
@@ -72,27 +72,27 @@ npx @modelcontextprotocol/inspector /path/to/logix-engine/scripts/serve.sh
 
 ### Testing with local packages and frontends
 
-To run Logix Engine against unpublished local clones of `logix-core` and `logix-catalog` (with `scripts/test.sh`, `scripts/run-in-claude.sh`, `scripts/run-in-grok.sh` or `scripts/serve.sh`; with both set, the engine runs offline without downloading packages):
+To run Logix Engine with local clones of `logix-core` and `logix-catalog` instead of the packages its remote config names, set one variable per package (with both set, the engine needs no network for its packages). They work with `scripts/test.sh`, `scripts/run-in-claude.sh`, `scripts/run-in-grok.sh` and `scripts/serve.sh`:
 
 ```sh
-export LOGIX_ENGINE_DEV_CORE_FOLDER="$(../logix-core/scripts/build-dev.sh)"
-export LOGIX_ENGINE_DEV_CATALOG_FOLDER="$PWD/../logix-catalog"
+# logix-core: build-dev.sh prints the unpacked folder it prepared.
+export LOGIX_DEV_ENGINE_CORE_FOLDER="$(/path/to/logix-core/scripts/build-dev.sh)"
+# logix-catalog: the clone itself.
+export LOGIX_DEV_CATALOG_FOLDER=/path/to/logix-catalog
 
 scripts/test.sh
-scripts/run-in-claude.sh
 ```
 
-To try this `logix-engine` clone inside [Logix IDE](https://github.com/openlogix/logix-ide), run from your `logix-ide` clone:
+The viewer apps are part of logix-core, so a local core brings its own. To try this clone inside [Logix IDE](https://github.com/openlogix/logix-ide), run from your `logix-ide` clone (each option is optional and takes its clone's path):
 
 ```sh
-# Just this local engine (packages from the dev remote config):
-scripts/run.sh --engine-repo-dir ../logix-engine
-
-# Or the whole local stack (engine, core, catalog and examples) without publishing:
-scripts/run.sh --all-local
+scripts/run.sh --engine-repo-dir /path/to/logix-engine \
+  --core-repo-dir /path/to/logix-core \
+  --catalog-repo-dir /path/to/logix-catalog \
+  --examples-local
 ```
 
-See [Command line — Diagnostic settings](docs/command-line.md#diagnostic-settings) for the other diagnostic settings (`LOGIX_ENGINE_CHANNEL`, `LOGIX_ENGINE_DEV_REMOTE_CONFIG`, `LOGIX_ENGINE_DEV_VIEWER_FOLDER`). An invalid value stops the engine at startup rather than falling back silently, and `get_engine_info` reports active settings in `developer_settings` and overridden packages in `versions`.
+See [Command line — Diagnostic settings](docs/command-line.md#diagnostic-settings) for the other diagnostic settings (`LOGIX_ENGINE_CHANNEL`, `LOGIX_ENGINE_DEV_REMOTE_CONFIG`). An invalid value stops the engine at startup rather than falling back silently, and `get_engine_info` reports active settings in `developer_settings` and overridden packages in `versions`.
 
 ## License
 

@@ -22,11 +22,6 @@ use interprocess::local_socket::{Stream, prelude::*};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// Points the engine at a folder of viewer apps instead of logix-core's,
-/// such as `bundle.py`'s output in a logix-core clone, for developing
-/// them (docs/command-line.md, Diagnostic settings).
-pub const DEV_VIEWER_VAR: &str = "LOGIX_ENGINE_DEV_VIEWER_FOLDER";
-
 /// The logix-core component that holds the apps.
 pub const COMPONENT: &str = "logix-viewer";
 
@@ -91,12 +86,9 @@ impl Connection {
     }
 }
 
-/// The folder with the apps and `apps.json`: the developer setting's, else
-/// logix-core's component.
+/// The folder with the apps and `apps.json`: logix-core's component (a
+/// local logix-core from LOGIX_DEV_ENGINE_CORE_FOLDER brings its own).
 pub fn apps_folder(packages: &crate::packages::PackageManager) -> Result<PathBuf, String> {
-    if let Some(dev) = std::env::var_os(DEV_VIEWER_VAR).filter(|v| !v.is_empty()) {
-        return Ok(PathBuf::from(dev));
-    }
     let dir = packages.component_dir(COMPONENT).map_err(|e| e.message)?;
     if dir.join("apps.json").is_file() {
         Ok(dir)

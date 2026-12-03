@@ -38,7 +38,7 @@ pub struct VersionEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<String>,
     /// The developer setting (an environment variable) that replaces this
-    /// entry, such as LOGIX_ENGINE_DEV_CATALOG_FOLDER; omitted otherwise.
+    /// entry, such as LOGIX_DEV_CATALOG_FOLDER; omitted otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overridden_by: Option<String>,
     /// Short lines for people, under the entry in a text report: only what
@@ -134,7 +134,6 @@ pub fn developer_settings() -> Vec<DeveloperSetting> {
         crate::packages::remote_config::DEV_REMOTE_CONFIG_VAR,
         crate::catalog::DEV_CATALOG_VAR,
         crate::packages::DEV_CORE_VAR,
-        crate::viewer::DEV_VIEWER_VAR,
     ]
     .iter()
     .filter_map(|name| {
