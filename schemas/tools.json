@@ -2710,6 +2710,14 @@
               "description": "What starts a comment line in the family's pin constraint files: #\nfor .pcf, .lpf and .xdc, // for .cst. The formats have no block\ncomment every tool accepts, so editors comment out lines with it.",
               "type": "string"
             },
+            "io_standards": {
+              "description": "The I/O standards the family's pin files can give a resource, in\nthe order to offer them, such as LVCMOS33: none for iCE40, whose pin\nfiles have none. A resource with another is a problem.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/IoStandard"
+              },
+              "default": []
+            },
             "order": {
               "description": "The family's place in the engine's order (0 first), for listing\nfamilies in a fixed order.",
               "type": "integer",
@@ -2756,6 +2764,113 @@
           ]
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_board_file",
+    "description": "Returns a board's complete board file, in Logix Catalog's format (logix-board-v1), as the engine uses it: a catalog board's, or a board of the request's custom_boards_folder, with a custom board built on a catalog board (base) merged into one board that stands alone, without base. Unlike get_catalog, it gives the file's own fields only (each variant's usb filter included, none of the engine's words for people), so it can be saved as a new board file, such as boards/my-board.json in a custom boards folder (with a new name), or shared.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "GetBoardFileInput",
+      "type": "object",
+      "properties": {
+        "board": {
+          "description": "The board's ID: a catalog board's, such as icesugar-1-5, or one of\ncustom_boards_folder's.",
+          "type": "string"
+        },
+        "custom_boards_folder": {
+          "description": "The host's own boards, as get_catalog takes them: the absolute path\nof a folder of board files. One with a catalog board's ID replaces\nthat board. Omitted means none.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "display_paths": {
+          "description": "How to name paths in what people read (diagnostics), as get_catalog\ntakes it. Omitted means paths read as the request gave them.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DisplayPaths"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "board"
+      ],
+      "$defs": {
+        "DisplayPaths": {
+          "description": "How to name paths in what people read: diagnostics, messages, testbench\noutput, live tool output and diagram labels. Never command lines or\nfields that are paths.",
+          "type": "object",
+          "properties": {
+            "files": {
+              "description": "Files named as a whole. They come before folders; the first that\nmatches wins.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DisplayPath"
+              },
+              "default": []
+            },
+            "folders": {
+              "description": "Folders whose files keep their path below the folder, under the\nfolder's name `as`. The first that matches wins.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DisplayPath"
+              },
+              "default": []
+            }
+          },
+          "additionalProperties": false
+        },
+        "DisplayPath": {
+          "description": "One file or folder and how to name it.",
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "The file or folder, as an absolute path.",
+              "type": "string"
+            },
+            "as": {
+              "description": "How people read it: any text. For a folder, a path inside it keeps\nits part below the folder after this and \"/\", or alone when this is\nempty, so \"\" gives names relative to the folder.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "as"
+          ]
+        }
+      }
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "GetBoardFileOutput",
+      "type": "object",
+      "properties": {
+        "board": {
+          "description": "The board's ID, as given.",
+          "type": "string"
+        },
+        "file": {
+          "description": "The board file, a JSON object: $schema first, then name, fpga_id,\nvariants (each with its usb filter), requires, resources and\nai_hints, the empty ones left out. Never base: a custom board built\non a catalog board comes merged. Fields only maintainers read\n(maintainer_notes) and the engine's words for people are left out.",
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "board",
+        "file"
+      ]
     },
     "annotations": {
       "readOnlyHint": true,

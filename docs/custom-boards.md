@@ -83,7 +83,7 @@ line and column, and the agent fixes it.
    on GitHub, named after its ID. Copy it into your custom boards folder,
    named after your board's ID, such as `boards/my-upduino.json`. (A board
    from `get_catalog` lacks its variants' `usb` filters, which a board file
-   needs: the file has them.)
+   needs: the file has them, and so does `get_board_file`'s answer.)
 
 4. **Describe your board.** Change the fields as the next sections say: its
    `name`, its FPGA (`fpga_id`), how to program it (`variants`) and,
@@ -272,6 +272,10 @@ board's, which your file changes or adds, and which it removes. Saved
 under the supported board's own ID (`icesugar-1-5.json`), it replaces that
 board, as above.
 
+To stop following the supported board, ask `get_board_file` for your
+board: it gives the whole board as one file without `base`, which you save
+under a new ID and name as a board of its own.
+
 ## In a frontend
 
 A frontend that lets its users add boards gives each project a custom
@@ -292,7 +296,8 @@ and its code on [GitHub](https://github.com/openlogix/logix-ide).
 
 ## Share it with everyone
 
-A custom board is already in the supported boards' format. To add it to
+A custom board is already in the supported boards' format (one built on a
+supported board comes whole from `get_board_file`). To add it to
 them, so every Open Logix tool knows it, send its file to Logix Catalog as
 a pull request: see
 [Adding or fixing a board](https://www.openlogix.org/logix-catalog/#adding-or-fixing-a-board).
