@@ -70,6 +70,19 @@ pub enum IoStandard {
 }
 
 impl IoStandard {
+    /// Every I/O standard, in the order people pick them from.
+    pub const ALL: [IoStandard; 9] = [
+        IoStandard::Lvcmos33,
+        IoStandard::Lvcmos25,
+        IoStandard::Lvcmos18,
+        IoStandard::Lvcmos15,
+        IoStandard::Lvcmos12,
+        IoStandard::Lvttl,
+        IoStandard::Lvds,
+        IoStandard::Sstl15,
+        IoStandard::Sstl135,
+    ];
+
     /// Whether pin files for the toolchain can name it: none on iCE40;
     /// ECP5 has no LVTTL.
     pub fn fits(self, toolchain: Toolchain) -> bool {
