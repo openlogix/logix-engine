@@ -236,45 +236,14 @@ requests that send its folder: for building, matching devices and listing.
 Copy the supported board's file with its name unchanged, and edit it, such
 as to program it another way.
 
-## Build on a supported board
+## Start from a supported board
 
 Most custom boards are a supported board with a few changes: a UART
-adapter on a PMOD, an LED you added, a switch you don't use. Instead of
-copying the whole file, name the supported board as `base` and write only
-what differs:
-
-```json
-{
-  "$schema": "https://www.openlogix.org/schemas/logix-board-v1.json",
-  "base": "icesugar-1-5",
-  "name": "My iCESugar",
-  "resources": {
-    "sys_clk": {"user_notes": "My own notes."},
-    "switches": null,
-    "ext_uart": {"type": "uart", "tx": "2", "rx": "3", "source": {"kind": "user"}}
-  }
-}
-```
-
-- A field you give replaces the supported board's; a list (`variants`, a
-  resource's `pins`) replaces it whole.
-- `null` removes something: a resource, or an optional field.
-- A resource the supported board has is changed field by field; one it
-  doesn't have is added, written in full with its `type`. Pins are the
-  FPGA's pin names, as in the rest of the file.
-- `fpga_id` may change only to another FPGA of the same family.
-- `base` names a supported board, never another custom board.
-
-The board keeps up with the supported board: a fix to it in Logix Catalog
-reaches yours too, for everything your file doesn't change. `get_catalog`
-returns the whole board, and says which resources are the supported
-board's, which your file changes or adds, and which it removes. Saved
-under the supported board's own ID (`icesugar-1-5.json`), it replaces that
-board, as above.
-
-To stop following the supported board, ask `get_board_file` for your
-board: it gives the whole board as one file without `base`, which you save
-under a new ID and name as a board of its own.
+adapter on a PMOD, an LED you added, a switch you don't use. Ask
+`get_board_file` for the supported board: it gives its whole file, which
+you save under a new ID and name and change as you need. The new board is
+a board of its own: fixes to the supported board in Logix Catalog don't
+change it.
 
 ## In a frontend
 
@@ -296,8 +265,7 @@ and its code on [GitHub](https://github.com/openlogix/logix-ide).
 
 ## Share it with everyone
 
-A custom board is already in the supported boards' format (one built on a
-supported board comes whole from `get_board_file`). To add it to
+A custom board is already in the supported boards' format. To add it to
 them, so every Open Logix tool knows it, send its file to Logix Catalog as
 a pull request: see
 [Adding or fixing a board](https://www.openlogix.org/logix-catalog/#adding-or-fixing-a-board).

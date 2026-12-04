@@ -51,20 +51,4 @@ fn the_catalog_follows_logix_catalogs_schema() {
     bad["nmae"] = "typo".into();
     assert!(validator.iter_errors(&bad).next().is_some());
     assert!(serde_json::from_value::<logix_engine::board::CustomBoard>(bad).is_err());
-    // A custom board built on a catalog board, as the engine reads it.
-    let patch = serde_json::json!({
-        "$schema": catalog::BOARDS_SCHEMA,
-        "base": "icesugar-1-5",
-        "name": "My iCESugar",
-        "resources": {
-            "sys_clk": {"user_notes": "Mine."},
-            "switches": null,
-            "ext_uart": {"type": "uart", "tx": "2", "rx": "3", "source": {"kind": "user"}}
-        }
-    });
-    let errors: Vec<String> = validator
-        .iter_errors(&patch)
-        .map(|e| format!("{}: {e}", e.instance_path()))
-        .collect();
-    assert_eq!(errors, Vec::<String>::new(), "a patch");
 }

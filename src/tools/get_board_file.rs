@@ -17,8 +17,7 @@ impl EngineTool for GetBoardFile {
     const NAME: &'static str = "get_board_file";
     const DESCRIPTION: &'static str = "Returns a board's complete board file, in Logix \
         Catalog's format (logix-board-v1), as the engine uses it: a catalog board's, or a \
-        board of the request's custom_boards_folder, with a custom board built on a catalog \
-        board (base) merged into one board that stands alone, without base. Unlike \
+        board of the request's custom_boards_folder. Unlike \
         get_catalog, it gives the file's own fields only (each variant's usb filter included, \
         none of the engine's words for people), so it can be saved as a new board file, such \
         as boards/my-board.json in a custom boards folder (with a new name), or shared.";
@@ -50,8 +49,7 @@ pub struct GetBoardFileOutput {
     pub board: String,
     /// The board file, a JSON object: $schema first, then name, fpga_id,
     /// variants (each with its usb filter), requires, resources and
-    /// ai_hints, the empty ones left out. Never base: a custom board built
-    /// on a catalog board comes merged. Fields only maintainers read
+    /// ai_hints, the empty ones left out. Fields only maintainers read
     /// (maintainer_notes) and the engine's words for people are left out.
     pub file: serde_json::Map<String, serde_json::Value>,
 }
@@ -113,7 +111,6 @@ mod tests {
         let keys: Vec<&str> = out.file.keys().map(String::as_str).collect();
         assert_eq!(keys[..3], ["$schema", "name", "fpga_id"]);
         assert!(!out.file.contains_key("dimensions"));
-        assert!(!out.file.contains_key("base"));
         let v = &out.file["variants"][0];
         assert!(v["usb"]["vid"].is_string(), "{v}");
         assert!(v.get("label").is_none() && v.get("maintainer_notes").is_none());
@@ -132,21 +129,24 @@ mod tests {
     }
 
     #[test]
-    fn a_board_with_a_base_comes_merged_and_stands_alone() {
+    fn a_custom_board_comes_as_its_file() {
         let dir = tempfile::tempdir().unwrap();
+        let mut file = answer(input("icesugar-1-5", None)).unwrap().file;
+        file.insert("name".into(), "My board".into());
+        file["resources"].as_object_mut().unwrap().insert(
+            "extra_led".into(),
+            serde_json::json!({"type": "leds", "pins": ["2"], "active": "high"}),
+        );
         std::fs::write(
             dir.path().join("my-board.json"),
-            r#"{"base": "icesugar-1-5", "name": "My board",
-                "resources": {"extra_led": {"type": "leds", "pins": ["2"], "active": "high"}}}"#,
+            serde_json::to_string(&file).unwrap(),
         )
         .unwrap();
         let out = answer(input("my-board", Some(dir.path()))).unwrap();
-        assert!(!out.file.contains_key("base"));
         assert_eq!(out.file["name"], "My board");
-        let cat = &catalog::get().boards["icesugar-1-5"];
-        assert_eq!(out.file["fpga_id"], cat.fpga_id.as_str());
         let res = out.file["resources"].as_object().unwrap();
         assert!(res.contains_key("extra_led"));
+        let cat = &catalog::get().boards["icesugar-1-5"];
         for name in cat.resources.keys() {
             assert!(res.contains_key(name), "{name}");
         }
