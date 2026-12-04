@@ -801,11 +801,12 @@ pub fn problems(resources: &Resources, family: Option<Family>) -> Vec<(String, S
         }
         let pins = r.pins();
         let mut seen = std::collections::BTreeSet::new();
-        for (field, p) in &pins {
+        for (i, (field, p)) in pins.iter().enumerate() {
             if !is_pin(p) {
                 add(field, format!("{p:?} isn't a pin name."));
-            } else if !seen.insert(*p) {
-                add(field, format!("Pin {p} is in this resource twice."));
+            } else if !seen.insert(*p) && pins[..i].iter().filter(|(_, q)| q == p).count() == 1 {
+                let n = repeats(pins.iter().map(|(_, q)| *q), p);
+                add(field, format!("Pin {p} is in this resource {n}."));
             }
         }
         for (field, text) in requirement_problems(r.requires(), family, &mut names) {
@@ -902,10 +903,12 @@ fn requirement_problems(
                 for (j, p) in d.pins.iter().enumerate() {
                     if !is_pin(p) {
                         add(&format!("pins/{j}"), format!("{p:?} isn't a pin name."));
-                    } else if !seen.insert(p) {
+                    } else if !seen.insert(p) && d.pins[..j].iter().filter(|q| *q == p).count() == 1
+                    {
+                        let n = repeats(d.pins.iter().map(String::as_str), p);
                         add(
                             &format!("pins/{j}"),
-                            format!("Pin {p} is in this drive twice."),
+                            format!("Pin {p} is in this drive {n}."),
                         );
                     }
                 }
@@ -973,12 +976,12 @@ fn header_problems(h: &Header) -> Vec<(String, String)> {
             .map(String::as_str)
             .collect();
         let mut seen = std::collections::BTreeSet::new();
-        for id in &ids {
+        for (k, id) in ids.iter().enumerate() {
             if !seen.insert(*id) {
-                out.push((
-                    "grid".into(),
-                    format!("Position {id} is in the grid twice."),
-                ));
+                if ids[..k].iter().filter(|q| *q == id).count() == 1 {
+                    let n = repeats(ids.iter().copied(), id);
+                    out.push(("grid".into(), format!("Position {id} is in the grid {n}.")));
+                }
             } else if !h.positions.contains_key(*id) {
                 out.push(("grid".into(), format!("Position {id} isn't in positions.")));
             }
@@ -1015,6 +1018,16 @@ fn is_power(v: &str) -> bool {
         && !frac.is_empty()
         && whole.chars().all(|c| c.is_ascii_digit())
         && frac.chars().all(|c| c.is_ascii_digit())
+}
+
+/// How many times `item` is in `all`, for people: "twice", "3 times".
+/// A repeated pin or position is reported once, at its second place,
+/// with its count, so a pin in six places doesn't read "twice" five times.
+fn repeats<'a>(all: impl Iterator<Item = &'a str>, item: &str) -> String {
+    match all.filter(|x| *x == item).count() {
+        2 => "twice".into(),
+        n => format!("{n} times"),
+    }
 }
 
 fn is_pin(p: &str) -> bool {
@@ -1198,6 +1211,30 @@ mod tests {
             "p": {"type": "pmod", "pins": ["1", "2", "3", "4", "5", "6", "7", "8"]}
         }));
         assert!(problems(&shared, Some(Family::Ice40)).is_empty());
+    }
+
+    #[test]
+    fn a_repeated_pin_is_reported_once_with_its_count() {
+        let r = res(serde_json::json!({
+            "p": {"type": "pmod", "pins": ["4", "4", "2", "4", "3", "4", "2", "1"]}
+        }));
+        let found: Vec<(String, String)> = problems(&r, None)
+            .into_iter()
+            .map(|(_, f, m)| (f, m))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (
+                    "pins/1".to_string(),
+                    "Pin 4 is in this resource 4 times.".to_string()
+                ),
+                (
+                    "pins/6".to_string(),
+                    "Pin 2 is in this resource twice.".to_string()
+                ),
+            ]
+        );
     }
 
     #[test]
