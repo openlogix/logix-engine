@@ -83,7 +83,7 @@ line and column, and the agent fixes it.
    on GitHub, named after its ID. Copy it into your custom boards folder,
    named after your board's ID, such as `boards/my-upduino.json`. (A board
    from `get_catalog` lacks its variants' `usb` filters, which a board file
-   needs: the file has them, and so does `get_board_file`'s answer.)
+   needs: the file has them.)
 
 4. **Describe your board.** Change the fields as the next sections say: its
    `name`, its FPGA (`fpga_id`), how to program it (`variants`) and,
@@ -234,15 +234,6 @@ A custom board with the same ID as a supported board replaces it, for the
 requests that send its folder: for building, matching devices and listing.
 Copy the supported board's file with its name unchanged, and edit it, such
 as to program it another way.
-
-## Start from a supported board
-
-Most custom boards are a supported board with a few changes: a UART
-adapter on a PMOD, an LED you added, a switch you don't use. Ask
-`get_board_file` for the supported board: it gives its whole file, which
-you save under a new ID and name and change as you need. The new board is
-a board of its own: fixes to the supported board in Logix Catalog don't
-change it.
 
 ## In a frontend
 

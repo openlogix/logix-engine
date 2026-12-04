@@ -11,7 +11,6 @@ pub mod compare_boards;
 pub mod diagram;
 pub mod download_packages;
 pub mod format;
-pub mod get_board_file;
 pub mod get_catalog;
 pub mod get_engine_info;
 pub mod install_driver;
@@ -174,9 +173,8 @@ pub fn definition<T: EngineTool>() -> Tool {
 /// here (a test checks it): simulate and test were missing, so a client
 /// whose first call was one of them got "isn't a board in the catalog",
 /// found 2026-11-21 (Logix IDE always loads the board list first).
-const READS_BOARDS: [&str; 13] = [
+const READS_BOARDS: [&str; 12] = [
     get_catalog::GetCatalog::NAME,
-    get_board_file::GetBoardFile::NAME,
     compare_boards::CompareBoards::NAME,
     build::Build::NAME,
     lint::Lint::NAME,
@@ -196,7 +194,6 @@ pub fn all_definitions() -> Vec<Tool> {
         definition::<download_packages::DownloadPackages>(),
         definition::<check_updates::CheckUpdates>(),
         definition::<get_catalog::GetCatalog>(),
-        definition::<get_board_file::GetBoardFile>(),
         definition::<compare_boards::CompareBoards>(),
         definition::<lint::Lint>(),
         definition::<test::Test>(),
@@ -307,7 +304,6 @@ pub async fn call(
     use diagram::Diagram;
     use download_packages::DownloadPackages;
     use format::Format;
-    use get_board_file::GetBoardFile;
     use get_catalog::GetCatalog;
     use get_engine_info::GetEngineInfo;
     use install_driver::InstallDriver;
@@ -391,13 +387,6 @@ pub async fn call(
             display,
             with_commands(
                 parse_input::<GetCatalog>(arguments).and_then(|i| get_catalog::run(state, i)),
-                call,
-            ),
-        ),
-        GetBoardFile::NAME => to_call_result(
-            display,
-            with_commands(
-                parse_input::<GetBoardFile>(arguments).and_then(|i| get_board_file::run(state, i)),
                 call,
             ),
         ),
