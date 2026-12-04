@@ -81,11 +81,6 @@ pub struct FamilyInfo {
     /// for .pcf, .lpf and .xdc, // for .cst. The formats have no block
     /// comment every tool accepts, so editors comment out lines with it.
     pub constraint_comment: String,
-    /// The I/O standards the family's pin files can give a resource, in
-    /// the order to offer them, such as LVCMOS33: none for iCE40, whose pin
-    /// files have none. A resource with another is a problem.
-    #[serde(default)]
-    pub io_standards: Vec<crate::resources::IoStandard>,
     /// The family's place in the engine's order (0 first), for listing
     /// families in a fixed order.
     pub order: u32,
@@ -315,10 +310,6 @@ fn families() -> BTreeMap<String, FamilyInfo> {
                     short_label: a.label().to_string(),
                     constraint_extension: a.constraint_extension().to_string(),
                     constraint_comment: a.toolchain().constraint_comment().to_string(),
-                    io_standards: crate::resources::IoStandard::ALL
-                        .into_iter()
-                        .filter(|s| s.fits(a.toolchain()))
-                        .collect(),
                     order: i as u32,
                     toolchain: a.toolchain(),
                 },
@@ -524,12 +515,6 @@ mod tests {
         assert_eq!(out["gw1n"].constraint_comment, "//");
         assert_eq!(out["ecp5"].constraint_comment, "#");
         assert_eq!(out["artix7"].constraint_comment, "#");
-        use crate::resources::IoStandard;
-        assert!(ice40.io_standards.is_empty(), "iCE40 pin files have none");
-        assert_eq!(out["ecp5"].io_standards.len(), 8);
-        assert!(!out["ecp5"].io_standards.contains(&IoStandard::Lvttl));
-        assert_eq!(out["gw1n"].io_standards, IoStandard::ALL.to_vec());
-        assert_eq!(out["gw1n"].io_standards[0], IoStandard::Lvcmos33);
         assert_eq!(ice40.order, 0);
         assert_eq!(ice40.toolchain, Toolchain::Ice40);
         assert_eq!(out["gw2a"].short_label, "GW2A");
