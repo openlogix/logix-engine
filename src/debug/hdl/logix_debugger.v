@@ -354,8 +354,13 @@ module logix_debugger #(
 endmodule
 
 // 8N1 receiver: samples each bit at its middle. data holds the byte from
-// valid until the next byte's first data bit. The bit timer counts down
-// past zero, and its sign bit is the tick, so no compare sits on its path.
+// valid until the next byte's first data bit. Its timer ticks every half
+// bit and samples on every other tick, so it reloads with one value only:
+// a counter with one reload value and a decrement fits the FPGA's carry
+// chain (on iCE40, two reload values split it and halved the design's top
+// clock). It counts down past zero, and its sign bit is the tick, so no
+// compare sits on its path. With an odd CLKS_PER_BIT, each bit's second
+// half waits one clock more, so a bit still takes CLKS_PER_BIT clocks.
 module logix_debugger_uart_rx #(
     parameter integer CLKS_PER_BIT = 104
 ) (
@@ -364,11 +369,18 @@ module logix_debugger_uart_rx #(
     output wire [7:0] data,
     output reg        valid = 1'b0
 );
-  localparam integer CW = $clog2(CLKS_PER_BIT);
+  localparam integer H = CLKS_PER_BIT / 2;
+  localparam integer CW = $clog2(H);
+  localparam ODD = (CLKS_PER_BIT % 2) == 1;
   reg r1 = 1'b1, r2 = 1'b1;
   reg busy = 1'b0;
+  reg ph = 1'b0;  // 0: the next tick is a bit's middle, 1: its end
+  reg stall = 1'b0;
   reg [CW:0] cnt = 0;
   wire tick = cnt[CW];
+  // The extra clock of an odd CLKS_PER_BIT: the tick at a bit's end waits.
+  wire hold = ODD && busy && tick && ph && !stall;
+  wire reload = tick || !busy;
   reg [3:0] n = 4'd0;
   reg [7:0] sh = 8'h00;
   assign data = sh;
@@ -377,29 +389,34 @@ module logix_debugger_uart_rx #(
     r1 <= rx;
     r2 <= r1;
     valid <= 1'b0;
+    stall <= hold;
+    if (!hold) cnt <= reload ? H - 2 : cnt - 1'b1;
     if (!busy) begin
-      if (!r2) begin
-        busy <= 1'b1;
-        cnt  <= CLKS_PER_BIT / 2 - 1;  // to the middle of the start bit
-        n    <= 4'd0;
-      end
-    end else if (!tick) cnt <= cnt - 1'b1;
-    else begin
-      cnt <= CLKS_PER_BIT - 2;
-      n   <= n + 1'b1;
-      if (n == 0) begin
-        if (r2) busy <= 1'b0;  // a glitch, not a start bit
-      end else if (n <= 8) sh <= {r2, sh[7:1]};
-      else begin
-        busy  <= 1'b0;
-        valid <= r2;  // a good stop bit
+      // Idle, the timer held at its reload value: a start bit's edge
+      // starts it, and its first tick is the start bit's middle.
+      ph <= 1'b0;
+      n  <= 4'd0;
+      if (!r2) busy <= 1'b1;
+    end else if (tick && !hold) begin
+      ph <= !ph;
+      if (!ph) begin
+        n <= n + 1'b1;
+        if (n == 0) begin
+          if (r2) busy <= 1'b0;  // a glitch, not a start bit
+        end else if (n <= 8) sh <= {r2, sh[7:1]};
+        else begin
+          busy  <= 1'b0;
+          valid <= r2;  // a good stop bit
+        end
       end
     end
   end
 endmodule
 
 // 8N1 transmitter. busy is high from the clock after start until the stop
-// bit is done. The bit timer works as the receiver's.
+// bit is done. Its bit timer runs all the time, with one reload value, as
+// the receiver's: a byte starts at the next bit boundary, at most one bit
+// after start.
 module logix_debugger_uart_tx #(
     parameter integer CLKS_PER_BIT = 104
 ) (
@@ -410,20 +427,19 @@ module logix_debugger_uart_tx #(
     output reg        busy = 1'b0
 );
   localparam integer CW = $clog2(CLKS_PER_BIT);
-  reg [CW:0] cnt = {(CW + 1) {1'b1}};
+  reg [CW:0] cnt = 0;
   wire tick = cnt[CW];
   reg [3:0] n = 4'd0;
   reg [9:0] sh = 10'h3FF;
 
   always @(posedge clk) begin
-    busy <= start || (n != 0) || !tick;
-    if (!tick) cnt <= cnt - 1'b1;
-    else if (n != 0) begin
-      tx  <= sh[0];
-      sh  <= {1'b1, sh[9:1]};
-      n   <= n - 1'b1;
-      cnt <= CLKS_PER_BIT - 2;
-    end else if (start) begin
+    cnt  <= tick ? CLKS_PER_BIT - 2 : cnt - 1'b1;
+    busy <= start || (n != 0);
+    if (tick && n != 0) begin
+      tx <= sh[0];
+      sh <= {1'b1, sh[9:1]};
+      n  <= n - 1'b1;
+    end else if (start && n == 0) begin
       sh <= {1'b1, data, 1'b0};
       n  <= 4'd10;
     end

@@ -395,7 +395,14 @@ nets.
   taking two clocks a byte, the byte compares the engine needs stored with
   each byte in the receive buffer's spare RAM bits, one-hot states,
   registered strobes, and timers whose sign bit is their tick. No path in
-  it is more than a few LUTs long. See the cost to-do for the numbers.
+  it is more than a few LUTs long. Each UART timer has one reload value
+  (2026-12-05): a down counter with one reload value fits the FPGA's carry
+  chain, while two reload values split it on iCE40, a chain of LUTs that
+  halved the design's maximum clock. So the receiver's timer ticks every
+  half bit and samples on every other tick (with an odd divisor, a bit's
+  second half waits one clock more), and the transmitter's runs all the
+  time, so a reply byte starts at the next bit boundary, at most one bit
+  late. See the cost to-do for the numbers.
 - **Clock domains:** version 1 has one clock, shared by the UART and the
   debugger, and every watched and driven net must be on it. Nets from other
   domains come later, with synchronizers: two flip-flops for single bits, a
@@ -768,6 +775,29 @@ Open as of 2026-11-25, to be gone over one at a time:
   1,000,000 baud: reads, writes, releases, holds and one-clock pulses as
   before, 300 reads with no errors. The other families' examples were
   built, not tested on their boards.
+
+  **UART timers, 2026-12-05.** By then the debug build of the iCESugar
+  v1.5's blinky had dropped to about 34 MHz (the design alone: about 80):
+  the UART's bit timers, each reloaded with two values (half a bit at a
+  start bit, a whole bit after), no longer packed into the iCE40 carry
+  chain, and became the slowest path. With one reload value per timer
+  (Debugger hardware), each board's blinky (`main.counter` watched,
+  115200 baud), one build each (nextpnr's results vary with the seed):
+
+  | Board (FPGA) | Normal build | Debug build, before | Debug build, now |
+  | --- | --- | --- | --- |
+  | iCESugar v1.5 (iCE40 UP5K) | 79.7 MHz | 33.9 MHz | 79.5 MHz |
+  | Alhambra II (iCE40 HX4K) | 194.4 MHz | 93.1 MHz | 192.1 MHz |
+  | iCESugar Pro (ECP5) | 292.0 MHz | 204.4 MHz | 214.9 MHz |
+  | Tang Nano 9K (GW1N) | 180.5 MHz | 114.5 MHz | 124.9 MHz |
+  | Tang Nano 20K (GW2A) | 347.6 MHz | 216.2 MHz | 238.9 MHz |
+  | Arty A7-35T (Artix-7) | 375.7 MHz | 280.6 MHz | 347.8 MHz |
+
+  The debugger's own size changed little (iCE40: 239 LUTs and 199
+  flip-flops, from 248 and 199). On the other families the debug build's
+  slowest path is elsewhere in the debugger. The testbench passes with
+  even and odd divisors (8, 9, 11, 12), and the Tang Nano 20K at
+  1,000,000 baud (27 clocks a bit) builds at 232.1 MHz.
 - [x] **Where the panel goes** (decided 2026-11-26, Q13). Into the engine
   with the rest, as a third Logix Viewer app beside Logix Waveforms and
   Logix Diagrams, with its own name and dock icon (see In Logix Engine; formerly Path into Logix
