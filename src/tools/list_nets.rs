@@ -13,7 +13,7 @@ use std::ffi::OsString;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::debug::build::{cells_sim, read_json};
+use crate::debug::build::{cells_sim, constraint_pins, read_json};
 use crate::debug::pads::unreachable;
 use crate::errors::{Category, ToolError};
 use crate::state::EngineState;
@@ -32,7 +32,9 @@ impl EngineTool for ListNets {
         it, and why_not, the reason when it can't do both (a port of the top module can be \
         watched but not driven; a net wired to a cell port only the FPGA's pin may take, \
         such as the iCE40 UltraPlus RGB LED driver's outputs, can be neither, and so can one \
-        word of an array, such as top.mem[3], which debug files can't name yet). It only reads and elaborates the design (no \
+        word of an array, such as top.mem[3], which debug files can't name yet). With \
+        constraint_file, a one-bit port also gets its pin, and clock_mhz when that pin is \
+        the board's clock. It only reads and elaborates the design (no \
         synthesis), so it is quick. The board is needed for its FPGA's cell library.";
     const READ_ONLY: bool = true;
     type Input = ListNetsInput;
@@ -59,6 +61,11 @@ pub struct ListNetsInput {
     /// Verilog defines, as for build.
     #[serde(default)]
     pub defines: BTreeMap<String, String>,
+    /// The design's constraint (pin) file, relative to source_folder, as for
+    /// build. With it, each one-bit port it places gets its pin, and
+    /// clock_mhz when that pin is the board's clock.
+    #[serde(default)]
+    pub constraint_file: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -82,6 +89,14 @@ pub struct Net {
     /// Why it can't be watched or driven, when it can't be both.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub why_not: Option<String>,
+    /// The FPGA pin the constraint file puts it on, for a one-bit port of
+    /// the top module (with constraint_file only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
+    /// The board's clock frequency in MHz, when pin is the board's clock
+    /// pin in the catalog.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clock_mhz: Option<f64>,
 }
 
 pub async fn run(
@@ -102,6 +117,25 @@ pub async fn run(
     let custom = crate::custom_boards::load(input.custom_boards_folder.as_deref())?;
     let board = crate::board::resolve(&input.board, &input.board_variant, &custom)?;
     let toolchain = board.fpga.family.toolchain();
+    let pins = match &input.constraint_file {
+        Some(rel) => {
+            engine_build::check_source_file(&src, "constraint_file", rel)?;
+            engine_build::check_constraint_extension(&board, rel)?;
+            let text = std::fs::read_to_string(src.join(rel)).map_err(|e| {
+                ToolError::request(format!("constraint_file: can't read {rel:?}: {e}."))
+            })?;
+            constraint_pins(toolchain, &text)
+        }
+        None => BTreeMap::new(),
+    };
+    let clocks: BTreeMap<String, f64> = serde_json::to_value(&board.resources)
+        .unwrap_or_default()
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, r)| r["type"] == "clock")
+        .filter_map(|(_, r)| Some((r["pin"].as_str()?.to_string(), r["mhz"].as_f64()?)))
+        .collect();
 
     let needed = state
         .packages
@@ -158,9 +192,32 @@ pub async fn run(
         ));
     }
     let json = read_json(&json_path)?;
-    Ok(ListNetsOutput {
-        nets: nets(&json, &input.top_module),
-    })
+    let mut nets = nets(&json, &input.top_module);
+    place(&mut nets, &input.top_module, &pins, &clocks);
+    Ok(ListNetsOutput { nets })
+}
+
+/// Gives each one-bit port of the top module its pin from the constraint
+/// file, and clock_mhz when that pin is one of the board's clocks.
+fn place(
+    nets: &mut [Net],
+    top: &str,
+    pins: &BTreeMap<String, String>,
+    clocks: &BTreeMap<String, f64>,
+) {
+    for net in nets
+        .iter_mut()
+        .filter(|n| n.kind != "internal" && n.width == 1)
+    {
+        let name = net
+            .path
+            .strip_prefix(&format!("{top}."))
+            .unwrap_or(&net.path);
+        if let Some(pin) = pins.get(name) {
+            net.clock_mhz = clocks.get(pin).copied();
+            net.pin = Some(pin.clone());
+        }
+    }
 }
 
 /// The top module's named nets in yosys's JSON, named from the top module.
@@ -201,6 +258,8 @@ fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
                 can_watch: pad.is_none(),
                 can_drive: pad.is_none() && !port,
                 why_not,
+                pin: None,
+                clock_mhz: None,
             }
         })
         .collect();
@@ -268,5 +327,36 @@ mod tests {
         assert_eq!(n[1].path, "top.mem[13]");
         assert!(!n[1].can_watch && !n[1].can_drive);
         assert!(n[1].why_not.as_deref().unwrap().contains("array mem"));
+    }
+
+    #[test]
+    fn ports_get_their_pin_and_the_board_clock() {
+        let j = json!({"modules": {"top": {
+            "ports": {
+                "clk": {"direction": "input", "bits": [2]},
+                "tx": {"direction": "output", "bits": [3]},
+                "leds": {"direction": "output", "bits": [4, 5]}
+            },
+            "netnames": {
+                "clk": {"hide_name": 0, "bits": [2]},
+                "tx": {"hide_name": 0, "bits": [3]},
+                "leds": {"hide_name": 0, "bits": [4, 5]},
+                "free": {"hide_name": 0, "bits": [6]}
+            }
+        }}});
+        let mut n = nets(&j, "top");
+        let pins: BTreeMap<String, String> = [("clk", "35"), ("tx", "6"), ("free", "9")]
+            .into_iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect();
+        let clocks: BTreeMap<String, f64> = [("35".to_string(), 12.0)].into();
+        place(&mut n, "top", &pins, &clocks);
+        let get = |p: &str| n.iter().find(|x| x.path == p).unwrap();
+        assert_eq!(get("top.clk").pin.as_deref(), Some("35"));
+        assert_eq!(get("top.clk").clock_mhz, Some(12.0));
+        assert_eq!(get("top.tx").pin.as_deref(), Some("6"));
+        assert_eq!(get("top.tx").clock_mhz, None);
+        assert_eq!(get("top.leds").pin, None);
+        assert_eq!(get("top.free").pin, None);
     }
 }

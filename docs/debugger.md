@@ -91,7 +91,7 @@ planned and shape today's choices; Later rows only constrain them.
 | R9 | A name that doesn't exist or was optimized away is a design error at build time. | Must |
 | R10 | The debugger's resource use shows in the build report, apart from the design's. | Milestone 7 |
 | R11 | Nets in other clock domains than the debugger's are read safely (synchronized), and the map says which are. | Later |
-| R12 | When the design already uses the UART pins, the build refuses with a clear error, or the configuration picks other pins. The error names every port on those pins and asks for another UART (the `choose_debug_uart` action, the ports in `data.ports`), so a host can ask the user for one, such as a USB serial adapter's pins. | Milestone 7 |
+| R12 | When the design already uses the UART pins, the build refuses with a clear error, or the configuration picks other pins. The error names every port on those pins and asks for another UART (the `choose_debug_uart` action, the ports in `data.ports`, their pins in `data.pins`, the UART's pins in `data.tx` and `data.rx`), so a host can ask the user for one, such as a USB serial adapter's pins. | Milestone 7 |
 | R13 | Works for every family the engine builds (iCE40, ECP5, Gowin, Xilinx 7), with no per-family code in the debugger. | Milestone 7 |
 | R14 | Capture (the planned next phase): record listed signals on the board, such as into block RAM from a trigger condition, and send them up to the host as a waveform. The first version's file, debugger and protocol leave room for it. | Next phase |
 | R15 | Other uplinks: JTAG, SPI, USB through a soft USB core. | Later |

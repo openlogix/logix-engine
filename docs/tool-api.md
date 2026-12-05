@@ -216,7 +216,7 @@ On success, a tool returns its output object as structured content. On failure, 
 | `install_drivers` | A driver required by the board is missing (Windows): `install_driver` installs it, after asking the user. From `program_board`, the error's `data` has the device's `who` and `driver`, as in Table 13, with the question to ask |
 | `disconnect_devices` | Other connected devices have the board's USB IDs and its programmer can't tell them apart; disconnect them and retry |
 | `confirm_same_ids` | `install_driver` (Windows): other connected devices have the same USB IDs and would get the driver too. Ask the user with the error's `data.consent` (as `driver`'s questions in Table 13), then they unplug them, or retry with `allow_same_ids` |
-| `choose_debug_uart` | `build` with `debug_file`: the design has ports on the debugger's UART pins (`data.ports` names them), which version 1 can't share. Ask the user to remove those ports from the design, or to choose another UART for the debugger, `tx` and `rx` pins in the debug file's `uplink` (such as a USB serial adapter's) |
+| `choose_debug_uart` | `build` with `debug_file`: the design has ports on the debugger's UART pins (`data.ports` names them, `data.pins` gives each one's pin, and `data.tx` and `data.rx` give the UART's pins), which version 1 can't share. Ask the user to remove those ports from the design, or to choose another UART for the debugger, `tx` and `rx` pins in the debug file's `uplink` (such as a USB serial adapter's) |
 
 ### Presentation
 
@@ -1558,12 +1558,13 @@ A debug build adds a small debugger, the Logix debugger, to the user's design, s
 | --- | --- | --- | --- |
 | `board`, `board_variant`, `custom_boards_folder` | | | As for `build` (the board gives its FPGA's cell library) |
 | `top_module`, `source_folder`, `source_files`, `defines` | | | As for `build` |
+| `constraint_file` | relative path | No | The design's constraint (pin) file, as for `build` (since 2026-12-04). With it, each one-bit port of the top module that the file places gets its `pin`, and `clock_mhz` when that pin is the board's clock, so a host can show a debug file's default clock frequency |
 
 **Table 56.** list_nets tool outputs
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `nets` | list of objects | The top module's named nets after the design is read and flattened, sorted by path: `path` (as debug files name it, from the top module, such as `main.u_counter.count`), `width` (bits) and `kind` (`input`, `output` or `inout` for the top module's ports, `internal` otherwise), `can_watch` and `can_drive` (whether a debug file may watch or drive it: a net wired to a pad-only cell port, such as the RGB LED driver's outputs, can be neither, and so can one word of an array that yosys splits into nets, such as `main.mem[3]`, which debug files can't name yet; the top module's ports can't be driven) and `why_not`, a sentence saying why when either is false (absent otherwise), for a host to show |
+| `nets` | list of objects | The top module's named nets after the design is read and flattened, sorted by path: `path` (as debug files name it, from the top module, such as `main.u_counter.count`), `width` (bits) and `kind` (`input`, `output` or `inout` for the top module's ports, `internal` otherwise), `can_watch` and `can_drive` (whether a debug file may watch or drive it: a net wired to a pad-only cell port, such as the RGB LED driver's outputs, can be neither, and so can one word of an array that yosys splits into nets, such as `main.mem[3]`, which debug files can't name yet; the top module's ports can't be driven) and `why_not`, a sentence saying why when either is false (absent otherwise), for a host to show; with `constraint_file`, a one-bit port it places also has `pin` (its FPGA pin) and, when that pin is the board's clock in the catalog, `clock_mhz` (the clock's frequency, which a debug build uses when the debug file gives none); both absent otherwise |
 
 `list_nets` runs only yosys's read and elaboration (no synthesis), so it's quick. A design that doesn't parse is a design error.
 
