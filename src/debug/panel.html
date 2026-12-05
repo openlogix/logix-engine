@@ -912,7 +912,7 @@
     const el = $("link");
     el.hidden = !linkProblem;
     if (linkProblem) {
-      const text = `${linkProblem}\nChoose the port of the debugger's serial adapter in Port, above.`;
+      const text = `${linkProblem}\nChoose the debugger's serial port in Port, above.`;
       if (el.textContent !== text) el.textContent = text;
     }
     showStatus();

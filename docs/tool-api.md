@@ -1555,7 +1555,7 @@ Four tools give frontends and AI agents a board's serial port, such as its UART 
 | Field | Type | Description |
 | --- | --- | --- |
 | `hex` | text | What arrived, exactly: two lowercase hex digits per byte, such as `48690d0a` ("Hi", a carriage return and a line feed). Empty when nothing did |
-| `events` | list of objects | Optional, omitted when none. What happened to the port, in order: `kind` (`paused`, `resumed`, `disconnected`, `reconnected` or `overflow`) and `message`, the same for people, such as "Closing the serial port while the board is programmed." |
+| `events` | list of objects | Optional, omitted when none. What happened to the port, in order: `kind` (`paused`, `resumed`, `disconnected`, `reconnected` or `overflow`) and `message`, the same for people, such as "Closing the serial port while the board is programmed." or "Closing the serial port while the debugger uses it." |
 | `open` | boolean | Whether the port is open now (false while paused or unplugged) |
 | `port` | text | The port's name now: it may change when the board comes back |
 
@@ -1590,7 +1590,7 @@ A debug build adds a small debugger, the Logix debugger, to the user's design, s
 
 **The flow.** `list_nets` lists the design's nets, for a host to offer to choose from; the host writes the debug file; `build` with `debug_file` builds the debug build, and `program_board` programs its bitstream; `open_debug` opens a session on the board's device (its serial port: the engine picks the uplink's UART, or the host names a port), which checks that the board runs this build (its build ID); `read_debug` reads the watched nets in one snapshot and `write_debug` drives, releases or pulses the driven ones; `close_debug` releases everything and ends the session; `set_debug_port` moves a session to another serial port. `open_debug_panel` gives a page that does the same interactively.
 
-**Sessions** live in the engine, as serial sessions do, until `close_debug` or until the engine exits. The debugger owns the port while a session is open, so `open_serial` on the same port is refused. With `device`, a session finds its port again after the board is unplugged, even under another name. While `program_board` writes the board, its debug sessions close their ports and refuse reads and writes with a setup error; the next read or write after it reopens the port and checks the build ID again, so the same build goes on (with every override released, since the board restarted) and another build is refused.
+**Sessions** live in the engine, as serial sessions do, until `close_debug` or until the engine exits. The debugger owns the port while a session is open, so `open_serial` on the same port is refused, and a serial session already open on it (such as a host's Serial Monitor on the board's UART) is paused, as `program_board` pauses it, until the debug session closes or moves to another port (since 2026-12-05): its events say "Closing the serial port while the debugger uses it." and, after, that it was reopened. With `device`, a session finds its port again after the board is unplugged, even under another name. While `program_board` writes the board, its debug sessions close their ports and refuse reads and writes with a setup error; the next read or write after it reopens the port and checks the build ID again, so the same build goes on (with every override released, since the board restarted) and another build is refused.
 
 **Table 55.** list_nets tool inputs
 
@@ -1615,7 +1615,7 @@ A debug build adds a small debugger, the Logix debugger, to the user's design, s
 | `build_folder` | absolute path | Yes | The debug build's folder, with its `debug_map.json` |
 | `port` | text | No | The serial port, such as one of a device's `serial_ports` from `list_devices`. Omitted means the port of `device`'s UART that the debug file's `uplink` names, picked as `list_devices` picks a device's `serial_port` (since 2026-12-02; it was required). Required without `device`, and when the uplink is on pins (a USB serial adapter's port): a request error says so |
 | `device` | device ID | No | The board's device, as for `open_serial`: the session then finds its port again after an unplug. Required without `port` |
-| `allow_no_link` | boolean | No | Open the session even when `port` is empty (none chosen yet), the port can't be opened, the debugger doesn't answer or the board runs another build, such as when a host guesses a USB serial adapter's port: the session then has no link (`link_problem` says why), refuses reads and writes until `set_debug_port`, or the debug panel's Port menu, links it on another port. Defaults to false: those are errors (since 2026-12-04) |
+| `allow_no_link` | boolean | No | Open the session even when `port` is empty (none chosen yet), the port can't be opened, the debugger doesn't answer or the board runs another build, such as when a host guesses a USB serial adapter's port: the session then has no link (`link_problem` says why), refuses reads and writes until `set_debug_port`, or the debug panel's Port menu, links it on another port. When the port couldn't be opened (another program has it), reads and writes try it again, at most once a second, so closing that program is enough (since 2026-12-05). Defaults to false: those are errors (since 2026-12-04) |
 
 **Table 58.** open_debug tool outputs
 

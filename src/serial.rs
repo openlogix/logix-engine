@@ -357,8 +357,12 @@ struct Session {
     port: Mutex<Option<Box<dyn serialport::SerialPort>>>,
     inbox: Mutex<Inbox>,
     arrived: tokio::sync::Notify,
-    /// How many program_board calls are pausing it now.
+    /// How many pauses hold it now: program_board calls, and debug sessions
+    /// on its port.
     pauses: AtomicUsize,
+    /// Why it's paused, for its messages: "while the board is programmed",
+    /// set by the latest pause.
+    pause_why: Mutex<&'static str>,
     closed: AtomicBool,
     /// The reader thread, which close waits for: the port is free only
     /// once it has let go of its handle.
@@ -437,9 +441,10 @@ fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>
         if s.pauses.load(Ordering::SeqCst) > 0 {
             if reader.is_some() {
                 close(&s, &mut reader);
+                let why = *s.pause_why.lock().unwrap();
                 s.push_event(
                     SerialEventKind::Paused,
-                    "Closing the serial port while the board is programmed.",
+                    &format!("Closing the serial port {why}."),
                 );
             }
             paused = true;
@@ -460,7 +465,7 @@ fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>
                     } else if paused {
                         s.push_event(
                             SerialEventKind::Resumed,
-                            &format!("Reopened the serial port {name} after programming."),
+                            &format!("Reopened the serial port {name}."),
                         );
                     }
                     paused = false;
@@ -582,6 +587,7 @@ impl Sessions {
             inbox: Mutex::new(Inbox::default()),
             arrived: tokio::sync::Notify::new(),
             pauses: AtomicUsize::new(0),
+            pause_why: Mutex::new(PROGRAMMING),
             closed: AtomicBool::new(false),
             reader: Mutex::new(None),
         });
@@ -661,7 +667,7 @@ impl Sessions {
         let mut port = s.port.lock().unwrap();
         let Some(p) = port.as_mut() else {
             let why = if s.pauses.load(Ordering::SeqCst) > 0 {
-                "while the board is programmed"
+                *s.pause_why.lock().unwrap()
             } else {
                 "since the board went away"
             };
@@ -706,20 +712,34 @@ impl Sessions {
     /// their ports to close.
     pub fn pause(&self, device: &Device) -> PauseGuard {
         let key = DeviceKey::of(device);
+        self.pause_where(PROGRAMMING, |s| {
+            s.owner
+                .as_ref()
+                .map(|o| &o.device)
+                .is_some_and(|d| Some(d) == key.as_ref())
+        })
+    }
+
+    /// Pauses the sessions on a serial port, until the guard is dropped: a
+    /// debug session, while it uses the port, as a Serial Monitor open on
+    /// the board's UART would keep the debugger from opening it.
+    pub fn pause_port(&self, port: &str) -> PauseGuard {
+        self.pause_where(DEBUGGING, |s| {
+            crate::debug::lock::same_port(&s.port_name.lock().unwrap(), port)
+        })
+    }
+
+    fn pause_where(&self, why: &'static str, which: impl Fn(&Session) -> bool) -> PauseGuard {
         let paused: Vec<Arc<Session>> = self
             .sessions
             .lock()
             .unwrap()
             .values()
-            .filter(|s| {
-                s.owner
-                    .as_ref()
-                    .map(|o| &o.device)
-                    .is_some_and(|d| Some(d) == key.as_ref())
-            })
+            .filter(|s| which(s))
             .cloned()
             .collect();
         for s in &paused {
+            *s.pause_why.lock().unwrap() = why;
             s.pauses.fetch_add(1, Ordering::SeqCst);
         }
         let start = std::time::Instant::now();
@@ -729,6 +749,10 @@ impl Sessions {
         PauseGuard { paused }
     }
 }
+
+/// Why a session is paused, in its messages.
+const PROGRAMMING: &str = "while the board is programmed";
+const DEBUGGING: &str = "while the debugger uses it";
 
 /// Ends a pause when dropped.
 pub struct PauseGuard {

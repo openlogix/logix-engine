@@ -51,9 +51,20 @@ struct Session {
     /// was opened with allow_no_link, or set_debug_port failed. Reads and
     /// writes are refused with it until set_debug_port links the session.
     link_problem: Option<String>,
+    /// Set when link_problem is that the port couldn't be opened, such as
+    /// another program having it: reads and writes try it again, at most
+    /// once every RETRY_OPEN, so closing that program is enough.
+    retry_open: Option<Instant>,
+    /// The engine's own serial sessions on the port (a Serial Monitor on
+    /// the board's UART), paused while this session uses it, as
+    /// program_board pauses them.
+    _serial_pause: Option<crate::serial::PauseGuard>,
     /// The build folder open_debug was given, for messages.
     folder: String,
 }
+
+/// How often a port that couldn't be opened is tried again.
+const RETRY_OPEN: Duration = Duration::from_secs(1);
 
 /// Milliseconds since the session opened, by the host's clock.
 fn elapsed_ms(s: &Session) -> u64 {
@@ -156,6 +167,14 @@ const MAX_BATCH: usize = 48;
 /// Opens the port again first when the link broke; a link error drops the
 /// port, so the next call tries again (the board unplugged and back).
 fn transact_many(s: &mut Session, frames: &[Frame]) -> Result<Vec<Vec<u8>>, ToolError> {
+    if s.link_problem.is_some()
+        && !s.paused
+        && s.retry_open.is_some_and(|t| t.elapsed() >= RETRY_OPEN)
+    {
+        // The port may be free now: connect checks the build and releases
+        // everything, as a new link does.
+        let _ = connect(s);
+    }
     if let Some(problem) = &s.link_problem {
         return Err(ToolError::setup(format!(
             "{problem} Choose the debugger's serial port with set_debug_port, or in the debug panel."
@@ -448,9 +467,14 @@ fn connect(s: &mut Session) -> Result<(), ToolError> {
     s.port = None;
     s._lock = None;
     s.link_problem = None;
+    s.retry_open = None;
     s.reconnected = false;
+    let mut opening = true;
     let result = (|| {
         let name = s.port_name.clone();
+        if s._serial_pause.is_none() {
+            s._serial_pause = Some(crate::serial::sessions().pause_port(&name));
+        }
         s._lock = lock::take(&name).map_err(|h| {
             ToolError::setup(format!(
                 "{name} is in a debug session in another program{}.",
@@ -465,11 +489,15 @@ fn connect(s: &mut Session) -> Result<(), ToolError> {
             .timeout(Duration::from_millis(20))
             .open()
             .map_err(|e| {
-                ToolError::setup(format!("Can't open {name}: {e}")).with_details(
-                    "Check the port with list_devices, and that no serial session (close_serial) \
-                     or other program has it.",
+                ToolError::setup(format!(
+                    "Can't open {name}: {e}. If another program has it, close it: the debugger tries again."
+                ))
+                .with_details(
+                    "Check the port with list_devices, and that no other program has it. The \
+                     engine's own serial sessions on it are paused while the debug session uses it.",
                 )
             })?;
+        opening = false;
         s.port = Some(port);
         if let Err(board_id) = board_build(s)? {
             return Err(ToolError::new(
@@ -488,6 +516,13 @@ fn connect(s: &mut Session) -> Result<(), ToolError> {
         s.port = None;
         s._lock = None;
         s.link_problem = Some(e.message.clone());
+        if opening {
+            s.retry_open = Some(Instant::now());
+        } else {
+            // Not the debugger's port, it seems: the serial sessions on it
+            // go on.
+            s._serial_pause = None;
+        }
     }
     result
 }
@@ -508,7 +543,8 @@ impl EngineTool for DebugOpen {
         when the board is plugged back in, even under another name. Checks that the board runs \
         that very build, by its build ID, and refuses another. Opening releases every override, \
         so the design runs on its own. The debugger owns the port while the session is open: \
-        don't open a serial session on it too. program_board on the board pauses the session, \
+        the engine's serial sessions on it are paused until it closes, and don't open another. \
+        program_board on the board pauses the session, \
         which reconnects after and checks the build again. Results' time_ms count \
         milliseconds from the opening, by this computer's clock.";
     const READ_ONLY: bool = false;
@@ -690,6 +726,8 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
         paused: false,
         opened: Instant::now(),
         link_problem: None,
+        retry_open: None,
+        _serial_pause: None,
         folder: input.build_folder.clone(),
     };
     match taken {
@@ -1123,6 +1161,7 @@ pub fn set_port(input: DebugSetPortInput) -> Result<DebugSetPortOutput, ToolErro
         }
         s.port_name = input.port.clone();
         s.owner = None;
+        s._serial_pause = None;
         connect(s)?;
         log::info!("Debug session moved to {}", s.port_name);
         Ok(DebugSetPortOutput { port: input.port })

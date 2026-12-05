@@ -510,8 +510,13 @@ debug map. All are soft-agent extension tools in the engine's style
 | `open_debug_panel` | Opens an interactive panel for a session in the browser | A Port menu, the system's serial ports, moves the session to another (as `set_debug_port`), and a session without a link says why there; then Drive first, then Watch, a live strip chart of the watched values that a click on the status badge pauses, with each net's name, bits, trace and value, whose format (hex, decimal or binary) a right-click on it chooses; each driven net has value and release controls (0, 1 and Pulse buttons for one bit; a pulse the board took flashes the row's state) |
 
 - **The port is shared.** The debugger owns the UART while a session is open,
-  so the engine's `open_serial` on the same port is refused in version 1. A
-  console channel in the protocol, so text the design prints still reaches a
+  so the engine's `open_serial` on the same port is refused in version 1,
+  and a serial session already open on it (a host's Serial Monitor on the
+  board's UART) is paused, as `program_board` pauses it, until the debug
+  session closes or moves to another port (since 2026-12-05). A port another
+  program has gives a session without a link (with `allow_no_link`), which
+  tries the port again at most once a second, so closing that program is
+  enough. A console channel in the protocol, so text the design prints still reaches a
   Serial Monitor, can come later.
 - **Programming:** a debug session pauses while `program_board` writes
   its board, in the same program (built 2026-11-28): its port is closed,
