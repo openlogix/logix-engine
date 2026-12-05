@@ -246,12 +246,15 @@ pub async fn run(
     if link.internal_clock {
         match nets.iter().find(|(n, _)| *n == link.clock) {
             Some((_, true)) => {
-                return Err(file_error(
-                    &input.debug_file,
-                    &format!(
-                        "The debug file drives its clock, {}: the debugger can't drive the clock it runs on.",
-                        config.clock
+                return Err(in_setting(
+                    file_error(
+                        &input.debug_file,
+                        &format!(
+                            "The debug file drives its clock, {}: the debugger can't drive the clock it runs on.",
+                            config.clock
+                        ),
                     ),
+                    "clock",
                 ));
             }
             Some(_) => {}
@@ -270,13 +273,16 @@ pub async fn run(
     )
     .await?;
     if link.internal_clock && design.widths.get(&link.clock) != Some(&1) {
-        return Err(file_error(
-            &input.debug_file,
-            &format!(
-                "The debug file's clock, {}, is {} bits: a clock is one bit.",
-                config.clock,
-                design.widths.get(&link.clock).copied().unwrap_or(0)
+        return Err(in_setting(
+            file_error(
+                &input.debug_file,
+                &format!(
+                    "The debug file's clock, {}, is {} bits: a clock is one bit.",
+                    config.clock,
+                    design.widths.get(&link.clock).copied().unwrap_or(0)
+                ),
             ),
+            "clock",
         ));
     }
     for pin in pin_ports.keys() {
@@ -431,11 +437,14 @@ fn pin_ports(
             .find(|(_, p)| p.as_str() == pin)
             .map(|(port, _)| port.clone())
             .ok_or_else(|| {
-                ToolError::new(
-                    Category::Design,
-                    format!(
-                        "{part}: {pcf_name} puts no port on pin {pin}. A pin path reads the port the constraint file places there."
+                in_setting(
+                    ToolError::new(
+                        Category::Design,
+                        format!(
+                            "{part}: {pcf_name} puts no port on pin {pin}. A pin path reads the port the constraint file places there."
+                        ),
                     ),
+                    "nets",
                 )
             })?;
         let expr = match port.split_once('[') {
@@ -611,21 +620,27 @@ fn uplink(
             };
             let r = &resources[name.as_str()];
             if r.is_null() {
-                return Err(ToolError::new(
-                    Category::Design,
-                    format!(
-                        "uplink.resource {name:?} isn't a resource of {}. {known}.",
-                        board.name
+                return Err(in_setting(
+                    ToolError::new(
+                        Category::Design,
+                        format!(
+                            "uplink.resource {name:?} isn't a resource of {}. {known}.",
+                            board.name
+                        ),
                     ),
+                    "uplink",
                 ));
             }
             if r["type"] != "uart" {
-                return Err(ToolError::new(
-                    Category::Design,
-                    format!(
-                        "uplink.resource {name:?} is of type {}, not uart. {known}.",
-                        r["type"].as_str().unwrap_or("resource")
+                return Err(in_setting(
+                    ToolError::new(
+                        Category::Design,
+                        format!(
+                            "uplink.resource {name:?} is of type {}, not uart. {known}.",
+                            r["type"].as_str().unwrap_or("resource")
+                        ),
                     ),
+                    "uplink",
                 ));
             }
             let pin = |f: &str| r[f].as_str().map(str::to_string);
@@ -633,10 +648,13 @@ fn uplink(
             match (pin("tx"), pin("rx")) {
                 (Some(tx), Some(rx)) => (tx, rx),
                 _ => {
-                    return Err(ToolError::request(format!(
-                        "The catalog's {name} on {} lacks its tx or rx pin: give tx and rx instead.",
-                        board.name
-                    )));
+                    return Err(in_setting(
+                        ToolError::request(format!(
+                            "The catalog's {name} on {} lacks its tx or rx pin: give tx and rx instead.",
+                            board.name
+                        )),
+                        "uplink",
+                    ));
                 }
             }
         }
@@ -647,8 +665,9 @@ fn uplink(
     };
     let baud = up.baud.unwrap_or(115_200);
     if tx == rx {
-        return Err(ToolError::request(
-            "uplink.tx and uplink.rx are the same pin.",
+        return Err(in_setting(
+            ToolError::request("uplink.tx and uplink.rx are the same pin."),
+            "uplink",
         ));
     }
     // Decided (Q6): the design can't use the debugger's UART pins.
@@ -662,12 +681,15 @@ fn uplink(
     let (clock, path) = match config.clock.split_once('.') {
         Some((first, rest)) => {
             if first != top || rest.is_empty() {
-                return Err(ToolError::new(
-                    Category::Design,
-                    format!(
-                        "The debug file's clock {:?} must be a top-level port, such as sys_clk, or a net's path starting with the top module's name, {top}, such as {top}.u_pll.clk_out.",
-                        config.clock
+                return Err(in_setting(
+                    ToolError::new(
+                        Category::Design,
+                        format!(
+                            "The debug file's clock {:?} must be a top-level port, such as sys_clk, or a net's path starting with the top module's name, {top}, such as {top}.u_pll.clk_out.",
+                            config.clock
+                        ),
                     ),
+                    "clock",
                 ));
             }
             (rest.to_string(), true)
@@ -682,29 +704,38 @@ fn uplink(
             match (config.clock_mhz, board_clock) {
                 (Some(m), _) | (None, Some(m)) => (false, m),
                 (None, None) => {
-                    return Err(ToolError::request(format!(
-                        "The clock {} is on pin {clock_pin}, which isn't the board's clock in the catalog: give its frequency as clock_mhz in the debug file.",
-                        config.clock
-                    )));
+                    return Err(in_setting(
+                        ToolError::request(format!(
+                            "The clock {} is on pin {clock_pin}, which isn't the board's clock in the catalog: give its frequency as clock_mhz in the debug file.",
+                            config.clock
+                        )),
+                        "clock",
+                    ));
                 }
             }
         }
         None if !path => {
-            return Err(ToolError::new(
-                Category::Design,
-                format!(
-                    "The debug file's clock {:?} isn't a port in {pcf_name}: name the design's clock input, or an internal clock by its path, such as {top}.u_pll.clk_out.",
-                    config.clock
+            return Err(in_setting(
+                ToolError::new(
+                    Category::Design,
+                    format!(
+                        "The debug file's clock {:?} isn't a port in {pcf_name}: name the design's clock input, or an internal clock by its path, such as {top}.u_pll.clk_out.",
+                        config.clock
+                    ),
                 ),
+                "clock",
             ));
         }
         None => match config.clock_mhz {
             Some(m) => (true, m),
             None => {
-                return Err(ToolError::request(format!(
-                    "The clock {} is an internal net: give its frequency as clock_mhz in the debug file.",
-                    config.clock
-                )));
+                return Err(in_setting(
+                    ToolError::request(format!(
+                        "The clock {} is an internal net: give its frequency as clock_mhz in the debug file.",
+                        config.clock
+                    )),
+                    "clock",
+                ));
             }
         },
     };
@@ -712,9 +743,12 @@ fn uplink(
     let clks_per_bit = ratio.round() as u32;
     let off = (ratio - clks_per_bit as f64).abs() / ratio;
     if clks_per_bit < 8 || off > 0.02 {
-        return Err(ToolError::request(format!(
-            "A {clock_mhz} MHz clock can't make {baud} baud closely enough: choose another baud in uplink."
-        )));
+        return Err(in_setting(
+            ToolError::request(format!(
+                "A {clock_mhz} MHz clock can't make {baud} baud closely enough: choose another baud in uplink."
+            )),
+            "uplink",
+        ));
     }
     Ok(Link {
         clock,
@@ -1029,7 +1063,7 @@ async fn prepass(
                 format!("{}: {message} (at line {line}).", input.debug_file),
             );
             err.diagnostics = vec![diagnostic(&input.debug_file, line, &message)];
-            return Err(err);
+            return Err(in_setting(err, "nets"));
         }
     }
     let own: Vec<String> = pre["modules"][top]["ports"]
@@ -1063,12 +1097,15 @@ async fn prepass(
     for &(ref net, drives) in nets {
         let is_port = own.contains(net);
         if is_port && drives {
-            return Err(ToolError::new(
-                Category::Design,
-                format!(
-                    "The debug file drives {}.{net}, a port of the top module: version 1 can drive internal nets only.",
-                    input.top_module
+            return Err(in_setting(
+                ToolError::new(
+                    Category::Design,
+                    format!(
+                        "The debug file drives {}.{net}, a port of the top module: version 1 can drive internal nets only.",
+                        input.top_module
+                    ),
                 ),
+                "nets",
             ));
         }
         let found = port(net).filter(|p| is_port || p.direction == "output");
@@ -1080,22 +1117,28 @@ async fn prepass(
         // A driven net must still reach something, or the debugger would
         // drive nothing.
         if drives && cut_ok && !used(module, &bits(&format!("{net}.i")), &format!("{net}.i")) {
-            return Err(ToolError::new(
-                Category::Design,
-                format!(
-                    "Nothing in the design uses {}.{net}, so driving it would change nothing: debug a net the design reads.",
-                    input.top_module
+            return Err(in_setting(
+                ToolError::new(
+                    Category::Design,
+                    format!(
+                        "Nothing in the design uses {}.{net}, so driving it would change nothing: debug a net the design reads.",
+                        input.top_module
+                    ),
                 ),
+                "nets",
             ));
         }
         // A driven net needs a value of its own for when it is released.
         if drives && cut_ok && !driven(module, &bits(net)) {
-            return Err(ToolError::new(
-                Category::Design,
-                format!(
-                    "Nothing in the design drives {}.{net}, so released it would have no value. Give it one for the debugger to override, such as `wire {net} = 1'b0;`.",
-                    input.top_module
+            return Err(in_setting(
+                ToolError::new(
+                    Category::Design,
+                    format!(
+                        "Nothing in the design drives {}.{net}, so released it would have no value. Give it one for the debugger to override, such as `wire {net} = 1'b0;`.",
+                        input.top_module
+                    ),
                 ),
+                "nets",
             ));
         }
         match found {
@@ -1103,12 +1146,15 @@ async fn prepass(
                 widths.insert(net.clone(), p.width);
             }
             _ => {
-                return Err(ToolError::new(
-                    Category::Design,
-                    format!(
-                        "The pre-pass couldn't expose {}.{net}. It may have no driver or be a constant: debug another net.",
-                        input.top_module
+                return Err(in_setting(
+                    ToolError::new(
+                        Category::Design,
+                        format!(
+                            "The pre-pass couldn't expose {}.{net}. It may have no driver or be a constant: debug another net.",
+                            input.top_module
+                        ),
                     ),
+                    "nets",
                 ));
             }
         }
@@ -1195,14 +1241,14 @@ fn prepass_error(
         } else {
             format!("matches {count} nets")
         };
-        return ToolError::new(
+        return in_setting(ToolError::new(
             Category::Design,
             format!(
                 "{}: the net {}.{net} {what}. Name a whole net by its instance path, starting with the top module, such as {}.u_ctrl.state.",
                 input.debug_file, input.top_module, input.top_module
             ),
         )
-        .with_details(output);
+        .with_details(output), "nets");
     }
     let parsed = crate::build::parse::parse_yosys(output, &src.to_string_lossy());
     let first = parsed
@@ -1239,12 +1285,15 @@ fn layout(
                 } else {
                     format!("{}.{p}", input.top_module)
                 };
-                return Err(ToolError::new(
-                    Category::Design,
-                    format!(
-                        "{}: the bus {list} lists {path}, which is {w} bits. A net list combines one-bit nets: list its bits' nets, or name the whole bus as one net.",
-                        input.debug_file
+                return Err(in_setting(
+                    ToolError::new(
+                        Category::Design,
+                        format!(
+                            "{}: the bus {list} lists {path}, which is {w} bits. A net list combines one-bit nets: list its bits' nets, or name the whole bus as one net.",
+                            input.debug_file
+                        ),
                     ),
+                    "nets",
                 ));
             }
         }
@@ -1297,14 +1346,17 @@ fn layout(
     let (read_bits, write_bits, enables) = (read_bits.max(1), offset.max(1), enables.max(1));
     let reply_bits = read_bits + write_bits + enables;
     if reply_bits.div_ceil(8) > protocol::MAX_PAYLOAD {
-        return Err(ToolError::new(
-            Category::Design,
-            format!(
-                "The debug file watches {read_bits} bits and drives {write_bits}, {} bytes with the enables; version 1 takes at most {} ({} bits): watch or drive fewer nets.",
-                reply_bits.div_ceil(8),
-                protocol::MAX_PAYLOAD,
-                protocol::MAX_PAYLOAD * 8
+        return Err(in_setting(
+            ToolError::new(
+                Category::Design,
+                format!(
+                    "The debug file watches {read_bits} bits and drives {write_bits}, {} bytes with the enables; version 1 takes at most {} ({} bits): watch or drive fewer nets.",
+                    reply_bits.div_ceil(8),
+                    protocol::MAX_PAYLOAD,
+                    protocol::MAX_PAYLOAD * 8
+                ),
             ),
+            "nets",
         ));
     }
     Ok(DebugMap {
@@ -1690,6 +1742,27 @@ fn write(path: &Path, text: &str) -> Result<(), ToolError> {
         .map_err(|e| ToolError::engine(format!("Can't write {}: {e}", path.display())))
 }
 
+/// A problem in one of the debug file's settings, which the user may fix:
+/// `setting` is "uplink" (the debugger's UART and baud), "clock" (its clock
+/// and frequency) or "nets" (the nets it watches and drives). The error gets
+/// the fix_debug_file action and data.setting, so a host can open its debug
+/// settings where the problem is. An error that has an action keeps it.
+fn in_setting(err: ToolError, setting: &str) -> ToolError {
+    if err.action.is_some() {
+        return err;
+    }
+    let what = match setting {
+        "uplink" => "the debugger's UART",
+        "clock" => "the debugger's clock",
+        _ => "the nets to watch and drive",
+    };
+    err.with_action(
+        ActionCode::FixDebugFile,
+        format!("Fix {what} in the debug file."),
+    )
+    .with_data("setting", setting)
+}
+
 /// A problem in the debug file, as a design error on that file.
 fn file_error(file: &str, message: &str) -> ToolError {
     let line = message
@@ -1741,6 +1814,26 @@ mod tests {
             (Some("61"), Some("62"))
         );
         assert!(uart_conflict(&pins, "1", "2").is_none());
+    }
+
+    #[test]
+    fn setting_errors_say_which_setting_and_keep_their_action() {
+        let e = in_setting(
+            ToolError::request("uplink.tx and uplink.rx are the same pin."),
+            "uplink",
+        );
+        let action = e.action.unwrap();
+        assert_eq!(action.code, ActionCode::FixDebugFile);
+        assert_eq!(
+            action.description,
+            "Fix the debugger's UART in the debug file."
+        );
+        assert_eq!(e.data.unwrap()["setting"], "uplink");
+        // An error that has an action, such as choose_debug_uart, keeps it.
+        let pins: BTreeMap<String, String> = [("uart_tx".to_string(), "61".to_string())].into();
+        let e = in_setting(uart_conflict(&pins, "61", "62").unwrap(), "uplink");
+        assert_eq!(e.action.unwrap().code, ActionCode::ChooseDebugUart);
+        assert!(!e.data.unwrap().contains_key("setting"));
     }
 
     #[test]

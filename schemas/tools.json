@@ -6450,6 +6450,11 @@
               "description": "debug build: the design has ports on the debugger's UART pins\n(data.ports names them). The host asks the user to remove them, or to\nchoose another UART for the debugger (uplink's tx and rx), such as a\nUSB serial adapter's.",
               "type": "string",
               "const": "choose_debug_uart"
+            },
+            {
+              "description": "debug build: one of the debug file's settings is wrong, such as an\nuplink whose tx and rx are the same pin, a clock that isn't in the\ndesign or a net the debugger can't watch or drive. data.setting says\nwhich: \"uplink\" (the UART and baud), \"clock\" (the clock and its\nfrequency) or \"nets\" (the nets to watch and drive). The host lets the\nuser fix it there. Errors in the design itself have no action.",
+              "type": "string",
+              "const": "fix_debug_file"
             }
           ]
         },

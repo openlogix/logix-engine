@@ -88,6 +88,13 @@ pub enum ActionCode {
     /// choose another UART for the debugger (uplink's tx and rx), such as a
     /// USB serial adapter's.
     ChooseDebugUart,
+    /// debug build: one of the debug file's settings is wrong, such as an
+    /// uplink whose tx and rx are the same pin, a clock that isn't in the
+    /// design or a net the debugger can't watch or drive. data.setting says
+    /// which: "uplink" (the UART and baud), "clock" (the clock and its
+    /// frequency) or "nets" (the nets to watch and drive). The host lets the
+    /// user fix it there. Errors in the design itself have no action.
+    FixDebugFile,
 }
 
 /// A suggested action, with a code for the host and a description for people.
