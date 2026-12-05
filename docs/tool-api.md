@@ -1575,7 +1575,7 @@ A debug build adds a small debugger, the Logix debugger, to the user's design, s
 | `build_folder` | absolute path | Yes | The debug build's folder, with its `debug_map.json` |
 | `port` | text | No | The serial port, such as one of a device's `serial_ports` from `list_devices`. Omitted means the port of `device`'s UART that the debug file's `uplink` names, picked as `list_devices` picks a device's `serial_port` (since 2026-12-02; it was required). Required without `device`, and when the uplink is on pins (a USB serial adapter's port): a request error says so |
 | `device` | device ID | No | The board's device, as for `open_serial`: the session then finds its port again after an unplug. Required without `port` |
-| `allow_no_link` | boolean | No | Open the session even when the port can't be opened, the debugger doesn't answer or the board runs another build, such as when a host guesses a USB serial adapter's port: the session then has no link (`link_problem` says why), refuses reads and writes until `set_debug_port`, or the debug panel's Port menu, links it on another port. Defaults to false: those are errors (since 2026-12-04) |
+| `allow_no_link` | boolean | No | Open the session even when `port` is empty (none chosen yet), the port can't be opened, the debugger doesn't answer or the board runs another build, such as when a host guesses a USB serial adapter's port: the session then has no link (`link_problem` says why), refuses reads and writes until `set_debug_port`, or the debug panel's Port menu, links it on another port. Defaults to false: those are errors (since 2026-12-04) |
 
 **Table 58.** open_debug tool outputs
 

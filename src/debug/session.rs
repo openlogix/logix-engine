@@ -664,7 +664,15 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
         }
         None => None,
     };
-    let taken = port_in_session(&port_name, None);
+    // No port yet (a host that lets the user choose it in the panel, as
+    // allow_no_link allows): a session without a link, saying so.
+    let taken = if port_name.is_empty() {
+        Some(ToolError::request(
+            "No serial port is chosen for the debugger.",
+        ))
+    } else {
+        port_in_session(&port_name, None)
+    };
     if let Some(e) = &taken
         && !input.allow_no_link
     {
@@ -1240,6 +1248,20 @@ mod tests {
         let i = info(&out.session).unwrap();
         assert_eq!(i.port, "/dev/no-such-logix-port-2");
         assert!(i.link_problem.is_some());
+        close(DebugCloseInput {
+            session: out.session,
+        })
+        .unwrap();
+        // No port chosen yet: the same, saying so.
+        let none = |allow: bool| -> DebugOpenInput {
+            serde_json::from_value(serde_json::json!({
+                "build_folder": folder, "port": "", "allow_no_link": allow
+            }))
+            .unwrap()
+        };
+        assert!(open(none(false)).is_err());
+        let out = open(none(true)).unwrap();
+        assert!(out.link_problem.clone().unwrap().contains("No serial port"));
         close(DebugCloseInput {
             session: out.session,
         })
