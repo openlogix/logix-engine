@@ -1014,7 +1014,11 @@ see the cost to-do under To do before porting.
   Read now (none of them when the build watches no nets, since there's
   nothing to read, unless the link or the engine is down), then the port
   at the right, each port by its name alone, its description as the
-  menu's hover text, and a rescan button; it wraps on narrow windows. The
+  menu's hover text, with no rescan button: the panel scans the ports again
+  as the pointer or the focus reaches the menu, and every 3 seconds while
+  it's in view, rebuilding the menu only when the list changed (the user's
+  request, 2026-12-04; an open menu can't change, so the scan comes first);
+  it wraps on narrow windows. The
   board is in the title (`Logix Debug · <board ID>` in a browser; a host's
   window gives its own, such as Logix IDE's project and board names). The refresh rate is in the Watch section, next to the plot's
   time window.
