@@ -858,7 +858,7 @@
     for (const p of list) {
       const o = document.createElement("option");
       o.value = p.port;
-      o.textContent = p.description ? `${p.port} (${p.description})` : p.port;
+      o.textContent = !p.port ? "(none)" : p.description ? `${p.port} (${p.description})` : p.port;
       sel.append(o);
     }
     sel.value = port;
@@ -892,6 +892,8 @@
         body: JSON.stringify({ session, port }),
       });
       showError(null);
+      // The host may remember it, as the port to start with next time.
+      if (hostHas("debugPortChanged")) host.debugPortChanged(port);
     } catch (err) {
       showError(err);
     } finally {
