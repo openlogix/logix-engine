@@ -507,7 +507,7 @@ debug map. All are soft-agent extension tools in the engine's style
 | `write_debug` | Writes a named net (holding it until release), releases an override back to the design, or pulses a one-bit net (inverts it for one debugger clock cycle, then leaves it as it was) | Refuses names that aren't in drive, and pulses on nets wider than one bit. Returns the net's state as `read_debug` gives values (`driven`, and while driven `value`, `hex`, `bits`), `pulsed` for a pulse, and `time_ms` (since 2026-12-02) |
 | `set_debug_port` | Moves a session to another serial port (since 2026-12-04) | Links on the new port as `open_debug` does; on failure the session has no link (`link_problem`) until another port links. `open_debug` with `allow_no_link` opens a session that has none yet, such as on a USB serial adapter's port that a host guessed |
 | `close_debug` | Ends the session | |
-| `open_debug_panel` | Opens an interactive panel for a session in the browser | A Port menu, the system's serial ports, moves the session to another (as `set_debug_port`), and a session without a link says why there; then Drive first, then Watch, a live strip chart of the watched values that can be paused, with each net's name, bits, trace and value, whose format (hex, decimal or binary) a right-click on it chooses; each driven net has value and release controls (0, 1 and Pulse buttons for one bit; a pulse the board took flashes the row's state) |
+| `open_debug_panel` | Opens an interactive panel for a session in the browser | A Port menu, the system's serial ports, moves the session to another (as `set_debug_port`), and a session without a link says why there; then Drive first, then Watch, a live strip chart of the watched values that a click on the status badge pauses, with each net's name, bits, trace and value, whose format (hex, decimal or binary) a right-click on it chooses; each driven net has value and release controls (0, 1 and Pulse buttons for one bit; a pulse the board took flashes the row's state) |
 
 - **The port is shared.** The debugger owns the UART while a session is open,
   so the engine's `open_serial` on the same port is refused in version 1. A
@@ -1018,8 +1018,10 @@ see the cost to-do under To do before porting.
   locked against the engine's serial tools, so don't open both on one port.
 - **Progress:** `debug_build` reports no progress while it runs yet.
 - **The toolbar:** one row, as in Logix Waveforms and Logix Diagrams, with no
-  page name (the window title says it): the status, Pause or Resume and
-  Read now (none of them when the build watches no nets, since there's
+  page name (the window title says it): the status, a badge whose click
+  pauses or resumes the reads while it's Live, Paused or late (the user's
+  request, 2026-12-05, which replaced the Pause button), and Read now
+  (neither of them when the build watches no nets, since there's
   nothing to read, unless the link or the engine is down), then the port
   at the right, each port by its name alone, its description as the
   menu's hover text, with no rescan button: the panel scans the ports again
@@ -1030,6 +1032,10 @@ see the cost to-do under To do before porting.
   board is in the title (`Logix Debug · <board ID>` in a browser; a host's
   window gives its own, such as Logix IDE's project and board names). The refresh rate is in the Watch section, next to the plot's
   time window.
+- **Hover texts:** every hover text on the page is the panel's own, one
+  look, shown after the pointer rests 0.6 s, as the browser's would (the
+  user's request, 2026-12-05); only the port menu's open list keeps the
+  browser's, since a page can't draw over it.
 - **The Watch section:** the panel draws every read's watched values,
   a row per net with its name, its number of bits and its value at the
   right (a right-click on the value chooses hex, decimal or binary,

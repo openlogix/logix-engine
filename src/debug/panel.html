@@ -107,7 +107,6 @@
   button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   button:disabled { opacity: .5; cursor: default; }
   .controls { display: flex; gap: 6px; align-items: center; }
-  #pause { min-width: 6.5em; }
   /* The panel's status, a badge: live, paused, stale or offline. */
   #status {
     display: inline-flex; align-items: center; gap: 7px;
@@ -118,6 +117,10 @@
   #status.live { color: var(--on); border-color: var(--on); background: color-mix(in srgb, var(--on) 12%, transparent); }
   #status.live::before { animation: pulse 1.6s ease-in-out infinite; }
   #status.stale, #status.offline { color: var(--warn); border-color: var(--warn); background: var(--warn-bg); }
+  /* Clickable while it's live, paused or late: a click pauses or resumes,
+     as Pause does. */
+  #status.toggle { cursor: pointer; }
+  #status.toggle:hover { filter: brightness(1.15); border-color: var(--accent); }
   @keyframes pulse { 50% { opacity: .35; } }
   #error {
     display: none; align-items: flex-start; gap: 10px; margin: 0;
@@ -182,21 +185,20 @@
 <body>
 <header class="bar">
   <span id="status"></span>
-  <button id="pause" title="Stop or restart the live updates">Pause</button>
-  <button id="refresh" title="Read the watched nets once, now">Read now</button>
+  <button id="refresh" data-tip="Read the watched nets once, now">Read now</button>
   <!-- Only when the page's host offers it (Logix IDE's debug window). -->
-  <button id="choose-nets" title="Choose the nets to watch and drive, and rebuild" hidden>Choose nets…</button>
+  <button id="choose-nets" data-tip="Choose the nets to watch and drive, and rebuild" hidden>Choose nets…</button>
   <div class="right">
     <!-- Shown only when several debug sessions are open, such as two boards. -->
     <span class="meta" id="session-box" hidden>Session <select id="session"></select></span>
     <!-- The serial port of the debugger's link. Choosing another moves the
          session there and checks the board runs this build. -->
-    <span class="meta">Port <select id="port" title="The debugger's serial port"></select></span>
+    <span class="meta">Port <select id="port" data-tip="The debugger's serial port"></select></span>
   </div>
 </header>
 <main>
   <div id="link" role="status" hidden></div>
-  <div id="error" role="alert"><span id="error-text"></span><button id="error-close" title="Dismiss" aria-label="Dismiss">×</button></div>
+  <div id="error" role="alert"><span id="error-text"></span><button id="error-close" data-tip="Dismiss" aria-label="Dismiss">×</button></div>
   <details class="section" id="section-drive" open>
     <summary>Drive</summary>
     <div class="card">
@@ -217,7 +219,7 @@
       Read
       <!-- Not round periods: a design's own periods, such as a blinky's half
            second, would otherwise show the same phase at every read. -->
-      <select id="rate" title="How often the panel reads the watched nets">
+      <select id="rate" data-tip="How often the panel reads the watched nets">
         <option value="19">50 per second</option>
         <option value="47">20 per second</option>
         <option value="97">10 per second</option>
@@ -231,13 +233,13 @@
         <option value="59957">every 60 secs</option>
       </select>
       <span class="gap"></span>Show
-      <select id="plot-window" title="How much time the plot shows">
+      <select id="plot-window" data-tip="How much time the plot shows">
         <option value="10000">10 secs</option>
         <option value="30000" selected>30 secs</option>
         <option value="60000">1 minute</option>
         <option value="300000">5 minutes</option>
       </select>
-      <span class="gap"></span><button id="plot-clear" title="Start the plot over">Clear</button>
+      <span class="gap"></span><button id="plot-clear" data-tip="Start the plot over">Clear</button>
     </div>
     <div class="card plot-card" id="plot-card"><canvas id="plot" height="60"></canvas></div>
   </details>
@@ -464,7 +466,7 @@
     const td = document.createElement("td");
     const sel = document.createElement("select");
     sel.className = "fmt";
-    sel.title = `Format of ${name}`;
+    sel.dataset.tip = `Format of ${name}`;
     for (const [v, label] of FORMATS) {
       const o = document.createElement("option");
       o.value = v;
@@ -511,24 +513,51 @@
     return null;
   }
 
-  // The net's path, at once, next to the pointer (the browser's own title
-  // text comes late or not at all).
+  // The page's one hover text, for every element with data-tip and the
+  // plot's names: shown next to the pointer after it rests a moment, as
+  // the browser's own title text would, but the same everywhere (the
+  // browser's comes late or not at all, and looks different).
+  const TIP_DELAY_MS = 600;
   const tip = document.createElement("div");
   tip.id = "tip";
   document.body.append(tip);
+  let tipText = "";
+  let tipTimer = null;
+  let pointer = { x: 0, y: 0 };
+  function placeTip() {
+    const x = Math.min(pointer.x + 12, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = `${Math.max(8, x)}px`;
+    tip.style.top = `${pointer.y + 16}px`;
+  }
+  // The text under the pointer ("" for none); a new text waits again.
+  function setTip(text, mono = false) {
+    if (text === tipText) return;
+    tipText = text;
+    clearTimeout(tipTimer);
+    tip.style.display = "none";
+    if (!text) return;
+    tipTimer = setTimeout(() => {
+      tip.textContent = tipText;
+      tip.classList.toggle("mono", mono);
+      tip.style.display = "block";
+      placeTip();
+    }, TIP_DELAY_MS);
+  }
+  // Hidden until the pointer moves to another text (a click, a menu).
+  function hideTip() {
+    clearTimeout(tipTimer);
+    tip.style.display = "none";
+  }
   document.addEventListener("mouseover", (e) => {
-    const td = e.target.closest?.("[data-tip]");
-    if (!td) { tip.style.display = "none"; return; }
-    tip.textContent = td.dataset.tip;
-    tip.classList.toggle("mono", td.classList.contains("name"));
-    tip.style.display = "block";
+    const el = e.target.closest?.("[data-tip]");
+    if (el) setTip(el.dataset.tip, el.classList.contains("name"));
+    else if (e.target !== $("plot")) setTip("");
   });
   document.addEventListener("mousemove", (e) => {
-    if (tip.style.display !== "block") return;
-    const x = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 8);
-    tip.style.left = `${Math.max(8, x)}px`;
-    tip.style.top = `${e.clientY + 16}px`;
+    pointer = { x: e.clientX, y: e.clientY };
+    if (tip.style.display === "block") placeTip();
   });
+  document.addEventListener("mousedown", hideTip);
 
   function build(info) {
     const ob = $("drive").tBodies[0];
@@ -575,13 +604,13 @@
         for (const v of ["0", "1"]) {
           const b = document.createElement("button");
           b.textContent = v;
-          b.title = `Drive ${o.name} to ${v}`;
+          b.dataset.tip = `Drive ${o.name} to ${v}`;
           b.onclick = () => write({ name: o.name, value: Number(v) });
           box.append(b);
         }
         const p = document.createElement("button");
         p.textContent = "Pulse";
-        p.title = `Flip ${o.name} for one clock, driven or released`;
+        p.dataset.tip = `Flip ${o.name} for one clock, driven or released`;
         p.onclick = async () => { if (await write({ name: o.name, pulse: true })) flash(tr); };
         box.append(p);
       } else {
@@ -613,7 +642,7 @@
       const r = document.createElement("button");
       r.textContent = "Release";
       r.className = "release";
-      r.title = `Give ${o.name} back to the design`;
+      r.dataset.tip = `Give ${o.name} back to the design`;
       r.onclick = () => write({ name: o.name, release: true });
       box.append(r);
       ctl.append(box);
@@ -624,8 +653,7 @@
     // A section with no nets shows only its message: no table, no plot.
     watching = info.watch.length > 0;
     const driving = info.drive.length > 0;
-    // Nothing to read: no read status, Pause or Read now.
-    $("pause").hidden = !watching;
+    // Nothing to read: no read status or Read now.
     $("refresh").hidden = !watching;
     showStatus();
     $("no-watch").hidden = watching;
@@ -651,7 +679,7 @@
     const move = (m) => {
       if (!target && Math.abs(m.clientY - y0) < 4) return;
       document.body.classList.add("dragging");
-      tip.style.display = "none";
+      hideTip();
       const rows = [...body.rows];
       let over = rows.find((r) => m.clientY < r.getBoundingClientRect().top + r.offsetHeight / 2);
       target = over ? [over, "before"] : [rows[rows.length - 1], "after"];
@@ -803,9 +831,13 @@
       kind = live ? "live" : "stale";
     }
     if (el.textContent !== text) el.textContent = text;
-    el.className = kind;
+    // Toggles like Pause, except while the link or the engine is down.
+    const toggle = watching && !offline && !linkProblem;
+    el.className = toggle ? `${kind} toggle` : kind;
+    el.tabIndex = toggle ? 0 : -1;
+    el.setAttribute("role", toggle ? "button" : "status");
     const last = lastRead === null ? "Not read yet" : `Last read at ${new Date(lastRead).toLocaleTimeString()}`;
-    el.dataset.tip = offline ? `The page can't reach ${server.name}. ${last}.` : last;
+    el.dataset.tip = offline ? `The page can't reach ${server.name}. ${last}.` : toggle ? "Click to toggle live/paused." : `${last}.`;
   }
   setInterval(showStatus, 1000);
 
@@ -873,7 +905,7 @@
     }
     sel.value = port;
     const chosen = list.find((p) => p.port === port);
-    sel.title = chosen && chosen.description ? `${port}: ${chosen.description}` : "The debugger's serial port";
+    sel.dataset.tip = chosen && chosen.description ? `${port}: ${chosen.description}` : "The debugger's serial port";
   }
   function showLink(problem) {
     linkProblem = problem || null;
@@ -939,16 +971,24 @@
     });
   }
 
-  $("pause").onclick = () => {
+  // The status badge's click: pause or resume the reads.
+  function togglePause() {
     // Resumed: the values before the pause end at it (or at a read made
     // with Refresh while paused), not staleAfter later.
     if (paused) addGap(Math.max(pausedAt, samples.length ? samples[samples.length - 1].t : 0));
     paused = !paused;
     pausedAt = paused ? Date.now() : null;
-    $("pause").textContent = paused ? "Resume" : "Pause";
-    $("pause").classList.toggle("primary", paused);
     showStatus();
     schedule();
+  }
+  $("status").onclick = () => {
+    if ($("status").classList.contains("toggle")) togglePause();
+  };
+  $("status").onkeydown = (e) => {
+    if ((e.key === "Enter" || e.key === " ") && $("status").classList.contains("toggle")) {
+      e.preventDefault();
+      togglePause();
+    }
   };
   $("rate").onchange = () => { schedule(); saveLayout(); };
   $("choose-nets").hidden = !hostHas("chooseNets");
@@ -1240,7 +1280,7 @@
     const move = (m) => {
       if (rowDrag.to === null && Math.abs(m.clientY - rowDrag.y0) < 4) return;
       document.body.classList.add("dragging");
-      tip.style.display = "none";
+      hideTip();
       const r = $("plot").getBoundingClientRect();
       rowDrag.to = Math.max(0, Math.min(watchRows.length, Math.round((m.clientY - r.top - HEAD_H) / ROW_H)));
       drawPlot();
@@ -1268,15 +1308,13 @@
     hoverX = spot.x;
     // Over a name, the net's path, when the name isn't the path already.
     const text = spot.row && spot.col === "name" && String(spot.row.net) !== spot.row.name ? spot.row.net : "";
-    tip.textContent = text;
-    tip.classList.toggle("mono", spot.col === "name");
-    tip.style.display = text ? "block" : "none";
+    setTip(text, true);
     const onName = Boolean(spot.row) && spot.col === "name";
     $("plot").classList.toggle("on-name", onName);
     $("plot").style.cursor = spot.col === "trace" ? "crosshair" : spot.row && spot.col === "value" ? "context-menu" : onName ? "" : "default";
     drawPlot();
   });
-  $("plot").addEventListener("mouseleave", () => { hoverX = null; tip.style.display = "none"; drawPlot(); });
+  $("plot").addEventListener("mouseleave", () => { hoverX = null; setTip(""); drawPlot(); });
 
   // A right-click on a watched value: its format menu.
   const menu = $("fmt-menu");
@@ -1286,7 +1324,7 @@
     if (row && col === "name") { e.preventDefault(); colorMenu("watch", row.name, e); return; }
     if (!row || col !== "value") return;
     e.preventDefault();
-    tip.style.display = "none";
+    hideTip();
     const current = formatOf(row.name, row.width, row.fileFormat);
     menu.replaceChildren();
     for (const [v, label] of FORMATS) {
@@ -1308,7 +1346,7 @@
   // A right-click on a row's name, watched or driven: its color, as in
   // Logix Waveforms.
   function colorMenu(section, name, e) {
-    tip.style.display = "none";
+    hideTip();
     select(section, name);
     const lbl = document.createElement("div");
     lbl.className = "lbl";
