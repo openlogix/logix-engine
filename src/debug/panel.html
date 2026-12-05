@@ -136,7 +136,6 @@
     background: var(--warn-bg); color: var(--warn); white-space: pre-wrap;
   }
   #port { max-width: 22em; font-family: var(--mono); }
-  #ports-refresh { padding: 0 8px; }
   .empty { padding: 12px 14px; color: var(--muted); }
   /* Watch: a live plot as wide as the page, a row per watched net. */
   .plot-tools .gap { width: 8px; }
@@ -192,8 +191,7 @@
     <span class="meta" id="session-box" hidden>Session <select id="session"></select></span>
     <!-- The serial port of the debugger's link. Choosing another moves the
          session there and checks the board runs this build. -->
-    <span class="meta">Port <select id="port" title="The debugger's serial port"></select>
-      <button id="ports-refresh" title="Rescan the serial ports" aria-label="Rescan the serial ports">↻</button></span>
+    <span class="meta">Port <select id="port" title="The debugger's serial port"></select></span>
   </div>
 </header>
 <main>
@@ -887,15 +885,27 @@
     }
     showStatus();
   }
-  async function loadPorts() {
+  // The ports are scanned again as the pointer or the focus reaches the
+  // menu, before it opens (a menu that is open can't change), and every few
+  // seconds while the page is in view, so a port plugged in shows up with no
+  // rescan button. The menu is rebuilt only when the list changed.
+  let portsKey = "";
+  async function loadPorts(quiet = false) {
     try {
-      ports = (await api("/api/ports")).ports || [];
+      const list = (await api("/api/ports")).ports || [];
+      const key = JSON.stringify(list);
+      if (key === portsKey) return;
+      portsKey = key;
+      ports = list;
       if (shownPort !== null) showPort(shownPort, true);
     } catch (e) {
-      showError(e);
+      // The timer's scans stay quiet: a failing one would cover the
+      // panel's own errors every few seconds.
+      if (!quiet) showError(e);
     }
   }
-  $("ports-refresh").onclick = loadPorts;
+  for (const ev of ["pointerenter", "focus"]) $("port").addEventListener(ev, () => loadPorts());
+  setInterval(() => { if (document.visibilityState === "visible") loadPorts(true); }, 3000);
   $("port").onchange = async (e) => {
     const port = e.target.value;
     $("port").disabled = true;
