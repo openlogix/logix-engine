@@ -216,6 +216,7 @@ On success, a tool returns its output object as structured content. On failure, 
 | `install_drivers` | A driver required by the board is missing (Windows): `install_driver` installs it, after asking the user. From `program_board`, the error's `data` has the device's `who` and `driver`, as in Table 13, with the question to ask |
 | `disconnect_devices` | Other connected devices have the board's USB IDs and its programmer can't tell them apart; disconnect them and retry |
 | `confirm_same_ids` | `install_driver` (Windows): other connected devices have the same USB IDs and would get the driver too. Ask the user with the error's `data.consent` (as `driver`'s questions in Table 13), then they unplug them, or retry with `allow_same_ids` |
+| `choose_debug_uart` | `build` with `debug_file`: the design has ports on the debugger's UART pins (`data.ports` names them), which version 1 can't share. Ask the user to remove those ports from the design, or to choose another UART for the debugger, `tx` and `rx` pins in the debug file's `uplink` (such as a USB serial adapter's) |
 
 ### Presentation
 
@@ -766,7 +767,7 @@ Xilinx builds use two of the core's tools, `oss-cad-suite` and `openxc7`. Two Xi
 | `defines` | map of text | No | Verilog and SystemVerilog macro definitions, from name to value, such as `{ "USE_PLL": "", "WIDTH": "8" }`. Names follow Verilog identifier rules, and a bad name is a request error. An empty value defines the macro with no text, for use with `` `ifdef ``. The engine always passes each value explicitly, so every tool sees the same text, and passes them in name order, so the same request always gives the same tool commands. `SYNTHESIZE` is always defined |
 | `verbose` | boolean | No | Let yosys and nextpnr print more detail, shown in the live output and the logs. Defaults to false. See Verbose under Live tool output |
 | `lint` | boolean | No | Check the design with `lint` (Verilator) first, as an editor's Verify does, with the same board, files, top module and defines: it finds likely mistakes synthesis accepts and gives clearer errors. Its problems never stop the build, which alone decides success; they join the build's in `diagnostics` (see Lint first). Defaults to false |
-| `debug_file` | relative path | No | A debug file (`debug.toml`), relative to the source folder: build a debug build, with the Logix debugger inserted to watch and drive the nets the file names (see Debugging a design on the board). Omitted means a normal build. A debug build whose design and debugger don't fit together is a design error saying which resource ran out and what the debugger takes |
+| `debug_file` | relative path | No | A debug file (`debug.toml`), relative to the source folder: build a debug build, with the Logix debugger inserted to watch and drive the nets the file names (see Debugging a design on the board). Omitted means a normal build. A debug build whose design and debugger don't fit together is a design error saying which resource ran out and what the debugger takes; one whose design has ports on the debugger's UART pins is a design error naming them, with `choose_debug_uart` |
 
 **Table 7.** build tool outputs
 
@@ -1774,7 +1775,7 @@ On Windows and Linux, a device whose `driver` isn't `ready` (in `devices` or `un
 - For live errors while the user types, run Verible's language server yourself, as `get_engine_info`'s `language_server` gives it (command, arguments and environment), and speak the language server protocol with it.
 - `lint` is fast and writes nothing, so it suits running on save. For a Verify button that checks and builds, call `build` with `lint` true and show its `diagnostics` (or, when it fails, the error's): lint's and the build's problems in one list, without repeats.
 - Show a build's result with the engine's text: `report_summary` in a status bar ("Uses 1% of logic cells, max clock 194.4 MHz.") and `report` in a console, so every frontend words it the same way. For a full report, show `resources` as a table: the toolchain's name, its description, used, available and `display_percent` ("n/a" when it's `null`), the used ones by default, with a way to show the rest (on Xilinx FPGAs most are unused), and `clocks_summary` with each clock's name, maximum speed and net. Logix IDE's Board Utilization window does this (`ui/src/lib/BuildReport.svelte`).
-- Turn an error's `action` code into a button: `download_packages` calls `check_updates` with `cached_config_ok`, and `connect_board`, `fix_device_permissions`, `install_drivers` and `disconnect_devices` show short instructions.
+- Turn an error's `action` code into a button: `download_packages` calls `check_updates` with `cached_config_ok`, and `connect_board`, `fix_device_permissions`, `install_drivers` and `disconnect_devices` show short instructions, and `choose_debug_uart` opens the debug settings to choose another UART.
 
 ### Run and debug testbenches
 

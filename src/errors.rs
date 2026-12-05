@@ -83,6 +83,11 @@ pub enum ActionCode {
     /// IDs and would get the driver too. Ask the user (the error's
     /// data.consent), then unplug them, or retry with allow_same_ids.
     ConfirmSameIds,
+    /// debug build: the design has ports on the debugger's UART pins
+    /// (data.ports names them). The host asks the user to remove them, or to
+    /// choose another UART for the debugger (uplink's tx and rx), such as a
+    /// USB serial adapter's.
+    ChooseDebugUart,
 }
 
 /// A suggested action, with a code for the host and a description for people.

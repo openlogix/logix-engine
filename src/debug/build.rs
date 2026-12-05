@@ -23,7 +23,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::catalog::{Toolchain, VariantChoice};
-use crate::errors::{Category, Diagnostic, ToolError};
+use crate::errors::{ActionCode, Category, Diagnostic, ToolError};
 use crate::state::EngineState;
 use crate::tools::Call;
 use crate::tools::build as engine_build;
@@ -524,6 +524,58 @@ struct Link {
     clks_per_bit: u32,
 }
 
+/// The error for a design whose ports sit on the debugger's UART pins
+/// (Q6: version 1 can't share the UART), naming every such port, with the
+/// choose_debug_uart action and the ports in data.ports, so a host can ask
+/// for another UART. None when no port is on them.
+fn uart_conflict(
+    pins: &BTreeMap<String, String>,
+    tx: &str,
+    rx: &str,
+    pcf_name: &str,
+    resource: Option<&str>,
+) -> Option<ToolError> {
+    let on: Vec<(&String, &String)> = pins
+        .iter()
+        .filter(|(_, pin)| pin.as_str() == tx || pin.as_str() == rx)
+        .collect();
+    if on.is_empty() {
+        return None;
+    }
+    let placed: Vec<String> = on
+        .iter()
+        .map(|(port, pin)| format!("{port} on pin {pin}"))
+        .collect();
+    let ports: Vec<&String> = on.iter().map(|(port, _)| *port).collect();
+    let names: Vec<&str> = ports.iter().map(|p| p.as_str()).collect();
+    let whose = match resource {
+        Some(name) => format!("the pins of the board's {name}"),
+        None => "the pins given in uplink".to_string(),
+    };
+    let message = format!(
+        "The design uses the debugger's UART: {pcf_name} puts {}, {whose}. The debugger can't share its UART with the design. Remove {} from the design, or give the debugger another UART, such as a USB serial adapter on other pins (uplink's tx and rx).",
+        join_and(&placed),
+        join_and(&names.iter().map(|s| s.to_string()).collect::<Vec<_>>()),
+    );
+    Some(
+        ToolError::new(Category::Design, message)
+            .with_action(
+                ActionCode::ChooseDebugUart,
+                "Remove the design's ports on the debugger's UART pins, or choose another UART for the debugger (uplink's tx and rx), such as a USB serial adapter's.",
+            )
+            .with_data("ports", ports),
+    )
+}
+
+/// "a", "a and b", "a, b and c".
+fn join_and(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
 /// The UART's pins and speed, and the clock's frequency, checked.
 fn uplink(
     config: &DebugConfig,
@@ -602,15 +654,8 @@ fn uplink(
         ));
     }
     // Decided (Q6): the design can't use the debugger's UART pins.
-    for (port, pin) in pins {
-        if *pin == tx || *pin == rx {
-            return Err(ToolError::new(
-                Category::Design,
-                format!(
-                    "{pcf_name} puts {port} on pin {pin}, which the debugger's UART needs. Version 1 can't share the UART with the design: remove {port} from the debug build's design, or give the debugger other pins in uplink."
-                ),
-            ));
-        }
+    if let Some(e) = uart_conflict(pins, &tx, &rx, pcf_name, up.resource.as_deref()) {
+        return Err(e);
     }
     // The clock: a top-level port (sys_clk, or main.sys_clk), whose
     // frequency the catalog gives when it's on the board's clock pin, or an
@@ -1674,6 +1719,25 @@ fn diagnostic(file: &str, line: u32, message: &str) -> Diagnostic {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uart_conflict_names_every_port_and_asks_for_another_uart() {
+        let pins: BTreeMap<String, String> = [("uart_rx", "62"), ("uart_tx", "61"), ("leds", "45")]
+            .into_iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect();
+        let e = uart_conflict(&pins, "61", "62", "pinout.pcf", Some("uart")).unwrap();
+        assert_eq!(
+            e.message,
+            "The design uses the debugger's UART: pinout.pcf puts uart_rx on pin 62 and uart_tx on pin 61, the pins of the board's uart. The debugger can't share its UART with the design. Remove uart_rx and uart_tx from the design, or give the debugger another UART, such as a USB serial adapter on other pins (uplink's tx and rx)."
+        );
+        assert_eq!(e.action.unwrap().code, ActionCode::ChooseDebugUart);
+        assert_eq!(
+            e.data.unwrap()["ports"],
+            serde_json::json!(["uart_rx", "uart_tx"])
+        );
+        assert!(uart_conflict(&pins, "1", "2", "pinout.pcf", None).is_none());
+    }
 
     #[test]
     fn out_of_room_names_what_ran_out() {
