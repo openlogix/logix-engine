@@ -8276,6 +8276,11 @@
             "null"
           ],
           "default": null
+        },
+        "allow_no_link": {
+          "description": "Open the session even when the port can't be opened or the debugger\nof this build doesn't answer on it, such as a USB serial adapter's\nport not known yet: the session then has no link, link_problem says\nwhy, and reads and writes are refused until set_debug_port (or the\ndebug panel's port menu) links it. Defaults to false: such a port is\nan error.",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false,
@@ -8304,8 +8309,15 @@
           ]
         },
         "build_id": {
-          "description": "The build ID the board's debugger reported, which matches the map.",
+          "description": "The build ID the board's debugger reported, which matches the map;\nthe map's own without a link.",
           "type": "string"
+        },
+        "link_problem": {
+          "description": "Why the session has no link to its debugger, with allow_no_link;\nomitted when it has one.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "drive": {
           "description": "What can be driven: each driven net's name and width.",
@@ -8564,6 +8576,49 @@
         "driven",
         "pulsed",
         "time_ms"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_debug_port",
+    "description": "Moves a debug session to another serial port, such as a USB serial adapter's when the debugger's uplink is on header pins and open_debug (with allow_no_link) had the wrong port or none. Releases every override on the old port, frees it, then links the session on the new one as open_debug does: checks that the board runs the session's build and releases every override. On failure the session stays on the new port with no link (its link_problem, in the error and the debug panel), and reads and writes are refused until a port links. The session no longer follows a device's port after an unplug. The debug panel's port menu does the same.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "DebugSetPortInput",
+      "type": "object",
+      "properties": {
+        "session": {
+          "description": "The session, from open_debug.",
+          "type": "string"
+        },
+        "port": {
+          "description": "The serial port, such as /dev/cu.usbserial-A10 or COM7.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "session",
+        "port"
+      ]
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "DebugSetPortOutput",
+      "type": "object",
+      "properties": {
+        "port": {
+          "description": "The serial port the session is now linked on.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "port"
       ]
     },
     "annotations": {

@@ -1548,7 +1548,7 @@ Four tools give frontends and AI agents a board's serial port, such as its UART 
 
 A debug build adds a small debugger, the Logix debugger, to the user's design, so a frontend or an AI agent can watch and drive chosen nets while the design runs on the board, over the board's USB serial port. A debug file, `debug.toml`, names the nets, the clock the debugger runs on and its `uplink`, where it talks to the host: a UART of the board by its resource name, or two FPGA pins for a USB serial adapter; an optional `[panel]` table holds the debug panel's settings. `build` with `debug_file` inserts the debugger and its UART; the session tools then talk to it. The design itself is unchanged: the same sources build normally without `debug_file`. [The debugger's design](debugger.md) (https://www.openlogix.org/logix-engine/debugger/, the address the tool descriptions give) owns the file format, the debug map, the protocol and the hardware.
 
-**The flow.** `list_nets` lists the design's nets, for a host to offer to choose from; the host writes the debug file; `build` with `debug_file` builds the debug build, and `program_board` programs its bitstream; `open_debug` opens a session on the board's device (its serial port: the engine picks the uplink's UART, or the host names a port), which checks that the board runs this build (its build ID); `read_debug` reads the watched nets in one snapshot and `write_debug` drives, releases or pulses the driven ones; `close_debug` releases everything and ends the session. `open_debug_panel` gives a page that does the same interactively.
+**The flow.** `list_nets` lists the design's nets, for a host to offer to choose from; the host writes the debug file; `build` with `debug_file` builds the debug build, and `program_board` programs its bitstream; `open_debug` opens a session on the board's device (its serial port: the engine picks the uplink's UART, or the host names a port), which checks that the board runs this build (its build ID); `read_debug` reads the watched nets in one snapshot and `write_debug` drives, releases or pulses the driven ones; `close_debug` releases everything and ends the session; `set_debug_port` moves a session to another serial port. `open_debug_panel` gives a page that does the same interactively.
 
 **Sessions** live in the engine, as serial sessions do, until `close_debug` or until the engine exits. The debugger owns the port while a session is open, so `open_serial` on the same port is refused. With `device`, a session finds its port again after the board is unplugged, even under another name. While `program_board` writes the board, its debug sessions close their ports and refuse reads and writes with a setup error; the next read or write after it reopens the port and checks the build ID again, so the same build goes on (with every override released, since the board restarted) and another build is refused.
 
@@ -1575,6 +1575,7 @@ A debug build adds a small debugger, the Logix debugger, to the user's design, s
 | `build_folder` | absolute path | Yes | The debug build's folder, with its `debug_map.json` |
 | `port` | text | No | The serial port, such as one of a device's `serial_ports` from `list_devices`. Omitted means the port of `device`'s UART that the debug file's `uplink` names, picked as `list_devices` picks a device's `serial_port` (since 2026-12-02; it was required). Required without `device`, and when the uplink is on pins (a USB serial adapter's port): a request error says so |
 | `device` | device ID | No | The board's device, as for `open_serial`: the session then finds its port again after an unplug. Required without `port` |
+| `allow_no_link` | boolean | No | Open the session even when the port can't be opened, the debugger doesn't answer or the board runs another build, such as when a host guesses a USB serial adapter's port: the session then has no link (`link_problem` says why), refuses reads and writes until `set_debug_port`, or the debug panel's Port menu, links it on another port. Defaults to false: those are errors (since 2026-12-04) |
 
 **Table 58.** open_debug tool outputs
 
@@ -1582,7 +1583,8 @@ A debug build adds a small debugger, the Logix debugger, to the user's design, s
 | --- | --- | --- |
 | `session` | text | The session's ID, for the other debug tools |
 | `port`, `device` | text | The port opened (the request's, or the one the engine picked), and the device given |
-| `build_id` | text | The build ID the board's debugger reported, which matches the debug map |
+| `build_id` | text | The build ID the board's debugger reported, which matches the debug map; the map's own without a link |
+| `link_problem` | text | Why the session has no link to the debugger, with `allow_no_link`; omitted when it has one (since 2026-12-04) |
 | `drive`, `watch` | list of objects | What can be driven and watched: each net's `name` (as the debug file names it, or its own name there), `net`, `width`, and, when the debug file gives them, `format` (its format for showing it) and `color` (its row's color, since 2026-11-28) |
 
 **Table 59.** read_debug and write_debug tool inputs
@@ -1605,6 +1607,8 @@ A debug build adds a small debugger, the Logix debugger, to the user's design, s
 | `write_debug` | `name`, `net`, `width`, `driven` | | The net, as `read_debug` gives it, and whether the debugger drives it now |
 | `write_debug` | `value`, `hex`, `bits` | | The value it drives, read back from the board, as `read_debug` gives values; omitted when released (`hex` since the first version, the others since 2026-12-02) |
 | `write_debug` | `pulsed` | boolean | True for a pulse; omitted otherwise (since 2026-12-02) |
+
+`set_debug_port` (since 2026-12-04) takes `session` and `port` and moves the session to that port: it releases every override on the old one and frees it, then links the session on the new one as `open_debug` does (the build ID check, every override released) and returns `port`. On failure, an error, and the session stays on the new port with no link (its `link_problem`), until another port links; it no longer follows a `device` after an unplug. The debug panel's Port menu does the same, so a person can pick a USB serial adapter's port there.
 
 `close_debug` takes `session` and returns `released`, false when the overrides couldn't be released (such as with the board unplugged). `open_debug_panel` takes `session` and `open` (default true: open it in the browser) and returns `url` and `opened`: the panel's page, served by the engine on 127.0.0.1 with a random token in its address, which shows the watched nets live and drives the driven ones through the same session. A host that shows pages itself passes `open` false and shows `url`. It's to become a Logix Viewer app of its own.
 

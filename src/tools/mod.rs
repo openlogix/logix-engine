@@ -217,6 +217,7 @@ pub fn all_definitions() -> Vec<Tool> {
         definition::<crate::debug::session::DebugOpen>(),
         definition::<crate::debug::session::DebugRead>(),
         definition::<crate::debug::session::DebugWrite>(),
+        definition::<crate::debug::session::DebugSetPort>(),
         definition::<crate::debug::session::DebugClose>(),
         definition::<crate::debug::panel::DebugPanel>(),
     ]
@@ -294,7 +295,9 @@ pub async fn call(
     call: &Call,
 ) -> Option<CallToolResult> {
     use crate::debug::panel::DebugPanel;
-    use crate::debug::session::{self as debug, DebugClose, DebugOpen, DebugRead, DebugWrite};
+    use crate::debug::session::{
+        self as debug, DebugClose, DebugOpen, DebugRead, DebugSetPort, DebugWrite,
+    };
     use build::Build;
     use check_updates::CheckUpdates;
     use clean_build::CleanBuild;
@@ -357,6 +360,7 @@ pub async fn call(
         DebugOpen::NAME,
         DebugRead::NAME,
         DebugWrite::NAME,
+        DebugSetPort::NAME,
         DebugClose::NAME,
         DebugPanel::NAME,
         DownloadPackages::NAME,
@@ -591,6 +595,13 @@ pub async fn call(
             display,
             match parse_input::<DebugWrite>(arguments) {
                 Ok(input) => blocking(move || debug::write(input)).await,
+                Err(e) => Err(e),
+            },
+        ),
+        DebugSetPort::NAME => to_call_result(
+            display,
+            match parse_input::<DebugSetPort>(arguments) {
+                Ok(input) => blocking(move || debug::set_port(input)).await,
                 Err(e) => Err(e),
             },
         ),

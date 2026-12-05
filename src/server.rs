@@ -61,7 +61,8 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     To watch or drive a design's nets while it runs on the board: list_nets lists them; \
     write a debug file (debug.toml) naming the clock, the uplink (such as the board's UART) \
     and the nets to watch and drive; build with debug_file, then program_board; open_debug \
-    with the board's device; read_debug and write_debug read and drive the nets, \
+    with the board's device (an uplink on header pins needs a USB serial adapter's port: \
+    set_debug_port changes it); read_debug and write_debug read and drive the nets, \
     open_debug_panel shows them to the person at the screen, and close_debug ends the \
     session, as https://github.com/openlogix/logix-engine/blob/main/docs/tool-api.md#debugging-a-design-on-the-board \
     says, with the debug file's format in https://github.com/openlogix/logix-engine/blob/main/docs/debugger.md. \

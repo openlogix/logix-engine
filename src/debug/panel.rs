@@ -248,6 +248,33 @@ async fn handle(mut stream: TcpStream, port: u16, token: &str) -> Option<()> {
             };
             respond_json(&mut stream, result).await
         }
+        ("GET", "/api/ports") => {
+            // The serial ports the panel's port menu offers.
+            let ports = tokio::task::spawn_blocking(session::serial_ports)
+                .await
+                .unwrap_or_default();
+            let ports: Vec<Value> = ports
+                .into_iter()
+                .map(|(port, description)| json!({ "port": port, "description": description }))
+                .collect();
+            respond_json(&mut stream, Ok(json!({ "ports": ports }))).await
+        }
+        ("POST", "/api/port") => {
+            let parsed: Result<session::DebugSetPortInput, _> = serde_json::from_slice(&req.body);
+            let result = match parsed {
+                Ok(input) => tokio::task::spawn_blocking(move || {
+                    session::set_port(input).map(|o| serde_json::to_value(o).unwrap_or_default())
+                })
+                .await
+                .unwrap_or_else(|e| {
+                    Err(ToolError::engine(format!(
+                        "The panel's port change failed: {e}"
+                    )))
+                }),
+                Err(e) => Err(ToolError::request(format!("Bad port request: {e}"))),
+            };
+            respond_json(&mut stream, result).await
+        }
         _ => respond(&mut stream, "404 Not Found", "text/plain", b"Not found").await,
     }
     Some(())
@@ -257,7 +284,9 @@ async fn handle(mut stream: TcpStream, port: u16, token: &str) -> Option<()> {
 /// watched ones.
 fn state(id: &str, read_values: bool) -> Result<Value, ToolError> {
     let info = session::info(id)?;
-    let values = if read_values && !info.watch.is_empty() {
+    // Without a link (link_problem), there is nothing to read: the page
+    // shows the problem and its port menu instead.
+    let values = if read_values && !info.watch.is_empty() && info.link_problem.is_none() {
         session::read(session::DebugReadInput {
             session: id.to_string(),
             names: None,

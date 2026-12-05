@@ -47,6 +47,12 @@ struct Session {
     paused: bool,
     /// When open_debug opened it: results' time_ms count from here.
     opened: Instant,
+    /// Why the session has no link to its debugger, when it has none: it
+    /// was opened with allow_no_link, or set_debug_port failed. Reads and
+    /// writes are refused with it until set_debug_port links the session.
+    link_problem: Option<String>,
+    /// The build folder open_debug was given, for messages.
+    folder: String,
 }
 
 /// Milliseconds since the session opened, by the host's clock.
@@ -150,6 +156,11 @@ const MAX_BATCH: usize = 48;
 /// Opens the port again first when the link broke; a link error drops the
 /// port, so the next call tries again (the board unplugged and back).
 fn transact_many(s: &mut Session, frames: &[Frame]) -> Result<Vec<Vec<u8>>, ToolError> {
+    if let Some(problem) = &s.link_problem {
+        return Err(ToolError::setup(format!(
+            "{problem} Choose the debugger's serial port with set_debug_port, or in the debug panel."
+        )));
+    }
     if s.paused {
         return Err(ToolError::setup(format!(
             "The board on {} is being programmed (program_board): the session reconnects when it's done.",
@@ -416,6 +427,71 @@ fn build_ok(s: &mut Session, build: Result<String, String>) -> Result<(), ToolEr
     }
 }
 
+/// An error when a debug session of this process, other than `except`,
+/// has the port.
+fn port_in_session(port: &str, except: Option<&str>) -> Option<ToolError> {
+    let all = sessions().lock().unwrap_or_else(|e| e.into_inner());
+    all.iter()
+        .find(|(id, s)| Some(id.as_str()) != except && lock::same_port(&s.port_name, port))
+        .map(|(id, _)| {
+            ToolError::request(format!(
+                "Debug session {id} already has {port}: use it, or close it first."
+            ))
+        })
+}
+
+/// Links a session to the debugger on its port: takes the port's lock,
+/// opens it, checks that the board runs the session's build and releases
+/// every override. On failure the session keeps no port, and its
+/// link_problem says why.
+fn connect(s: &mut Session) -> Result<(), ToolError> {
+    s.port = None;
+    s._lock = None;
+    s.link_problem = None;
+    s.reconnected = false;
+    let result = (|| {
+        let name = s.port_name.clone();
+        s._lock = lock::take(&name).map_err(|h| {
+            ToolError::setup(format!(
+                "{name} is in a debug session in another program{}.",
+                h.process()
+            ))
+            .with_details(
+                "Close that session first: press Enter in the terminal of debug_run.py or \
+                 debug_panel.py, or call close_debug in the program that opened it.",
+            )
+        })?;
+        let port = serialport::new(&name, s.map.baud)
+            .timeout(Duration::from_millis(20))
+            .open()
+            .map_err(|e| {
+                ToolError::setup(format!("Can't open {name}: {e}")).with_details(
+                    "Check the port with list_devices, and that no serial session (close_serial) \
+                     or other program has it.",
+                )
+            })?;
+        s.port = Some(port);
+        if let Err(board_id) = board_build(s)? {
+            return Err(ToolError::new(
+                Category::Setup,
+                format!(
+                    "The board runs another debug build (ID {board_id}), not the one in {} (ID {}). Program this build with program_board, or open the build folder of the one on the board.",
+                    s.folder, s.map.build_id
+                ),
+            )
+            .with_data("board_build_id", &board_id)
+            .with_data("map_build_id", &s.map.build_id));
+        }
+        reset(s)
+    })();
+    if let Err(e) = &result {
+        s.port = None;
+        s._lock = None;
+        s.link_problem = Some(e.message.clone());
+    }
+    result
+}
+
 // --- open_debug -------------------------------------------------------------
 
 pub struct DebugOpen;
@@ -457,6 +533,14 @@ pub struct DebugOpenInput {
     /// means port alone.
     #[serde(default)]
     pub device: Option<String>,
+    /// Open the session even when the port can't be opened or the debugger
+    /// of this build doesn't answer on it, such as a USB serial adapter's
+    /// port not known yet: the session then has no link, link_problem says
+    /// why, and reads and writes are refused until set_debug_port (or the
+    /// debug panel's port menu) links it. Defaults to false: such a port is
+    /// an error.
+    #[serde(default)]
+    pub allow_no_link: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -469,8 +553,13 @@ pub struct DebugOpenOutput {
     /// The device given, whose port the session follows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
-    /// The build ID the board's debugger reported, which matches the map.
+    /// The build ID the board's debugger reported, which matches the map;
+    /// the map's own without a link.
     pub build_id: String,
+    /// Why the session has no link to its debugger, with allow_no_link;
+    /// omitted when it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_problem: Option<String>,
     /// What can be driven: each driven net's name and width.
     pub drive: Vec<NetInfo>,
     /// What can be watched: each watched net's name and width.
@@ -575,68 +664,43 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
         }
         None => None,
     };
+    let taken = port_in_session(&port_name, None);
+    if let Some(e) = &taken
+        && !input.allow_no_link
     {
-        let all = sessions().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((id, _)) = all
-            .iter()
-            .find(|(_, s)| lock::same_port(&s.port_name, &port_name))
-        {
-            return Err(ToolError::request(format!(
-                "Debug session {id} already has {}: use it, or close it first.",
-                port_name
-            )));
-        }
+        return Err(e.clone());
     }
-    let port_lock = lock::take(&port_name).map_err(|h| {
-        ToolError::setup(format!(
-            "{} is in a debug session in another program{}.",
-            port_name,
-            h.process()
-        ))
-        .with_details(
-            "Close that session first: press Enter in the terminal of debug_run.py or \
-             debug_panel.py, or call close_debug in the program that opened it.",
-        )
-    })?;
-    let port = serialport::new(&port_name, map.baud)
-        .timeout(Duration::from_millis(20))
-        .open()
-        .map_err(|e| {
-            ToolError::setup(format!("Can't open {port_name}: {e}")).with_details(
-                "Check the port with list_devices, and that no serial session (close_serial) \
-                 or other program has it.",
-            )
-        })?;
     let mut s = Session {
-        port: Some(port),
+        port: None,
         reconnected: false,
         port_name: port_name.clone(),
         wr: vec![false; map.write_bits],
         en: vec![false; map.enables],
         map,
-        _lock: port_lock,
+        _lock: None,
         owner,
         paused: false,
         opened: Instant::now(),
+        link_problem: None,
+        folder: input.build_folder.clone(),
     };
-    let board_id = match board_build(&mut s)? {
-        Ok(id) => id,
-        Err(board_id) => return Err(ToolError::new(
-            Category::Setup,
-            format!(
-                "The board runs another debug build (ID {board_id}), not the one in {} (ID {}). Program this build with program_board, or open the build folder of the one on the board.",
-                input.build_folder, s.map.build_id
-            ),
-        )
-        .with_data("board_build_id", &board_id)
-        .with_data("map_build_id", &s.map.build_id)),
-    };
-    reset(&mut s)?;
+    match taken {
+        Some(e) => s.link_problem = Some(e.message),
+        None => {
+            if let Err(e) = connect(&mut s)
+                && !input.allow_no_link
+            {
+                return Err(e);
+            }
+        }
+    }
+    let board_id = s.map.build_id.clone();
     let out = DebugOpenOutput {
         session: String::new(),
         port: port_name.clone(),
         device: input.device.clone(),
         build_id: board_id,
+        link_problem: s.link_problem.clone(),
         watch: s
             .map
             .watch
@@ -1000,6 +1064,75 @@ fn parse_value(value: &serde_json::Value, width: usize) -> Result<Vec<bool>, Too
     Ok(bits)
 }
 
+// --- set_debug_port ---------------------------------------------------------
+
+pub struct DebugSetPort;
+
+impl EngineTool for DebugSetPort {
+    const NAME: &'static str = "set_debug_port";
+    const DESCRIPTION: &'static str = "Moves a debug session to another serial port, such as a \
+        USB serial adapter's when the debugger's uplink is on header pins and open_debug \
+        (with allow_no_link) had the wrong port or none. Releases every override on the old \
+        port, frees it, then links the session on the new one as open_debug does: checks that \
+        the board runs the session's build and releases every override. On failure the session \
+        stays on the new port with no link (its link_problem, in the error and the debug panel), \
+        and reads and writes are refused until a port links. The session no longer follows a \
+        device's port after an unplug. The debug panel's port menu does the same.";
+    const READ_ONLY: bool = false;
+    type Input = DebugSetPortInput;
+    type Output = DebugSetPortOutput;
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DebugSetPortInput {
+    /// The session, from open_debug.
+    pub session: String,
+    /// The serial port, such as /dev/cu.usbserial-A10 or COM7.
+    pub port: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct DebugSetPortOutput {
+    /// The serial port the session is now linked on.
+    pub port: String,
+}
+
+pub fn set_port(input: DebugSetPortInput) -> Result<DebugSetPortOutput, ToolError> {
+    if let Some(e) = port_in_session(&input.port, Some(&input.session)) {
+        return Err(e);
+    }
+    with_session(&input.session, |s| {
+        if s.paused {
+            return Err(ToolError::setup(format!(
+                "The board on {} is being programmed (program_board): choose the port when it's done.",
+                s.port_name
+            )));
+        }
+        if s.link_problem.is_none() && s.port.is_some() {
+            // The old board shouldn't stay driven by a session that left it.
+            let _ = reset(s);
+        }
+        s.port_name = input.port.clone();
+        s.owner = None;
+        connect(s)?;
+        log::info!("Debug session moved to {}", s.port_name);
+        Ok(DebugSetPortOutput { port: input.port })
+    })
+}
+
+/// The system's USB serial ports, for a port menu: each port's name and its
+/// phrase for people.
+pub fn serial_ports() -> Vec<(String, String)> {
+    let mut ports: Vec<(String, String)> = usb_ports()
+        .into_iter()
+        .map(|(_, p)| (p.port, p.description))
+        .collect();
+    ports.sort();
+    ports.dedup_by(|a, b| a.0 == b.0);
+    ports
+}
+
 // --- close_debug ------------------------------------------------------------
 
 pub struct DebugClose;
@@ -1064,6 +1197,56 @@ mod tests {
     }
 
     #[test]
+    fn a_session_can_open_without_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(protocol::MAP_FILE),
+            serde_json::json!({
+                "format": protocol::MAP_FORMAT, "protocol": protocol::PROTOCOL_VERSION,
+                "build_id": "0000abcd", "board": "b", "top_module": "main", "clock": "clk",
+                "clock_mhz": 12.0, "baud": 115200, "tx_pin": "6", "rx_pin": "4",
+                "read_bits": 1, "write_bits": 1, "enables": 1, "drive": [], "watch": []
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let folder = dir.path().to_string_lossy().to_string();
+        let open_input = |allow: bool| -> DebugOpenInput {
+            serde_json::from_value(serde_json::json!({
+                "build_folder": folder, "port": "/dev/no-such-logix-port", "allow_no_link": allow
+            }))
+            .unwrap()
+        };
+        // Without allow_no_link, a port that can't be opened is an error.
+        assert!(open(open_input(false)).is_err());
+        let out = open(open_input(true)).unwrap();
+        let problem = out.link_problem.clone().expect("a link problem");
+        assert!(problem.contains("/dev/no-such-logix-port"), "{problem}");
+        // Reads are refused with the problem and what to do.
+        let e = read(DebugReadInput {
+            session: out.session.clone(),
+            names: None,
+        })
+        .unwrap_err();
+        assert!(e.message.contains("set_debug_port"), "{}", e.message);
+        assert_eq!(info(&out.session).unwrap().link_problem, Some(problem));
+        // Another port that doesn't link: the session stays, on that port.
+        let e = set_port(DebugSetPortInput {
+            session: out.session.clone(),
+            port: "/dev/no-such-logix-port-2".into(),
+        })
+        .unwrap_err();
+        assert!(e.message.contains("no-such-logix-port-2"), "{}", e.message);
+        let i = info(&out.session).unwrap();
+        assert_eq!(i.port, "/dev/no-such-logix-port-2");
+        assert!(i.link_problem.is_some());
+        close(DebugCloseInput {
+            session: out.session,
+        })
+        .unwrap();
+    }
+
+    #[test]
     fn values_parse_in_three_bases() {
         let v = |j: serde_json::Value, w| parse_value(&j, w);
         assert_eq!(
@@ -1099,6 +1282,10 @@ mod tests {
 pub struct SessionInfo {
     pub session: String,
     pub port: String,
+    /// Why the session has no link to its debugger; omitted when it has
+    /// one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_problem: Option<String>,
     pub build_id: String,
     pub board: String,
     pub top_module: String,
@@ -1146,6 +1333,7 @@ pub fn info(id: &str) -> Result<SessionInfo, ToolError> {
             verified,
             session: id.to_string(),
             port: s.port_name.clone(),
+            link_problem: s.link_problem.clone(),
             build_id: s.map.build_id.clone(),
             board: s.map.board.clone(),
             top_module: s.map.top_module.clone(),
