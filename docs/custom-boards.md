@@ -202,7 +202,8 @@ design's pin file says where each signal goes.
 
 `active` is `high` or `low`: whether the LED lights, or the button reads,
 at a high or a low level. Leave it out if you don't know. Pins are named as
-the FPGA's pin file names them.
+the FPGA's pin file names them; `get_fpga_pins` lists an FPGA's pins by
+those names.
 
 ## When something's wrong
 

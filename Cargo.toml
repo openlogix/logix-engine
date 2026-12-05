@@ -16,6 +16,8 @@ dunce = "1"
 flate2 = "1"
 hex = "0.4"
 libc = "0.2"
+# xz, to unpack the Gowin device databases (Apicula's) for get_fpga_pins.
+lzma-rs = "0.3"
 log = { version = "0.4", features = ["std"] }
 regex = "1"
 reqwest = "0.13"
@@ -66,4 +68,10 @@ debug = false
 opt-level = 3
 
 [profile.dev.package.rquickjs-core]
+opt-level = 3
+
+# lzma-rs, which unpacks the Gowin device databases for get_fpga_pins,
+# compiled optimized even in debug builds: unoptimized, a database takes
+# seconds.
+[profile.dev.package.lzma-rs]
 opt-level = 3

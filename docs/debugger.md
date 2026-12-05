@@ -1011,7 +1011,10 @@ see the cost to-do under To do before porting.
 - **Progress:** `debug_build` reports no progress while it runs yet.
 - **The toolbar:** one row, as in Logix Waveforms and Logix Diagrams, with no
   page name (the window title says it): the status, Pause or Resume and
-  Read now, then the port at the right; it wraps on narrow windows. The
+  Read now (none of them when the build watches no nets, since there's
+  nothing to read, unless the link or the engine is down), then the port
+  at the right, each port by its name alone, its description as the
+  menu's hover text, and a rescan button; it wraps on narrow windows. The
   board is in the title (`Logix Debug · <board ID>` in a browser; a host's
   window gives its own, such as Logix IDE's project and board names). The refresh rate is in the Watch section, next to the plot's
   time window.
@@ -1030,9 +1033,9 @@ see the cost to-do under To do before porting.
   plot stays still, and a Read now moves it on to end at that read. It samples at
   the refresh rate (up to 50 a second), so it is a strip chart, not a logic analyzer: changes faster
   than the refresh don't show, and fast counters look like sawtooths. The
-  capture phase is for those. A build that watches no nets shows only a
-  message in Watch (no plot controls), as Drive does with
-  no driven nets.
+  capture phase is for those. A debug configuration that watches no nets
+  shows only a message in Watch, "The debug configuration watches no
+  nets" (no plot controls), as Drive does with no driven nets.
 - **Order and layout:** rows start in the debug file's order, with the
   file's `[panel]` rate and span. A click on a row's name selects it
   (one row at a time, shaded), and dragging a Watch or Drive row by its

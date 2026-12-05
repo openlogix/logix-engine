@@ -193,7 +193,7 @@
     <!-- The serial port of the debugger's link. Choosing another moves the
          session there and checks the board runs this build. -->
     <span class="meta">Port <select id="port" title="The debugger's serial port"></select>
-      <button id="ports-refresh" title="List the serial ports again" aria-label="List the serial ports again">↻</button></span>
+      <button id="ports-refresh" title="Rescan the serial ports" aria-label="Rescan the serial ports">↻</button></span>
   </div>
 </header>
 <main>
@@ -206,13 +206,13 @@
         <thead><tr><th>Name</th><th class="num">Bits</th><th class="center">Format</th><th>State</th><th>Value</th></tr></thead>
         <tbody></tbody>
       </table></div>
-      <div class="empty" id="no-drive" hidden>This build drives no nets.</div>
+      <div class="empty" id="no-drive" hidden>The debug configuration drives no nets: choose some to drive and debug again.</div>
     </div>
   </details>
   <details class="section" id="section-watch" open>
     <summary>Watch</summary>
     <!-- With no watched nets, only a message, no controls. -->
-    <div class="card" id="no-watch" hidden><div class="empty">This build watches no nets.</div></div>
+    <div class="card" id="no-watch" hidden><div class="empty">The debug configuration watches no nets: choose some to watch and debug again.</div></div>
     <div class="plot-tools" id="plot-tools">
       <!-- What the panel reads, at its refresh rate: a strip chart, not a
            logic analyzer; changes faster than the refresh don't show. -->
@@ -624,7 +624,12 @@
       ob.append(tr);
     }
     // A section with no nets shows only its message: no table, no plot.
-    const watching = info.watch.length > 0, driving = info.drive.length > 0;
+    watching = info.watch.length > 0;
+    const driving = info.drive.length > 0;
+    // Nothing to read: no read status, Pause or Read now.
+    $("pause").hidden = !watching;
+    $("refresh").hidden = !watching;
+    showStatus();
     $("no-watch").hidden = watching;
     $("plot-tools").hidden = !watching;
     $("plot-card").hidden = !watching;
@@ -777,10 +782,14 @@
     return `${Math.floor(m / 60)} h ago`;
   }
 
+  // Whether the build watches any nets (none: nothing to read, so no read
+  // status unless the link or the engine is down).
+  let watching = true;
   function showStatus() {
     const el = $("status");
     let text;
     let kind = "";
+    el.hidden = !watching && !offline && !linkProblem;
     if (offline) {
       text = `${server.name} stopped`;
       kind = "offline";
@@ -858,10 +867,15 @@
     for (const p of list) {
       const o = document.createElement("option");
       o.value = p.port;
-      o.textContent = !p.port ? "(none)" : p.description ? `${p.port} (${p.description})` : p.port;
+      // The port alone: descriptions are long. The description is the
+      // option's and, for the chosen port, the menu's hover text.
+      o.textContent = p.port || "(none)";
+      if (p.description) o.title = p.description;
       sel.append(o);
     }
     sel.value = port;
+    const chosen = list.find((p) => p.port === port);
+    sel.title = chosen && chosen.description ? `${port}: ${chosen.description}` : "The debugger's serial port";
   }
   function showLink(problem) {
     linkProblem = problem || null;
@@ -1087,7 +1101,7 @@
     g.font = "13px system-ui, -apple-system, sans-serif";
     if (!rows.length) {
       g.fillStyle = muted;
-      g.fillText("This build watches no nets.", 12, HEAD_H + ROW_H / 2);
+      g.fillText("The debug configuration watches no nets.", 12, HEAD_H + ROW_H / 2);
     }
     rows.forEach((row, i) => {
       const top = HEAD_H + i * ROW_H, yHi = top + 8, yLo = top + ROW_H - 8;
