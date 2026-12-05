@@ -153,9 +153,14 @@ pub async fn run(
     let tmp = tempfile::tempdir()
         .map_err(|e| ToolError::engine(format!("Can't make a temporary folder: {e}")))?;
     let json_path = tmp.path().join("nets.json");
+    // insbuf, as in a debug build's prepass: a net set by a plain connection
+    // (`wire en = 1'b0;`, `wire a = b;`) gets a buffer cell, so it keeps bits
+    // of its own and its own loads. Without it, yosys merges it into what
+    // sets it, and a constant net looks as if nothing read it, though the
+    // debug build can drive it.
     let script = format!(
         "read_verilog -lib {cells}; hierarchy -top {top}; proc -noopt; flatten; \
-         select {top}; write_json -selected \"{json}\"",
+         insbuf; select {top}; write_json -selected \"{json}\"",
         cells = cells_sim(toolchain),
         top = input.top_module,
         json = json_path.to_string_lossy()
@@ -243,7 +248,9 @@ fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
                     name.rsplit_once('[').map_or(name.as_str(), |(a, _)| a)
                 ))
             } else {
-                unreachable(module, &n["bits"], top)
+                // Through insbuf's buffers: a port that only renames a
+                // pad's net (`.pins(rgb_led)`) is on that pad too.
+                unreachable(module, &joined(module, &n["bits"]), top)
             };
             let port = kind != "internal";
             let unread = !port && pad.is_none() && !read(module, &n["bits"]);
@@ -272,10 +279,55 @@ fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
     nets
 }
 
+/// `bits` and every bit insbuf's buffers join to them, either way, as yosys
+/// would see them without the buffers: one net under several names.
+fn joined(module: &serde_json::Value, bits: &serde_json::Value) -> serde_json::Value {
+    let mut all: Vec<serde_json::Value> = bits
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|b| b.is_number())
+        .cloned()
+        .collect();
+    let bufs: Vec<(&serde_json::Value, &serde_json::Value)> = module["cells"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, c)| c["type"] == "$_BUF_")
+        .filter_map(|(_, c)| {
+            Some((
+                c["connections"]["A"].as_array()?.first()?,
+                c["connections"]["Y"].as_array()?.first()?,
+            ))
+        })
+        .filter(|(a, y)| a.is_number() && y.is_number())
+        .collect();
+    loop {
+        let before = all.len();
+        for (a, y) in &bufs {
+            if all.contains(a) && !all.contains(y) {
+                all.push((*y).clone());
+            } else if all.contains(y) && !all.contains(a) {
+                all.push((*a).clone());
+            }
+        }
+        if all.len() == before {
+            return serde_json::Value::Array(all);
+        }
+    }
+}
+
 /// Whether anything in the design reads any of `bits`: a cell's input (or
 /// a port of a cell whose direction yosys doesn't know), or an output of
-/// the top module.
+/// the top module. A buffer insbuf added reads them only if something reads
+/// its output, so a net that only sets an unread net isn't read either.
 fn read(module: &serde_json::Value, bits: &serde_json::Value) -> bool {
+    read_from(module, bits, 0)
+}
+
+/// read, at a depth of buffers: insbuf adds no loops, but a chain of them
+/// is cut short rather than followed forever.
+fn read_from(module: &serde_json::Value, bits: &serde_json::Value, depth: usize) -> bool {
     let Some(bits) = bits.as_array() else {
         return false;
     };
@@ -286,6 +338,10 @@ fn read(module: &serde_json::Value, bits: &serde_json::Value) -> bool {
     };
     let in_cells = module["cells"].as_object().is_some_and(|cells| {
         cells.values().any(|c| {
+            if c["type"] == "$_BUF_" {
+                return hit(&c["connections"]["A"])
+                    && (depth >= 100 || read_from(module, &c["connections"]["Y"], depth + 1));
+            }
             c["connections"].as_object().is_some_and(|conns| {
                 conns.iter().any(|(port, list)| {
                     c["port_directions"][port].as_str() != Some("output") && hit(list)
@@ -398,6 +454,73 @@ mod tests {
         );
         assert!(get("top.u.next").can_drive);
         assert!(get("top.on").can_drive);
+    }
+
+    #[test]
+    fn a_net_set_by_a_constant_is_read_through_its_buffer() {
+        // After insbuf: `wire reverse = 1'b0;` read by a mux, and `wire
+        // spare = 1'b0;` that nothing reads; `wire a = b;` with a unread.
+        let j = json!({"modules": {"top": {
+            "ports": {"led": {"direction": "output", "bits": [9]}},
+            "cells": {
+                "$buf$1": {"type": "$_BUF_",
+                    "port_directions": {"A": "input", "Y": "output"},
+                    "connections": {"A": ["0"], "Y": [2]}},
+                "$buf$2": {"type": "$_BUF_",
+                    "port_directions": {"A": "input", "Y": "output"},
+                    "connections": {"A": ["0"], "Y": [3]}},
+                "$buf$3": {"type": "$_BUF_",
+                    "port_directions": {"A": "input", "Y": "output"},
+                    "connections": {"A": [4], "Y": [5]}},
+                "$mux$1": {"type": "$mux",
+                    "port_directions": {"A": "input", "B": "input", "S": "input", "Y": "output"},
+                    "connections": {"A": [6], "B": [7], "S": [2], "Y": [9]}}},
+            "netnames": {
+                "reverse": {"hide_name": 0, "bits": [2]},
+                "spare": {"hide_name": 0, "bits": [3]},
+                "b": {"hide_name": 0, "bits": [4]},
+                "a": {"hide_name": 0, "bits": [5]},
+                "led": {"hide_name": 0, "bits": [9]}
+            }
+        }}});
+        let n = nets(&j, "top");
+        let get = |p: &str| n.iter().find(|x| x.path == p).unwrap();
+        assert!(get("top.reverse").can_drive);
+        assert!(!get("top.spare").can_drive);
+        assert!(!get("top.a").can_drive);
+        assert!(
+            !get("top.b").can_drive,
+            "b only sets a, which nothing reads"
+        );
+    }
+
+    #[test]
+    fn a_port_that_renames_a_pad_net_is_on_the_pad() {
+        // After insbuf: the top's rgb_led is a submodule's pins, wired to
+        // the RGB LED driver's output.
+        let j = json!({"modules": {"top": {
+            "ports": {"rgb_led": {"direction": "output", "bits": [3]}},
+            "cells": {
+                "$buf$1": {"type": "$_BUF_",
+                    "port_directions": {"A": "input", "Y": "output"},
+                    "connections": {"A": [2], "Y": [3]}},
+                "drv": {"type": "SB_RGBA_DRV",
+                    "port_directions": {"RGB0PWM": "input", "RGB0": "output"},
+                    "connections": {"RGB0PWM": [5], "RGB0": [2]}}},
+            "netnames": {
+                "rgb_led": {"hide_name": 0, "bits": [3]},
+                "u.pins": {"hide_name": 0, "bits": [2]}
+            }
+        }}});
+        let n = nets(&j, "top");
+        for p in ["top.rgb_led", "top.u.pins"] {
+            let net = n.iter().find(|x| x.path == p).unwrap();
+            assert!(!net.can_watch && !net.can_drive, "{p}");
+            assert!(
+                net.why_not.as_deref().unwrap().contains("RGB LED driver"),
+                "{p}"
+            );
+        }
     }
 
     #[test]

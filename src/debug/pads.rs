@@ -76,19 +76,36 @@ pub(crate) fn unreachable(module: &Value, bits: &Value, top: &str) -> Option<Str
 }
 
 /// A named net with exactly these bits, if there is one.
+/// A named net with exactly `bits`; else, back through buffer cells
+/// (insbuf's `$_BUF_`, which a plain connection becomes), the net they copy.
 fn net_named<'a>(module: &'a Value, bits: &Value) -> Option<&'a str> {
-    if !bits
-        .as_array()
-        .is_some_and(|b| b.iter().all(Value::is_number))
-    {
-        return None;
+    let mut bits = bits.clone();
+    for _ in 0..100 {
+        if !bits
+            .as_array()
+            .is_some_and(|b| b.iter().all(Value::is_number))
+        {
+            return None;
+        }
+        let named = module["netnames"]
+            .as_object()?
+            .iter()
+            .filter(|(name, n)| n["hide_name"].as_u64() != Some(1) && !name.starts_with('$'))
+            .find(|(_, n)| n["bits"] == bits)
+            .map(|(name, _)| name.as_str());
+        if named.is_some() {
+            return named;
+        }
+        let back = |bit: &Value| {
+            module["cells"].as_object()?.values().find_map(|c| {
+                (c["type"] == "$_BUF_" && c["connections"]["Y"][0] == *bit)
+                    .then(|| c["connections"]["A"][0].clone())
+            })
+        };
+        let prev: Option<Vec<Value>> = bits.as_array()?.iter().map(back).collect();
+        bits = Value::Array(prev?);
     }
-    module["netnames"]
-        .as_object()?
-        .iter()
-        .filter(|(name, n)| n["hide_name"].as_u64() != Some(1) && !name.starts_with('$'))
-        .find(|(_, n)| &n["bits"] == bits)
-        .map(|(name, _)| name.as_str())
+    None
 }
 
 #[cfg(test)]
@@ -126,6 +143,25 @@ mod tests {
         assert_eq!(unreachable(&m, &json!([5]), "main"), None);
         assert_eq!(unreachable(&m, &json!([5, 6, 7]), "main"), None);
         assert_eq!(unreachable(&m, &json!(["0"]), "main"), None);
+    }
+
+    #[test]
+    fn the_hint_names_the_net_a_buffer_copies() {
+        // After insbuf: the driver's input is a submodule's port, a copy of
+        // green_on.
+        let m = json!({
+            "cells": {
+                "rgb": {"type": "SB_RGBA_DRV", "connections": {"RGB0PWM": [8], "RGB0": [2]}},
+                "$buf$1": {"type": "$_BUF_", "connections": {"A": [5], "Y": [8]}}
+            },
+            "netnames": {
+                "rgb_led": {"hide_name": 0, "bits": [2]},
+                "green_on": {"hide_name": 0, "bits": [5]},
+                "u.on": {"hide_name": 0, "bits": [8, 9]}
+            }
+        });
+        let why = unreachable(&m, &json!([2]), "main").unwrap();
+        assert!(why.contains("RGB0PWM (main.green_on)"), "{why}");
     }
 
     #[test]

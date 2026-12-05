@@ -899,6 +899,12 @@ see the cost to-do under To do before porting.
   (`wire red_on = ~sw_n[0];`) to its own cut side, a combinational loop.
   The build also refuses any cut net whose driver and loads still share
   bits.
+  `list_nets` runs `insbuf` on every net for the same reason (2026-12-05):
+  without it, a constant or alias net (`wire reverse = 1'b0;`) was merged
+  into what sets it and listed as read by nothing, so not drivable, though
+  the build can drive it. Its checks follow the buffers: a buffer counts as
+  a reader only when its copy is read, and a port that only renames a pad's
+  net is on that pad.
 - **Families:** iCE40 and ECP5 (2026-11-25), Gowin and Xilinx 7-series
   (2026-11-26): every toolchain the engine has. The pre-pass loads the
   family's cell library from yosys (`+/ice40/cells_sim.v`,
