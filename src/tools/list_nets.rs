@@ -246,9 +246,14 @@ fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
                 unreachable(module, &n["bits"], top)
             };
             let port = kind != "internal";
+            let unread = !port && pad.is_none() && !read(module, &n["bits"]);
             let why_not = pad.clone().or_else(|| {
                 port.then(|| {
                     "It is a port of the top module: debug files can watch it, but drive internal nets only.".to_string()
+                })
+            }).or_else(|| {
+                unread.then(|| {
+                    "Nothing in the design reads it, so driving it would change nothing: debug files can watch it.".to_string()
                 })
             });
             Net {
@@ -256,7 +261,7 @@ fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
                 width,
                 kind,
                 can_watch: pad.is_none(),
-                can_drive: pad.is_none() && !port,
+                can_drive: pad.is_none() && !port && !unread,
                 why_not,
                 pin: None,
                 clock_mhz: None,
@@ -265,6 +270,35 @@ fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
         .collect();
     nets.sort_by(|a, b| a.path.cmp(&b.path));
     nets
+}
+
+/// Whether anything in the design reads any of `bits`: a cell's input (or
+/// a port of a cell whose direction yosys doesn't know), or an output of
+/// the top module.
+fn read(module: &serde_json::Value, bits: &serde_json::Value) -> bool {
+    let Some(bits) = bits.as_array() else {
+        return false;
+    };
+    let wanted: Vec<&serde_json::Value> = bits.iter().filter(|b| b.is_number()).collect();
+    let hit = |v: &serde_json::Value| {
+        v.as_array()
+            .is_some_and(|list| list.iter().any(|b| wanted.contains(&b)))
+    };
+    let in_cells = module["cells"].as_object().is_some_and(|cells| {
+        cells.values().any(|c| {
+            c["connections"].as_object().is_some_and(|conns| {
+                conns.iter().any(|(port, list)| {
+                    c["port_directions"][port].as_str() != Some("output") && hit(list)
+                })
+            })
+        })
+    });
+    let in_ports = module["ports"].as_object().is_some_and(|ports| {
+        ports
+            .values()
+            .any(|p| p["direction"].as_str() != Some("input") && hit(&p["bits"]))
+    });
+    in_cells || in_ports
 }
 
 #[cfg(test)]
@@ -280,7 +314,10 @@ mod tests {
                 "clk": {"hide_name": 0, "bits": [2]},
                 "u_cnt.count": {"hide_name": 0, "bits": [3, 4, 5, 6]},
                 "$auto$1": {"hide_name": 1, "bits": [7]}
-            }
+            },
+            "cells": {"$eq$1": {"type": "$eq",
+                "port_directions": {"A": "input", "Y": "output"},
+                "connections": {"A": [3, 4, 5, 6], "Y": [7]}}}
         }}});
         let n = nets(&j, "top");
         assert_eq!(n.len(), 2);
@@ -319,7 +356,10 @@ mod tests {
             "netnames": {
                 "mem[13]": {"hide_name": 0, "bits": [2, 3]},
                 "gen[0].u.count": {"hide_name": 0, "bits": [4]}
-            }
+            },
+            "cells": {"$not$1": {"type": "$not",
+                "port_directions": {"A": "input", "Y": "output"},
+                "connections": {"A": [4], "Y": [5]}}}
         }}});
         let n = nets(&j, "top");
         assert_eq!(n[0].path, "top.gen[0].u.count");
@@ -327,6 +367,37 @@ mod tests {
         assert_eq!(n[1].path, "top.mem[13]");
         assert!(!n[1].can_watch && !n[1].can_drive);
         assert!(n[1].why_not.as_deref().unwrap().contains("array mem"));
+    }
+
+    #[test]
+    fn nets_nothing_reads_can_be_watched_not_driven() {
+        let j = json!({"modules": {"top": {
+            "ports": {"led": {"direction": "output", "bits": [4]}},
+            "cells": {"$dff$1": {"type": "$dff",
+                "port_directions": {"D": "input", "Q": "output"},
+                "connections": {"D": [2], "Q": [3]}},
+                "$not$1": {"type": "$not",
+                "port_directions": {"A": "input", "Y": "output"},
+                "connections": {"A": [5], "Y": [4]}}},
+            "netnames": {
+                "u.tick_out": {"hide_name": 0, "bits": [3]},
+                "u.next": {"hide_name": 0, "bits": [2]},
+                "led": {"hide_name": 0, "bits": [4]},
+                "on": {"hide_name": 0, "bits": [5]}
+            }
+        }}});
+        let n = nets(&j, "top");
+        let get = |p: &str| n.iter().find(|x| x.path == p).unwrap();
+        let tick = get("top.u.tick_out");
+        assert!(tick.can_watch && !tick.can_drive);
+        assert!(
+            tick.why_not
+                .as_deref()
+                .unwrap()
+                .contains("Nothing in the design reads it")
+        );
+        assert!(get("top.u.next").can_drive);
+        assert!(get("top.on").can_drive);
     }
 
     #[test]

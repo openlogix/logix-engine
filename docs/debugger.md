@@ -199,7 +199,9 @@ net = "main.u_ctrl.state"
   would otherwise fail with a message that doesn't name the debugger),
   and `list_nets` marks them (`can_watch` and `can_drive` false, with
   `why_not`). The top module's ports can be watched, but not driven
-  (`can_drive` false).
+  (`can_drive` false), and so can a net nothing in the design reads, such
+  as an output of an instance left unconnected (`can_drive` false, with
+  `why_not`): driving it would change nothing, and the build refuses it.
 - A `net` can also be a list that combines one-bit nets and pins into one
   bus, for watch and drive alike: `net = ["pin.21", "pin.20", "pin.19",
   "pin.18"]` with `name = "switches_n"`. The first member is the

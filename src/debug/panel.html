@@ -952,6 +952,11 @@
   };
   $("rate").onchange = () => { schedule(); saveLayout(); };
   $("choose-nets").hidden = !hostHas("chooseNets");
+  // With the host's Choose nets…, the empty sections point to it.
+  if (hostHas("chooseNets")) {
+    $("no-drive").textContent = "The debug configuration drives no nets: click Choose nets… to select nets to drive.";
+    $("no-watch").firstElementChild.textContent = "The debug configuration watches no nets: click Choose nets… to select nets to watch.";
+  }
   $("choose-nets").onclick = () => { try { host.chooseNets(); } catch (e) { showError(e); } };
   $("refresh").onclick = async () => {
     // Paused: the values from before the pause end at it, and the plot
