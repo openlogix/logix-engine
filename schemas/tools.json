@@ -6372,6 +6372,11 @@
               "description": "install_driver (Windows): other connected devices have the same USB\nIDs and would get the driver too. Ask the user (the error's\ndata.consent), then unplug them, or retry with allow_same_ids.",
               "type": "string",
               "const": "confirm_same_ids"
+            },
+            {
+              "description": "debug build: the design has ports on the debugger's UART pins\n(data.ports names them). The host asks the user to remove them, or to\nchoose another UART for the debugger (uplink's tx and rx), such as a\nUSB serial adapter's.",
+              "type": "string",
+              "const": "choose_debug_uart"
             }
           ]
         },
