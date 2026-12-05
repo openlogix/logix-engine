@@ -209,7 +209,13 @@ pub async fn run(
     engine_build::check_constraint_extension(&board, &input.constraint_file)?;
     let pcf_text = read(&src.join(&input.constraint_file), "the constraint file")?;
     let pins = constraint_pins(toolchain, &pcf_text);
-    let link = uplink(&config, &board, &pins, &input.constraint_file)?;
+    let link = uplink(
+        &config,
+        &input.top_module,
+        &board,
+        &pins,
+        &input.constraint_file,
+    )?;
 
     // The toolchain, as the engine's build gets it.
     let needed = state
@@ -231,10 +237,27 @@ pub async fn run(
 
     // 1. The pre-pass.
     let pin_ports = pin_ports(&config, &pins, &input.constraint_file)?;
-    let nets: Vec<_> = unique_nets(&config)
+    let mut nets: Vec<_> = unique_nets(&config)
         .into_iter()
         .filter(|(n, _)| !pin_ports.contains_key(n))
         .collect();
+    // An internal clock, such as a PLL's output, is exposed like a watched
+    // net, and the debugger can't drive the clock it runs on.
+    if link.internal_clock {
+        match nets.iter().find(|(n, _)| *n == link.clock) {
+            Some((_, true)) => {
+                return Err(file_error(
+                    &input.debug_file,
+                    &format!(
+                        "The debug file drives its clock, {}: the debugger can't drive the clock it runs on.",
+                        config.clock
+                    ),
+                ));
+            }
+            Some(_) => {}
+            None => nets.push((link.clock.clone(), false)),
+        }
+    }
     let mut design = prepass(
         &input,
         &config_text,
@@ -246,6 +269,16 @@ pub async fn run(
         call,
     )
     .await?;
+    if link.internal_clock && design.widths.get(&link.clock) != Some(&1) {
+        return Err(file_error(
+            &input.debug_file,
+            &format!(
+                "The debug file's clock, {}, is {} bits: a clock is one bit.",
+                config.clock,
+                design.widths.get(&link.clock).copied().unwrap_or(0)
+            ),
+        ));
+    }
     for pin in pin_ports.keys() {
         design.widths.insert(pin.clone(), 1);
     }
@@ -476,6 +509,11 @@ fn in_top(mut config: DebugConfig, top: &str) -> Result<DebugConfig, String> {
 // --- The uplink -------------------------------------------------------------
 
 struct Link {
+    /// The clock as the pre-pass names it: a top-level port (sys_clk), or
+    /// an internal net's path without the top module (u_pll.clk_out).
+    clock: String,
+    /// Whether the clock is an internal net rather than a port on a pin.
+    internal_clock: bool,
     tx: String,
     rx: String,
     /// The pins' I/O standard, such as LVCMOS33, when the catalog's UART
@@ -489,6 +527,7 @@ struct Link {
 /// The UART's pins and speed, and the clock's frequency, checked.
 fn uplink(
     config: &DebugConfig,
+    top: &str,
     board: &crate::board::ResolvedBoard,
     pins: &BTreeMap<String, String>,
     pcf_name: &str,
@@ -573,28 +612,58 @@ fn uplink(
             ));
         }
     }
-    // The clock: the board's, when the clock port is on its pin.
-    let Some(clock_pin) = pins.get(&config.clock) else {
-        return Err(ToolError::new(
-            Category::Design,
-            format!(
-                "The debug file's clock {:?} isn't a port in {pcf_name}: name the design's clock input.",
-                config.clock
-            ),
-        ));
-    };
-    let board_clock = of_type("clock")
-        .filter(|c| c["pin"].as_str() == Some(clock_pin.as_str()))
-        .and_then(|c| c["mhz"].as_f64());
-    let clock_mhz = match (config.clock_mhz, board_clock) {
-        (Some(m), _) => m,
-        (None, Some(m)) => m,
-        (None, None) => {
-            return Err(ToolError::request(format!(
-                "The clock {} is on pin {clock_pin}, which isn't the board's clock in the catalog: give its frequency as clock_mhz in the debug file.",
-                config.clock
-            )));
+    // The clock: a top-level port (sys_clk, or main.sys_clk), whose
+    // frequency the catalog gives when it's on the board's clock pin, or an
+    // internal net by its path from the top module (main.u_pll.clk_out),
+    // whose frequency the debug file gives.
+    let (clock, path) = match config.clock.split_once('.') {
+        Some((first, rest)) => {
+            if first != top || rest.is_empty() {
+                return Err(ToolError::new(
+                    Category::Design,
+                    format!(
+                        "The debug file's clock {:?} must be a top-level port, such as sys_clk, or a net's path starting with the top module's name, {top}, such as {top}.u_pll.clk_out.",
+                        config.clock
+                    ),
+                ));
+            }
+            (rest.to_string(), true)
         }
+        None => (config.clock.clone(), false),
+    };
+    let (internal_clock, clock_mhz) = match pins.get(&clock) {
+        Some(clock_pin) => {
+            let board_clock = of_type("clock")
+                .filter(|c| c["pin"].as_str() == Some(clock_pin.as_str()))
+                .and_then(|c| c["mhz"].as_f64());
+            match (config.clock_mhz, board_clock) {
+                (Some(m), _) | (None, Some(m)) => (false, m),
+                (None, None) => {
+                    return Err(ToolError::request(format!(
+                        "The clock {} is on pin {clock_pin}, which isn't the board's clock in the catalog: give its frequency as clock_mhz in the debug file.",
+                        config.clock
+                    )));
+                }
+            }
+        }
+        None if !path => {
+            return Err(ToolError::new(
+                Category::Design,
+                format!(
+                    "The debug file's clock {:?} isn't a port in {pcf_name}: name the design's clock input, or an internal clock by its path, such as {top}.u_pll.clk_out.",
+                    config.clock
+                ),
+            ));
+        }
+        None => match config.clock_mhz {
+            Some(m) => (true, m),
+            None => {
+                return Err(ToolError::request(format!(
+                    "The clock {} is an internal net: give its frequency as clock_mhz in the debug file.",
+                    config.clock
+                )));
+            }
+        },
     };
     let ratio = clock_mhz * 1e6 / baud as f64;
     let clks_per_bit = ratio.round() as u32;
@@ -605,6 +674,8 @@ fn uplink(
         )));
     }
     Ok(Link {
+        clock,
+        internal_clock,
         tx,
         rx,
         io_standard,
@@ -1249,7 +1320,13 @@ fn debug_top(
     // One wire per exposed design net, named by its order.
     let mut wires: Vec<(String, usize)> = Vec::new();
     let mut wire_of = BTreeMap::new();
-    for net in parts.iter().flatten().chain(out_parts.iter().flatten()) {
+    let clock = link.internal_clock.then_some(&link.clock);
+    for net in parts
+        .iter()
+        .flatten()
+        .chain(out_parts.iter().flatten())
+        .chain(clock)
+    {
         if !own(net) && !design.pin_ports.contains_key(net) && !wire_of.contains_key(net) {
             wire_of.insert(net.clone(), format!("logix_dbg_net{}", wires.len()));
             wires.push((net.clone(), design.widths[net]));
@@ -1349,7 +1426,7 @@ fn debug_top(
         read_w.max(1),
         write_w.max(1),
         enables.max(1),
-        vid(&map.clock)
+        signal(&link.clock)
     );
     v
 }

@@ -168,10 +168,13 @@ net = "main.u_ctrl.state"
   line, in the order they apply. TOML also accepts one-line entries
   (`watch = [{ net = "main.blink" }]`), but a one-line entry can't hold a
   multi-line Verilog snippet, so files and examples use blocks.
-- `clock`: the one clock the debugger and its UART run on, a top-level port of
-  the design; every watched and driven net must be on it. Its frequency comes
-  from the board's clock resource when it is that pin, else from
-  `clock_mhz` in the file.
+- `clock`: the one clock the debugger and its UART run on; every watched and
+  driven net must be on it. Either a top-level input port of the design
+  (`sys_clk`, or `main.sys_clk`), whose frequency comes from the board's
+  clock resource when it is that pin, else from `clock_mhz` in the file; or
+  an internal one-bit net by its path from the top module, such as a PLL's
+  output (`main.u_pll.clk_out`; since 2026-12-04), which needs `clock_mhz`
+  and can't be driven. A name without a dot is always a port, as before.
 - `uplink`: required, so every file says where the debugger talks to the
   host. `kind` is `uart`, the only kind in version 1. Then one of:
   - `resource`: the board's UART by its resource name in the catalog
@@ -538,12 +541,17 @@ only saves the user from typing it.
 - **A clock** of known frequency for the debugger and its UART, the one
   `clock` of the debug file. The board's catalog clock (`type: "clock"`, with
   `pin` and `mhz`) gives the frequency when the clock port is on its pin;
-  any other clock pin works with `clock_mhz` in the file.
+  any other clock pin works with `clock_mhz` in the file, and so does an
+  internal clock net, such as a PLL's output, named by its path (the user's
+  request, 2026-12-04: a design that runs on a PLL's clock debugs on it).
   - **Not an internal oscillator** (decided 2026-11-26): the UART needs
     the clock within about 2%, and the iCE40 UltraPlus's 48 MHz `SB_HFOSC`
     is specified at ±10% (0 to 85 °C) and ±20% (−40 to 100 °C), in its
-    datasheet's Table 4.11. The user dropped it: too inaccurate. `clock`
-    stays a top-level input port on a pin.
+    datasheet's Table 4.11. The user dropped it: too inaccurate. A PLL fed
+    by the board's clock pin is as accurate as that clock, so an internal
+    clock net is accepted (2026-12-04), but an oscillator's output gives an
+    unreliable UART: the build can't tell them apart, so it's advice, not a
+    check.
 - **A UART link to the host:** a TX and an RX pin, at a 3.3 V (or the
   bank's) I/O standard.
   - The board's own USB serial bridge, as a catalog `uart` resource (`tx`,

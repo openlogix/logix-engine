@@ -1758,6 +1758,97 @@ async fn a_debug_build_takes_the_nets_list_nets_offers() {
 /// A debug build that doesn't fit says so in plain words: the Alhambra II
 /// area test (tests/designs/area-test) fills every RAM block, and the
 /// debugger needs one for its buffer.
+/// A design whose logic runs on an internal clock, half the board's.
+const HALF_CLOCK: &str = r#"module main(input CLK, output LED0, output LED1);
+  reg half = 0;
+  always @(posedge CLK) half <= ~half;
+  reg [1:0] wide = 0;
+  always @(posedge CLK) wide <= wide + 1;
+  reg [22:0] cnt = 0;
+  always @(posedge half) cnt <= cnt + 1;
+  assign LED0 = cnt[22];
+  assign LED1 = wide[1];
+endmodule
+"#;
+
+#[tokio::test]
+async fn a_debug_build_runs_on_an_internal_clock() {
+    let state = engine().await;
+    let (_tmp, src) = project();
+    std::fs::write(src.join("main.v"), HALF_CLOCK).unwrap();
+    let debug = |toml: &str| {
+        std::fs::write(
+            src.join("debug.toml"),
+            format!("uplink = {{ kind = \"uart\", resource = \"uart\", baud = 115200 }}\n{toml}"),
+        )
+        .unwrap();
+        build_it(
+            &state,
+            &src,
+            json!({
+                "debug_file": "debug.toml",
+                "build_folder": src.join("_build_debug"),
+            }),
+        )
+    };
+
+    // An internal clock needs its frequency.
+    let err = debug("clock = \"main.half\"\n\n[[watch]]\nnet = \"main.cnt\"\n")
+        .await
+        .expect_err("no clock_mhz");
+    assert!(
+        err.message.contains("give its frequency as clock_mhz"),
+        "{}",
+        err.message
+    );
+    // The debugger can't drive its own clock.
+    let err = debug("clock = \"main.half\"\nclock_mhz = 6\n\n[[drive]]\nnet = \"main.half\"\n")
+        .await
+        .expect_err("a driven clock");
+    assert!(
+        err.message.contains("can't drive the clock it runs on"),
+        "{}",
+        err.message
+    );
+    // A clock is one bit.
+    let err = debug("clock = \"main.wide\"\nclock_mhz = 6\n\n[[watch]]\nnet = \"main.cnt\"\n")
+        .await
+        .expect_err("a two-bit clock");
+    assert!(
+        err.message.contains("a clock is one bit"),
+        "{}",
+        err.message
+    );
+    // A path that isn't from the top module.
+    let err = debug("clock = \"other.half\"\nclock_mhz = 6\n\n[[watch]]\nnet = \"main.cnt\"\n")
+        .await
+        .expect_err("a path outside the top");
+    assert!(
+        err.message.contains("starting with the top module's name"),
+        "{}",
+        err.message
+    );
+
+    let out = debug("clock = \"main.half\"\nclock_mhz = 6\n\n[[watch]]\nnet = \"main.cnt\"\n")
+        .await
+        .unwrap_or_else(|e| panic!("the debug build failed: {e:?}"));
+    let info = out.debug.expect("a debug build says what it inserted");
+    assert_eq!(info.watch.len(), 1);
+    let top = std::fs::read_to_string(src.join("_build_debug/debug_src/debug_top.v")).unwrap();
+    // 6 MHz / 115200 baud: 52 clocks a bit, on the exposed net.
+    assert!(top.contains(".CLKS_PER_BIT(52)"), "{top}");
+    assert!(
+        top.contains("// half") && top.contains(".clk(logix_dbg_net"),
+        "{top}"
+    );
+    let map: Value = serde_json::from_str(
+        &std::fs::read_to_string(src.join("_build_debug").join(&info.debug_map)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(map["clock"], "main.half");
+    assert_eq!(map["clock_mhz"], 6.0);
+}
+
 #[tokio::test]
 async fn a_debug_build_that_doesnt_fit_says_so() {
     let state = engine().await;

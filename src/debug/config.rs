@@ -17,11 +17,13 @@ pub const SCHEMA_URL: &str = "https://www.openlogix.org/schemas/logix-debug-v1.j
 #[schemars(title = "Logix debug configuration, version 1")]
 pub struct DebugConfig {
     /// The clock the debugger and its UART run on: a top-level input port of
-    /// the design, such as sys_clk. Every watched and driven net must be on
-    /// it.
+    /// the design, such as sys_clk, or an internal one-bit net by its path
+    /// from the top module, such as main.u_pll.clk_out. Every watched and
+    /// driven net must be on it.
     pub clock: String,
-    /// The clock's frequency in MHz. Needed only when the clock port isn't
-    /// on the board's clock pin, whose frequency the catalog gives.
+    /// The clock's frequency in MHz. Needed when the clock is an internal
+    /// net, or a port that isn't on the board's clock pin, whose frequency
+    /// the catalog gives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clock_mhz: Option<f64>,
     /// How the debugger reaches the host: a UART, named as a resource of the

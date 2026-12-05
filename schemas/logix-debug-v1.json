@@ -5,11 +5,11 @@
   "type": "object",
   "properties": {
     "clock": {
-      "description": "The clock the debugger and its UART run on: a top-level input port of\nthe design, such as sys_clk. Every watched and driven net must be on\nit.",
+      "description": "The clock the debugger and its UART run on: a top-level input port of\nthe design, such as sys_clk, or an internal one-bit net by its path\nfrom the top module, such as main.u_pll.clk_out. Every watched and\ndriven net must be on it.",
       "type": "string"
     },
     "clock_mhz": {
-      "description": "The clock's frequency in MHz. Needed only when the clock port isn't\non the board's clock pin, whose frequency the catalog gives.",
+      "description": "The clock's frequency in MHz. Needed when the clock is an internal\nnet, or a port that isn't on the board's clock pin, whose frequency\nthe catalog gives.",
       "type": [
         "number",
         "null"
