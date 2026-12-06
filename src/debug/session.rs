@@ -600,6 +600,10 @@ pub struct DebugOpenOutput {
     pub drive: Vec<NetInfo>,
     /// What can be watched: each watched net's name and width.
     pub watch: Vec<NetInfo>,
+    /// The test points: nets the debug build wires to FPGA pins, for a scope or a
+    /// logic analyzer, as the debug map lists them; omitted when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub test_point: Vec<super::protocol::MapTestPoint>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -771,6 +775,7 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
                 color: o.color.clone(),
             })
             .collect(),
+        test_point: s.map.test_point.clone(),
     };
     let id = format!("debug{}", NEXT.fetch_add(1, Ordering::Relaxed));
     sessions()
@@ -1355,6 +1360,9 @@ pub struct SessionInfo {
     pub verified: bool,
     pub drive: Vec<OutputState>,
     pub watch: Vec<NetInfo>,
+    /// The test points, nets wired to FPGA pins; omitted when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub test_point: Vec<super::protocol::MapTestPoint>,
     /// The debug file's panel settings, when it has them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub panel: Option<crate::debug::config::PanelSettings>,
@@ -1399,6 +1407,7 @@ pub fn info(id: &str) -> Result<SessionInfo, ToolError> {
             board: s.map.board.clone(),
             top_module: s.map.top_module.clone(),
             panel: s.map.panel.clone(),
+            test_point: s.map.test_point.clone(),
             watch: s
                 .map
                 .watch

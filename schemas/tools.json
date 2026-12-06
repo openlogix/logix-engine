@@ -5461,6 +5461,13 @@
                 "$ref": "#/$defs/MapWatch"
               }
             },
+            "test_point": {
+              "description": "The nets routed to board pins (test points).",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/MapTestPoint"
+              }
+            },
             "debugger": {
               "description": "The debugger's own share, synthesized alone.",
               "$ref": "#/$defs/DebuggerUse"
@@ -5579,6 +5586,52 @@
             "net",
             "width",
             "offset"
+          ]
+        },
+        "MapTestPoint": {
+          "description": "A net routed to board pins.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "The host's name for it.",
+              "type": "string"
+            },
+            "net": {
+              "description": "The net, or a combined bus's list, as for watched nets.",
+              "type": "string"
+            },
+            "members": {
+              "description": "A combined bus's members, most significant first.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pins": {
+              "description": "Its FPGA pins, one per bit, the most significant bit's first.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "io_standard": {
+              "description": "The pins' I/O standard, if any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "net",
+            "width",
+            "pins"
           ]
         },
         "DebuggerUse": {
@@ -8410,6 +8463,13 @@
           "items": {
             "$ref": "#/$defs/NetInfo"
           }
+        },
+        "test_point": {
+          "description": "The test points: nets the debug build wires to FPGA pins, for a scope or a\nlogic analyzer, as the debug map lists them; omitted when none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapTestPoint"
+          }
         }
       },
       "required": [
@@ -8417,7 +8477,8 @@
         "port",
         "build_id",
         "drive",
-        "watch"
+        "watch",
+        "test_point"
       ],
       "$defs": {
         "NetInfo": {
@@ -8452,6 +8513,52 @@
             "name",
             "net",
             "width"
+          ]
+        },
+        "MapTestPoint": {
+          "description": "A net routed to board pins.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "The host's name for it.",
+              "type": "string"
+            },
+            "net": {
+              "description": "The net, or a combined bus's list, as for watched nets.",
+              "type": "string"
+            },
+            "members": {
+              "description": "A combined bus's members, most significant first.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pins": {
+              "description": "Its FPGA pins, one per bit, the most significant bit's first.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "io_standard": {
+              "description": "The pins' I/O standard, if any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "net",
+            "width",
+            "pins"
           ]
         }
       }

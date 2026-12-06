@@ -29,7 +29,7 @@ use crate::tools::Call;
 use crate::tools::build as engine_build;
 
 use super::config::{self, DebugConfig};
-use super::protocol::{self, DebugMap, MapDrive, MapWatch};
+use super::protocol::{self, DebugMap, MapDrive, MapTestPoint, MapWatch};
 
 /// The debugger's Verilog, written into each debug build.
 const DEBUGGER_V: &str = include_str!("hdl/logix_debugger.v");
@@ -69,6 +69,9 @@ pub struct DebugBuildInfo {
     pub drive: Vec<MapDrive>,
     /// The nets the debugger reads.
     pub watch: Vec<MapWatch>,
+    /// The nets routed to board pins (test points).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub test_point: Vec<MapTestPoint>,
     /// The debugger's own share, synthesized alone.
     pub debugger: DebuggerUse,
 }
@@ -216,6 +219,7 @@ pub async fn run(
         &pins,
         &input.constraint_file,
     )?;
+    let test_point_pins = test_point_pins(&config, &board, &pins, &link, &input.constraint_file)?;
 
     // The toolchain, as the engine's build gets it.
     let needed = state
@@ -291,7 +295,7 @@ pub async fn run(
     design.pin_ports = pin_ports;
 
     // 2. The layout, the build ID and the generated files.
-    let mut map = layout(&input, &config, &design, &link)?;
+    let mut map = layout(&input, &config, &design, &link, &test_point_pins)?;
     let design_v = read(&gen_dir.join("design_debug.v"), "the pre-pass output")?;
     let mut hasher = Sha256::new();
     hasher.update(design_v.as_bytes());
@@ -313,12 +317,15 @@ pub async fn run(
 
     let parts: Vec<Vec<String>> = config.watch.iter().map(|i| i.parts.clone()).collect();
     let out_parts: Vec<Vec<String>> = config.drive.iter().map(|o| o.parts.clone()).collect();
+    let test_point_parts: Vec<Vec<String>> =
+        config.test_point.iter().map(|t| t.parts.clone()).collect();
     let top_v = debug_top(
         &input.top_module,
         &design,
         &map,
         &parts,
         &out_parts,
+        &test_point_parts,
         &link,
         id,
     );
@@ -334,13 +341,28 @@ pub async fn run(
             o.net = format!("{}.{}", input.top_module, o.net);
         }
     }
+    for t in &mut map.test_point {
+        if t.members.is_empty() {
+            t.net = format!("{}.{}", input.top_module, t.net);
+        }
+    }
     write(&gen_dir.join("logix_debugger.v"), DEBUGGER_V)?;
-    let constraints = format!(
+    let mut constraints = format!(
         "{}\n{} Added by the debug build: the debugger's UART.\n{}",
         pcf_text.trim_end(),
         toolchain.constraint_comment(),
         uart_constraints(toolchain, &link)
     );
+    if !map.test_point.is_empty() {
+        let _ = writeln!(
+            constraints,
+            "{} Added by the debug build: the test points.",
+            toolchain.constraint_comment()
+        );
+        for (port, pin, io) in test_point_ports(&map) {
+            constraints.push_str(&pin_constraint(toolchain, &port, pin, io));
+        }
+    }
     let constraint_name = format!("debug.{}", toolchain.constraint_extension());
     write(&gen_dir.join(&constraint_name), &constraints)?;
 
@@ -414,6 +436,7 @@ pub async fn run(
         build_id: map.build_id.clone(),
         watch: map.watch,
         drive: map.drive,
+        test_point: map.test_point,
         debugger,
     });
     Ok(build)
@@ -513,6 +536,16 @@ fn in_top(mut config: DebugConfig, top: &str) -> Result<DebugConfig, String> {
         } else {
             strip(&mut o.net, &mut o.name)?;
             o.parts = vec![o.net.clone()];
+        }
+    }
+    for t in &mut config.test_point {
+        if matches!(t.spec, config::NetSpec::List(_)) {
+            for p in &mut t.parts {
+                strip(p, &mut None)?;
+            }
+        } else {
+            strip(&mut t.net, &mut t.name)?;
+            t.parts = vec![t.net.clone()];
         }
     }
     Ok(config)
@@ -778,33 +811,137 @@ pub(crate) fn constraint_pins(toolchain: Toolchain, text: &str) -> BTreeMap<Stri
 /// The constraints that put the debugger's UART on its pins, in the
 /// toolchain's format.
 fn uart_constraints(toolchain: Toolchain, link: &Link) -> String {
+    [(TX_PORT, &link.tx), (RX_PORT, &link.rx)]
+        .into_iter()
+        .map(|(port, pin)| pin_constraint(toolchain, port, pin, link.io_standard.as_deref()))
+        .collect()
+}
+
+/// The constraint that puts a port on a pin, with its I/O standard if
+/// any, in the toolchain's format.
+fn pin_constraint(toolchain: Toolchain, port: &str, pin: &str, io: Option<&str>) -> String {
     let mut out = String::new();
-    for (port, pin) in [(TX_PORT, &link.tx), (RX_PORT, &link.rx)] {
-        match toolchain {
-            Toolchain::Ecp5 => {
-                let _ = writeln!(out, "LOCATE COMP \"{port}\" SITE \"{pin}\";");
-                if let Some(io) = &link.io_standard {
-                    let _ = writeln!(out, "IOBUF PORT \"{port}\" IO_TYPE={io};");
-                }
+    match toolchain {
+        Toolchain::Ecp5 => {
+            let _ = writeln!(out, "LOCATE COMP \"{port}\" SITE \"{pin}\";");
+            if let Some(io) = io {
+                let _ = writeln!(out, "IOBUF PORT \"{port}\" IO_TYPE={io};");
             }
-            Toolchain::Gowin => {
-                let _ = writeln!(out, "IO_LOC \"{port}\" {pin};");
-                if let Some(io) = &link.io_standard {
-                    let _ = writeln!(out, "IO_PORT \"{port}\" IO_TYPE={io};");
-                }
+        }
+        Toolchain::Gowin => {
+            let _ = writeln!(out, "IO_LOC \"{port}\" {pin};");
+            if let Some(io) = io {
+                let _ = writeln!(out, "IO_PORT \"{port}\" IO_TYPE={io};");
             }
-            Toolchain::Openxc7 => {
-                let _ = writeln!(out, "set_property PACKAGE_PIN {pin} [get_ports {port}]");
-                if let Some(io) = &link.io_standard {
-                    let _ = writeln!(out, "set_property IOSTANDARD {io} [get_ports {port}]");
-                }
+        }
+        Toolchain::Openxc7 => {
+            let _ = writeln!(out, "set_property PACKAGE_PIN {pin} [get_ports {port}]");
+            if let Some(io) = io {
+                let _ = writeln!(out, "set_property IOSTANDARD {io} [get_ports {port}]");
             }
-            Toolchain::Ice40 => {
-                let _ = writeln!(out, "set_io {port} {pin}");
+        }
+        Toolchain::Ice40 => {
+            let _ = writeln!(out, "set_io {port} {pin}");
+        }
+    }
+    out
+}
+
+// --- Test points -------------------------------------------------------------------
+
+/// A test point's pins, most significant bit first, and their I/O standard.
+struct TestPointPins {
+    pins: Vec<String>,
+    io_standard: Option<String>,
+}
+
+/// The prefix of the debug top's test point ports, one per pin: logix_test_point_0 and on.
+const TEST_POINT_PORT: &str = "logix_test_point_";
+
+/// Each test point pin's port, pin and I/O standard, in the map's order.
+fn test_point_ports(map: &DebugMap) -> Vec<(String, &str, Option<&str>)> {
+    map.test_point
+        .iter()
+        .flat_map(|t| {
+            t.pins
+                .iter()
+                .map(|p| (p.as_str(), t.io_standard.as_deref()))
+        })
+        .enumerate()
+        .map(|(k, (pin, io))| (format!("{TEST_POINT_PORT}{k}"), pin, io))
+        .collect()
+}
+
+/// The FPGA pins of a board resource: every pin it names (pin, pins, tx,
+/// rx, an RGB LED's red, green and blue, and so on).
+fn resource_pins(r: &serde_json::Value) -> Vec<String> {
+    const PIN_KEYS: [&str; 8] = ["pin", "pins", "tx", "rx", "red", "green", "blue", "leds"];
+    fn leaves(v: &serde_json::Value, out: &mut Vec<String>) {
+        match v {
+            serde_json::Value::String(s) => out.push(s.clone()),
+            serde_json::Value::Array(a) => a.iter().for_each(|x| leaves(x, out)),
+            serde_json::Value::Object(o) => o.values().for_each(|x| leaves(x, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(o) = r.as_object() {
+        for k in PIN_KEYS {
+            if let Some(v) = o.get(k) {
+                leaves(v, &mut out);
             }
         }
     }
     out
+}
+
+/// Each test point's pins, checked: free (not in the constraint file, nor the
+/// debugger's UART), with their I/O standard: the test point's own, or the board
+/// resource's that has its first pin.
+fn test_point_pins(
+    config: &DebugConfig,
+    board: &crate::board::ResolvedBoard,
+    pins: &BTreeMap<String, String>,
+    link: &Link,
+    pcf_name: &str,
+) -> Result<Vec<TestPointPins>, ToolError> {
+    let resources = serde_json::to_value(&board.resources).unwrap_or_default();
+    let mut out = Vec::new();
+    for t in &config.test_point {
+        let name = t.name.as_deref().unwrap_or(&t.net);
+        let list: Vec<String> = t.pins().iter().map(|p| p.trim().to_string()).collect();
+        for pin in &list {
+            let busy = |why: String| {
+                Err(in_setting(
+                    ToolError::new(
+                        Category::Design,
+                        format!(
+                            "test point {name}: pin {pin} {why}: give the test point a free pin, such as one on a header."
+                        ),
+                    ),
+                    "test_point",
+                ))
+            };
+            if let Some((port, _)) = pins.iter().find(|(_, p)| *p == pin) {
+                return busy(format!("is the design's {port} in {pcf_name}"));
+            }
+            if *pin == link.tx || *pin == link.rx {
+                return busy("is the debugger's UART".into());
+            }
+        }
+        let io_standard = t.io_standard.clone().or_else(|| {
+            resources.as_object().and_then(|m| {
+                m.values()
+                    .find(|r| resource_pins(r).iter().any(|p| *p == list[0]))
+                    .and_then(|r| r["io_standard"].as_str().map(str::to_string))
+            })
+        });
+        out.push(TestPointPins {
+            pins: list,
+            io_standard,
+        });
+    }
+    Ok(out)
 }
 
 /// Port to pin, from a .lpf's LOCATE COMP statements, such as
@@ -938,6 +1075,12 @@ fn unique_nets(config: &DebugConfig) -> Vec<(String, bool)> {
                 Some((_, d)) => *d = true,
                 None => nets.push((p.clone(), true)),
             }
+        }
+    }
+    // A test point reads its net, as watch does.
+    for p in config.test_point.iter().flat_map(|t| &t.parts) {
+        if !nets.iter().any(|(n, _)| n == p) {
+            nets.push((p.clone(), false));
         }
     }
     nets
@@ -1272,6 +1415,7 @@ fn layout(
     config: &DebugConfig,
     design: &Design,
     link: &Link,
+    test_point_pins: &[TestPointPins],
 ) -> Result<DebugMap, ToolError> {
     let mut inputs = Vec::new();
     let mut offset = 0;
@@ -1345,6 +1489,40 @@ fn layout(
         });
         offset += width;
     }
+    // Each test point has a pin per bit.
+    let mut test_points = Vec::new();
+    for (t, tp) in config.test_point.iter().zip(test_point_pins) {
+        let is_list = matches!(t.spec, config::NetSpec::List(_));
+        members_one_bit(&t.net, is_list, &t.parts)?;
+        let width: usize = t.parts.iter().map(|p| design.widths[p]).sum();
+        let name = t.name.clone().unwrap_or_else(|| t.net.clone());
+        if width != tp.pins.len() {
+            return Err(in_setting(
+                ToolError::new(
+                    Category::Design,
+                    format!(
+                        "{}: test point {name} is {width} bit{} and names {} pin{}: give one pin per bit, the first for the most significant.",
+                        input.debug_file,
+                        if width == 1 { "" } else { "s" },
+                        tp.pins.len(),
+                        if tp.pins.len() == 1 { "" } else { "s" },
+                    ),
+                ),
+                "test_point",
+            ));
+        }
+        test_points.push(MapTestPoint {
+            name,
+            net: t.net.clone(),
+            members: match &t.spec {
+                config::NetSpec::List(list) => list.clone(),
+                _ => Vec::new(),
+            },
+            width,
+            pins: tp.pins.clone(),
+            io_standard: tp.io_standard.clone(),
+        });
+    }
     // A READ reply carries the read nets, the write values and the enables.
     let (read_bits, write_bits, enables) = (read_bits.max(1), offset.max(1), enables.max(1));
     let reply_bits = read_bits + write_bits + enables;
@@ -1379,6 +1557,7 @@ fn layout(
         enables,
         watch: inputs,
         drive: outputs,
+        test_point: test_points,
         panel: None,
     })
 }
@@ -1401,12 +1580,14 @@ fn vid(name: &str) -> String {
 
 /// `parts`, `out_parts`: each watched and driven entry's paths, most significant
 /// first (as the pre-pass names them).
+#[allow(clippy::too_many_arguments)]
 fn debug_top(
     user_top: &str,
     design: &Design,
     map: &DebugMap,
     parts: &[Vec<String>],
     out_parts: &[Vec<String>],
+    test_point_parts: &[Vec<String>],
     link: &Link,
     id: u32,
 ) -> String {
@@ -1423,6 +1604,7 @@ fn debug_top(
         .iter()
         .flatten()
         .chain(out_parts.iter().flatten())
+        .chain(test_point_parts.iter().flatten())
         .chain(clock)
     {
         if !own(net) && !design.pin_ports.contains_key(net) && !wire_of.contains_key(net) {
@@ -1445,17 +1627,23 @@ fn debug_top(
         "// Generated by Logix Engine's debug build: {user_top} with the Logix debugger.\n\
          // Build ID {id:08x}. Don't edit: each debug build writes it again.\n"
     );
+    let test_point_ports = test_point_ports(map);
     let names: Vec<String> = design
         .ports
         .iter()
         .map(|p| vid(&p.name))
         .chain([TX_PORT.to_string(), RX_PORT.to_string()])
+        .chain(test_point_ports.iter().map(|(port, _, _)| port.clone()))
         .collect();
     let _ = writeln!(v, "module {TOP} ({});", names.join(", "));
     for p in &design.ports {
         let _ = writeln!(v, "  {} {}{};", p.direction, p.range, vid(&p.name));
     }
-    let _ = writeln!(v, "  output {TX_PORT};\n  input {RX_PORT};\n");
+    let _ = writeln!(v, "  output {TX_PORT};\n  input {RX_PORT};");
+    for (port, pin, _) in &test_point_ports {
+        let _ = writeln!(v, "  output {port}; // test point, pin {pin}");
+    }
+    let _ = writeln!(v);
     let _ = writeln!(v, "  wire [{}:0] logix_dbg_rd;", read_w.max(1) - 1);
     let _ = writeln!(v, "  wire [{}:0] logix_dbg_wr;", write_w.max(1) - 1);
     let _ = writeln!(v, "  wire [{}:0] logix_dbg_en;", enables.max(1) - 1);
@@ -1517,6 +1705,27 @@ fn debug_top(
         format!("{{{}}}", bits.join(", "))
     };
     let _ = writeln!(v, "  assign logix_dbg_rd = {rd};\n");
+    // The test points: each net straight to its pins, the most significant bit
+    // on the first. A driven net's test point shows what the design sees.
+    let mut k = 0;
+    for ps in test_point_parts {
+        for p in ps {
+            let s = seen.get(p).cloned().unwrap_or_else(|| signal(p));
+            let w = design.widths[p];
+            for bit in (0..w).rev() {
+                let src = if w == 1 {
+                    s.clone()
+                } else {
+                    format!("{s}[{bit}]")
+                };
+                let _ = writeln!(v, "  assign {TEST_POINT_PORT}{k} = {src};");
+                k += 1;
+            }
+        }
+    }
+    if k > 0 {
+        let _ = writeln!(v);
+    }
     let _ = writeln!(
         v,
         "  logix_debugger #(\n      .CLKS_PER_BIT({}),\n      .READ_W({}),\n      .WRITE_W({}),\n      .OVR_W({}),\n      .BUILD_ID(32'h{id:08x})\n  ) u_logix_debugger (\n      .clk({}),\n      .rx({RX_PORT}),\n      .tx({TX_PORT}),\n      .rd_in(logix_dbg_rd),\n      .wr_out(logix_dbg_wr),\n      .ovr_en(logix_dbg_en),\n      .pulse(logix_dbg_pl)\n  );\n\nendmodule",
@@ -1757,6 +1966,7 @@ fn in_setting(err: ToolError, setting: &str) -> ToolError {
     let what = match setting {
         "uplink" => "the debugger's UART",
         "clock" => "the debugger's clock",
+        "test_point" => "the test points",
         _ => "the nets to watch and drive",
     };
     err.with_action(

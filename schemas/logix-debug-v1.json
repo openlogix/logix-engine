@@ -36,6 +36,13 @@
       },
       "default": []
     },
+    "test_point": {
+      "description": "Nets the debug build routes to free board pins, for an oscilloscope\nor a logic analyzer: outputs only, at the design's full speed.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TestPoint"
+      }
+    },
     "panel": {
       "description": "The debug panel's settings, which the host writes when they change\nin the panel. They don't change the debug build.",
       "anyOf": [
@@ -224,6 +231,53 @@
       "additionalProperties": false,
       "required": [
         "net"
+      ]
+    },
+    "TestPoint": {
+      "description": "A net the debug build routes to board pins (a test point).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Its name in hosts such as the debug panel. Defaults to the net's\npath.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "net": {
+          "description": "The net, of any width, by its instance path from the top module, as\nfor watch, or a list of one-bit nets, the first the most significant.\nNot package pins: they're on pins already.",
+          "$ref": "#/$defs/NetSpec"
+        },
+        "pin": {
+          "description": "The FPGA pin it goes out on, such as \"28\", or for a net of several\nbits a list of pins, one per bit, the first for the most significant\nbit. Each must be free: not in the constraint file, nor one of the\ndebugger's UART pins.",
+          "$ref": "#/$defs/PinSpec"
+        },
+        "io_standard": {
+          "description": "The pins' I/O standard, such as LVCMOS33, where the FPGA has them.\nDefaults to the standard of the board resource that has the pin,\nif any.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "net",
+        "pin"
+      ]
+    },
+    "PinSpec": {
+      "description": "One FPGA pin, or a list of them.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       ]
     },
     "PanelSettings": {

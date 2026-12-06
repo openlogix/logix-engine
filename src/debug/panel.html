@@ -243,6 +243,17 @@
     </div>
     <div class="card plot-card" id="plot-card"><canvas id="plot" height="60"></canvas></div>
   </details>
+  <!-- Test points: nets the build wires to FPGA pins, for a scope or a logic
+       analyzer at full speed. Fixed by the build: nothing to control here. -->
+  <details class="section" id="section-test-point" open hidden>
+    <summary>Test points</summary>
+    <div class="card">
+      <div class="scroll"><table id="test-point">
+        <thead><tr><th>Name</th><th class="num">Bits</th><th>Pins</th><th>I/O standard</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+  </details>
 </main>
 <div id="fmt-menu" role="menu"></div>
 <script>
@@ -650,6 +661,19 @@
         fmtCell, state, ctl);
       ob.append(tr);
     }
+    // The test points, with their pins, most significant bit first.
+    const test_points = info.test_point || [];
+    const tb = $("test-point").tBodies[0];
+    tb.replaceChildren();
+    for (const t of test_points) {
+      const tr = document.createElement("tr");
+      const pins = cell(t.pins.join(", "));
+      if (t.pins.length > 1) pins.title = "The first pin is the most significant bit";
+      tr.append(nameCell(t.name, t.members ? t.members.join(", ") : t.net),
+        cell(String(t.width), "num"), pins, cell(t.io_standard || "—"));
+      tb.append(tr);
+    }
+    $("section-test-point").hidden = test_points.length === 0;
     // A section with no nets shows only its message: no table, no plot.
     watching = info.watch.length > 0;
     const driving = info.drive.length > 0;

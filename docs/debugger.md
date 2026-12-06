@@ -99,6 +99,7 @@ planned and shape today's choices; Later rows only constrain them.
 | R17 | Counters (with triggers): each counts one trigger's events, every clock. A counter saturates at its limit and never wraps: binary all-ones by default, or a decimal limit such as 99999, so a counter at its limit means that many or more. The host reads counters as read-only values in the same snapshot as the watched nets, and clears them. | Next phase |
 | R18 | Triggers, counters and capture are each opt-in: a debug file without them builds no logic for them, and a normal build has none of the debugger. | Next phase |
 | R19 | External UARTs as board resources: a USB serial adapter wired to chosen pins is a `uart` resource like the board's own bridge, defined in the catalog (such as a PMOD UART module on a board's PMOD), in a custom board file (which an AI agent can already write), or chosen in a frontend such as Logix IDE. The clean way: users add resources of their own to a board, catalog or custom, without copying or editing its definition (a small file of extra resources on top of the board). These resources belong to the project, not the board: a UART on a header or PMOD that one project wires an adapter to is that project's configuration, and the board and other projects are unchanged. The debugger's uplink, a design's own data UART and a serial monitor then all name a UART the same way, so a design can keep the board's UART for its data while the debugger uses another (the user, 2026-11-28; in Milestone 7, the user's decision the same day). | Milestone 7 |
+| R20 | Test points: a debug build can wire chosen nets to free FPGA pins, output only, so an oscilloscope or a logic analyzer sees them at the design's full speed, which the serial link's reads can't show (glitches, short pulses, timing between nets). Fixed by the build: changing a test point needs a new build. The debugger's UART, the design's own ports and pins already taken are refused (the user's request, 2026-12-05; in Milestone 7, the user's decision the same day). | Milestone 7 |
 
 Non-functional: the debugger stays small (a target under 300 iCE40 logic
 cells for 8 probes; to be measured), it must not lower the design's maximum
@@ -253,6 +254,36 @@ net = "main.u_ctrl.state"
   rate and span it offers; a host that saves the layout writes them when
   they change in the panel. They cost no logic and aren't part of the
   build ID, so changing them never rebuilds (since 2026-11-27).
+- `[[test_point]]` (R20, since 2026-12-05): a net wired to FPGA pins, output
+  only, for an oscilloscope or a logic analyzer:
+
+  ```toml
+  [[test_point]]
+  name = "state"
+  net = "main.u_ctrl.state"   # 2 bits
+  pin = ["43", "42"]          # the first pin is the most significant bit
+  io_standard = "LVCMOS33"    # optional
+  ```
+
+  `net` is any net a watch entry could name, a list of one-bit nets
+  included (with a `name`); `pin` is one FPGA pin per bit, a string, or a
+  list of them with the most significant bit's first, as in a combined
+  bus. A pin must be free: not one of the design's ports in its constraint
+  file, nor the debugger's UART, nor another test point's; a header or PMOD pin
+  is the usual choice. `io_standard` is optional: omitted, the test point gets the
+  I/O standard of the board resource whose pins hold its first pin, when
+  the catalog gives one, and none otherwise (the FPGA's default). Check
+  that the pins' bank voltage suits what they connect to. A driven net's
+  test point shows what the design sees of it, the host's value while driven. The
+  generated top gets one output port per pin, `logix_test_point_0` and up,
+  numbered across the test points in file order, and the debug build's constraint
+  file places them. Test points add no logic, only wires and pins, but their
+  routing to the pins changes the placement a little. A test point on a
+  combinational net shows its glitches too, which a registered net
+  doesn't have: use a register for a clean signal. They are part of the
+  build ID, and the debug map lists them (`test_point`: `name`, `net`, `members`
+  for a list, `width`, `pins` and `io_standard`), as do `open_debug` and
+  the panel, which shows them under Test points.
 
 For the next phases, the file gains `trigger` (the signals each trigger
 looks at), `count` (each counter's trigger and limit) and `capture`
@@ -492,8 +523,8 @@ the override mux between them.
 - **Errors in user terms:** the pre-pass runs on the user's own files first,
   so design errors keep their file and line.
 - **Constraints:** the debug build writes its own copy of the user's
-  constraint file with the debugger's TX and RX pins added. The user's file
-  stays untouched.
+  constraint file with the debugger's TX and RX pins added, and the test points'
+  pins (R20). The user's file stays untouched.
 - **Build ID:** a hash of the generated design, the debug map and the
   debugger's Verilog, in the debugger's ROM and in `debug_map.json`.
 - **Capture phase:** the same pre-pass exposes capture signals; the debugger

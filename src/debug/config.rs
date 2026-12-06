@@ -36,6 +36,10 @@ pub struct DebugConfig {
     /// Nets the host reads.
     #[serde(default)]
     pub watch: Vec<WatchNet>,
+    /// Nets the debug build routes to free board pins, for an oscilloscope
+    /// or a logic analyzer: outputs only, at the design's full speed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub test_point: Vec<TestPoint>,
     /// The debug panel's settings, which the host writes when they change
     /// in the panel. They don't change the debug build.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -193,6 +197,57 @@ impl RowColor {
     }
 }
 
+/// A net the debug build routes to board pins (a test point).
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TestPoint {
+    /// Its name in hosts such as the debug panel. Defaults to the net's
+    /// path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The net, of any width, by its instance path from the top module, as
+    /// for watch, or a list of one-bit nets, the first the most significant.
+    /// Not package pins: they're on pins already.
+    #[serde(rename = "net")]
+    pub spec: NetSpec,
+    /// The FPGA pin it goes out on, such as "28", or for a net of several
+    /// bits a list of pins, one per bit, the first for the most significant
+    /// bit. Each must be free: not in the constraint file, nor one of the
+    /// debugger's UART pins.
+    pub pin: PinSpec,
+    /// The pins' I/O standard, such as LVCMOS33, where the FPGA has them.
+    /// Defaults to the standard of the board resource that has the pin,
+    /// if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub io_standard: Option<String>,
+    /// The net's path, or a list as text ({a, b}). Set by parse.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub net: String,
+    /// The paths it routes out, most significant first. Set by parse.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub parts: Vec<String>,
+}
+
+impl TestPoint {
+    /// Its pins, most significant bit first.
+    pub fn pins(&self) -> Vec<String> {
+        match &self.pin {
+            PinSpec::One(p) => vec![p.clone()],
+            PinSpec::List(l) => l.clone(),
+        }
+    }
+}
+
+/// One FPGA pin, or a list of them.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(untagged)]
+pub enum PinSpec {
+    One(String),
+    List(Vec<String>),
+}
+
 /// A net: one path, or a list of one-bit nets and pins combined.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(untagged)]
@@ -253,6 +308,11 @@ pub fn parse(text: &str) -> Result<DebugConfig, String> {
     for o in &mut config.drive {
         o.parts = parts(&mut o.net, &o.spec, &o.name)?;
     }
+    for t in &mut config.test_point {
+        // A test point's list needs no name: its default, the list, is shown as is.
+        let name = t.name.clone().or(Some(String::new()));
+        t.parts = parts(&mut t.net, &t.spec, &name)?;
+    }
     for (key, present) in [
         ("trigger", config.trigger.is_some()),
         ("count", config.count.is_some()),
@@ -277,9 +337,10 @@ pub fn parse(text: &str) -> Result<DebugConfig, String> {
             );
         }
     }
-    if config.watch.is_empty() && config.drive.is_empty() {
-        return Err("The file names no nets: add some to watch or drive.".into());
+    if config.watch.is_empty() && config.drive.is_empty() && config.test_point.is_empty() {
+        return Err("The file names no nets: add some to watch, drive or test_point.".into());
     }
+    check_test_points(&config.test_point)?;
     for p in config
         .watch
         .iter()
@@ -333,6 +394,54 @@ pub fn parse(text: &str) -> Result<DebugConfig, String> {
         return Err(format!("clock_mhz {mhz} isn't a clock frequency."));
     }
     Ok(config)
+}
+
+/// What parse can check of the test points without the design: their nets,
+/// names and pins.
+fn check_test_points(test_points: &[TestPoint]) -> Result<(), String> {
+    let mut names = std::collections::BTreeSet::new();
+    let mut pins = std::collections::BTreeMap::new();
+    for t in test_points {
+        for p in &t.parts {
+            check_net(p)?;
+            if p.starts_with("pin.") {
+                return Err(format!(
+                    "test point {}: {p} is a package pin, which is on a pin already: a test point names a net inside the design.",
+                    t.net
+                ));
+            }
+        }
+        let host = t.name.as_deref().unwrap_or(&t.net);
+        if host.is_empty() {
+            return Err(format!("The name of test point {:?} is empty.", t.net));
+        }
+        if !names.insert(host.to_string()) {
+            return Err(format!(
+                "Two test point entries are named {host:?}: give one of them another name, or remove it."
+            ));
+        }
+        let list = t.pins();
+        if list.is_empty() {
+            return Err(format!("test point {host}: pin names no pins."));
+        }
+        for pin in list {
+            let pin = pin.trim().to_string();
+            if pin.is_empty() || pin.chars().any(|c| c.is_whitespace() || c == '"') {
+                return Err(format!("test point {host}: {pin:?} isn't an FPGA pin."));
+            }
+            if let Some(other) = pins.insert(pin.clone(), host.to_string()) {
+                return Err(format!(
+                    "Pin {pin} is in test point {other} and test point {host}: give each test point its own pins."
+                ));
+            }
+        }
+        if let Some(io) = &t.io_standard
+            && (io.is_empty() || io.chars().any(|c| !c.is_ascii_alphanumeric() && c != '_'))
+        {
+            return Err(format!("test point {host}: {io:?} isn't an I/O standard."));
+        }
+    }
+    Ok(())
 }
 
 /// A watch or drive entry's paths, from its net.
@@ -618,5 +727,34 @@ name = "two_pins"
             on_disk == schema_json(),
             "schemas/logix-debug-v1.json is out of date: run UPDATE_SCHEMA=1 cargo test schema_file"
         );
+    }
+
+    #[test]
+    fn reads_and_checks_test_points() {
+        let base = r#""clock":"c","uplink":{"kind":"uart","resource":"uart"}"#;
+        let c = parse_json(&format!(
+            r#"{{{base},"test_point":[{{"net":"main.a","pin":"10"}},{{"net":["main.b","main.c"],"pin":["11","12"],"io_standard":"LVCMOS33"}}]}}"#
+        ))
+        .unwrap();
+        assert_eq!(c.test_point.len(), 2);
+        assert_eq!(c.test_point[0].pins(), ["10"]);
+        assert_eq!(c.test_point[1].parts, ["main.b", "main.c"]);
+        assert_eq!(c.test_point[1].io_standard.as_deref(), Some("LVCMOS33"));
+        for (test_points, says) in [
+            (r#"[{"net":"pin.3","pin":"10"}]"#, "package pin"),
+            (
+                r#"[{"net":"main.a","pin":"10"},{"net":"main.b","pin":"10"}]"#,
+                "10",
+            ),
+            (r#"[{"net":"main.a","pin":[]}]"#, "pin"),
+            (
+                r#"[{"net":"main.a","pin":"10","io_standard":"3.3 V"}]"#,
+                "isn't an I/O standard",
+            ),
+            (r#"[{"net":"main.a","pin":"10","speed":1}]"#, "speed"),
+        ] {
+            let e = parse_json(&format!(r#"{{{base},"test_point":{test_points}}}"#)).unwrap_err();
+            assert!(e.contains(says), "{test_points}: {e}");
+        }
     }
 }

@@ -130,6 +130,10 @@ pub struct DebugMap {
     pub drive: Vec<MapDrive>,
     /// The nets the debugger reads, in read-space order.
     pub watch: Vec<MapWatch>,
+    /// The nets the debug build routes to board pins (test points), each with
+    /// its pins.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub test_point: Vec<MapTestPoint>,
     /// The debug file's panel settings, for the panel to start with. Not
     /// part of the build ID.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -179,6 +183,25 @@ pub struct MapDrive {
     pub color: Option<String>,
     /// Its bit in the override enables.
     pub enable_bit: usize,
+}
+
+/// A net routed to board pins.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MapTestPoint {
+    /// The host's name for it.
+    pub name: String,
+    /// The net, or a combined bus's list, as for watched nets.
+    pub net: String,
+    /// A combined bus's members, most significant first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<String>,
+    pub width: usize,
+    /// Its FPGA pins, one per bit, the most significant bit's first.
+    pub pins: Vec<String>,
+    /// The pins' I/O standard, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub io_standard: Option<String>,
 }
 
 impl DebugMap {

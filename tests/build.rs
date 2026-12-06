@@ -1967,3 +1967,91 @@ async fn a_debug_build_that_doesnt_fit_says_so() {
     // nextpnr's own words stay in the details.
     assert!(err.details.contains("ICESTORM_RAM"), "{}", err.details);
 }
+
+/// Test points: nets routed to free board pins, for a scope or a logic analyzer.
+#[tokio::test]
+async fn a_debug_build_routes_test_points_to_pins() {
+    let state = engine().await;
+    let (_tmp, src) = project();
+    std::fs::write(src.join("main.v"), HALF_CLOCK).unwrap();
+    let debug = |test_points: &str| {
+        std::fs::write(
+            src.join("debug.toml"),
+            format!(
+                "clock = \"CLK\"\nuplink = {{ kind = \"uart\", resource = \"uart\", baud = 115200 }}\n\n[[watch]]\nnet = \"main.cnt\"\n{test_points}"
+            ),
+        )
+        .unwrap();
+        build_it(
+            &state,
+            &src,
+            json!({
+                "debug_file": "debug.toml",
+                "build_folder": src.join("_build_debug"),
+            }),
+        )
+    };
+
+    // A pin the design uses, the debugger's UART, or a pin per bit missing.
+    for (test_points, says) in [
+        (
+            "[[test_point]]\nnet = \"main.half\"\npin = \"45\"\n",
+            "is the design's LED0",
+        ),
+        (
+            "[[test_point]]\nnet = \"main.half\"\npin = \"61\"\n",
+            "is the debugger's UART",
+        ),
+        (
+            "[[test_point]]\nnet = \"main.wide\"\npin = \"43\"\n",
+            "is 2 bits and names 1 pin",
+        ),
+    ] {
+        let err = debug(test_points).await.expect_err(test_points);
+        assert!(err.message.contains(says), "{test_points}: {}", err.message);
+    }
+
+    let out = debug(
+        "[[test_point]]\nnet = \"main.wide\"\npin = [\"43\", \"42\"]\n\n[[test_point]]\nnet = \"main.half\"\nname = \"half\"\npin = \"41\"\n",
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the debug build failed: {e:?}"));
+    let info = out.debug.expect("a debug build says what it inserted");
+    let test_points: Vec<_> = info
+        .test_point
+        .iter()
+        .map(|t| (t.net.as_str(), t.width, t.pins.join(" ")))
+        .collect();
+    assert_eq!(
+        test_points,
+        [
+            ("main.wide", 2, "43 42".to_string()),
+            ("main.half", 1, "41".to_string())
+        ]
+    );
+    let dir = src.join("_build_debug/debug_src");
+    let top = std::fs::read_to_string(dir.join("debug_top.v")).unwrap();
+    assert!(
+        top.contains("output logix_test_point_2; // test point, pin 41"),
+        "{top}"
+    );
+    assert!(
+        top.contains("assign logix_test_point_0 = logix_dbg_net"),
+        "{top}"
+    );
+    assert!(top.contains("[1];"), "{top}");
+    let pcf = std::fs::read_to_string(dir.join("debug.pcf")).unwrap();
+    for line in [
+        "set_io logix_test_point_0 43",
+        "set_io logix_test_point_1 42",
+        "set_io logix_test_point_2 41",
+    ] {
+        assert!(pcf.contains(line), "{pcf}");
+    }
+    let map: Value = serde_json::from_str(
+        &std::fs::read_to_string(src.join("_build_debug").join(&info.debug_map)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(map["test_point"][1]["name"], "half");
+    assert_eq!(map["test_point"][0]["pins"], json!(["43", "42"]));
+}
