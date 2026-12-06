@@ -1775,6 +1775,63 @@ async fn a_debug_build_takes_the_nets_list_nets_offers() {
 /// A debug build that doesn't fit says so in plain words: the Alhambra II
 /// area test (tests/designs/area-test) fills every RAM block, and the
 /// debugger needs one for its buffer.
+/// The blinky of tests/designs/blinky-*, with an internal net to drive.
+const DEBUG_BLINKY: &str = r#"module main(input CLK, output LED0);
+  reg [23:0] count = 0;
+  always @(posedge CLK) count <= count + 1;
+  wire blink = count[23];
+  assign LED0 = blink;
+endmodule
+"#;
+
+/// R13: the debugger builds on every toolchain, with no per-family code:
+/// a debug build of each family's blinky (tests/designs/blinky-*) on its
+/// board, watching the counter and driving an internal net, through the board's own
+/// UART bridge. Build only: hardware tests are separate.
+#[tokio::test]
+async fn a_debug_build_works_on_every_family() {
+    let state = engine().await;
+    for (design, board, constraints) in [
+        ("blinky-ecp5", "icesugar-pro", "main.lpf"),
+        ("blinky-gowin", "sipeed-tang-nano-9k", "main.cst"),
+        ("blinky-xilinx", "arty-a7-35t", "main.xdc"),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = dunce::canonicalize(tmp.path()).unwrap();
+        let from = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/designs")
+            .join(design);
+        std::fs::copy(from.join(constraints), src.join(constraints)).unwrap();
+        std::fs::write(src.join("main.v"), DEBUG_BLINKY).unwrap();
+        std::fs::write(
+            src.join("debug.toml"),
+            "clock = \"CLK\"\nuplink = { kind = \"uart\", resource = \"uart\", baud = 115200 }\n\n[[watch]]\nnet = \"main.count\"\n\n[[drive]]\nnet = \"main.blink\"\n",
+        )
+        .unwrap();
+        let out = build_it(
+            &state,
+            &src,
+            json!({
+                "board": board,
+                "constraint_file": constraints,
+                "debug_file": "debug.toml",
+                "build_folder": src.join("_build_debug"),
+            }),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{board}: the debug build failed: {e:?}"));
+        let debug = out.debug.expect("a debug build says what it inserted");
+        assert_eq!(debug.watch.len(), 1, "{board}");
+        assert_eq!(debug.drive.len(), 1, "{board}");
+        assert!(
+            debug.debugger.luts > 0,
+            "{board}: {}",
+            debug.debugger.report
+        );
+        assert!(src.join("_build_debug/debug_map.json").exists(), "{board}");
+    }
+}
+
 /// A design whose logic runs on an internal clock, half the board's.
 const HALF_CLOCK: &str = r#"module main(input CLK, output LED0, output LED1);
   reg half = 0;
