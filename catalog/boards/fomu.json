@@ -7,11 +7,7 @@
       "selector": {"connection": "bootloader", "memory": "flash"},
       "programmer": "dfu-util",
       "args": "-d ${VID}:${PID} -p ${USB_PATH} -a 0 -D ${BITSTREAM}",
-      "usb": {
-        "vid": "1209",
-        "pid": "5bf0",
-        "product_regex": "^Fomu Hacker running DFU Bootloader v1.8.8"
-      },
+      "usb": {"vid": "1209", "pid": "5bf0", "product_regex": "^Fomu PVT running DFU Bootloader"},
       "tested": true,
       "user_notes": "Programming through the USB bootloader needs the board in its bootloader (DFU) mode; on many boards, hold its button while plugging it in.",
       "maintainer_notes": "Memory flash: Fomu's bootloader (foboot) stores the design in flash, but the board starts its bootloader at power-up, so whether the design comes back by itself is to check on hardware."
@@ -53,15 +49,16 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "F4", "mhz": 48},
-    "rgb_led": {
+    "clki": {"type": "clock", "pin": "F4", "mhz": 48},
+    "rgb": {
       "type": "rgb_led",
       "red": "B5",
-      "green": "C5",
-      "blue": "A5",
+      "green": "A5",
+      "blue": "C5",
       "active": "low",
+      "source": {"kind": "maker", "ref": "github.com/im-tomu/fomu-workshop blink.v (PVT)"},
       "ai_hints": [
-        "Wired to the FPGA's RGB LED driver pads: red RGB1, green RGB2, blue RGB0.",
+        "Wired to the FPGA's RGB LED driver pads: red RGB1, green RGB0, blue RGB2.",
         "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
       ]
     }

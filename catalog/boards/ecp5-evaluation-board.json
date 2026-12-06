@@ -29,7 +29,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "clk_12mhz": {
       "type": "clock",
       "pin": "A10",
       "mhz": 12,
@@ -41,6 +41,63 @@
         }
       ]
     },
-    "led": {"type": "leds", "pins": ["A13"], "active": "low", "io_standard": "LVCMOS25"}
+    "led": {
+      "type": "leds",
+      "pins": ["A13", "A12", "B19", "A18", "B18", "C17", "A17", "B17"],
+      "active": "low",
+      "io_standard": "LVCMOS25",
+      "source": {
+        "kind": "maker",
+        "ref": "Lattice FPGA-EB-02017 v1.3, ECP5 Evaluation Board user guide"
+      }
+    },
+    "led0": {"type": "leds", "pins": ["A13"], "active": "low", "io_standard": "LVCMOS25"},
+    "sw5_bank6": {
+      "type": "switches",
+      "pins": ["J1", "H1", "K1"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "Lattice FPGA-EB-02017 v1.3, ECP5 Evaluation Board user guide"
+      }
+    },
+    "sw5_bank1": {
+      "type": "switches",
+      "pins": ["E15", "D16", "B16", "C16", "A16"],
+      "active": "low",
+      "io_standard": "LVCMOS25",
+      "source": {
+        "kind": "maker",
+        "ref": "Lattice FPGA-EB-02017 v1.3, ECP5 Evaluation Board user guide"
+      }
+    },
+    "button_1": {
+      "type": "buttons",
+      "pins": ["P4"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "Lattice FPGA-EB-02017 v1.3, ECP5 Evaluation Board user guide"
+      }
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "P3",
+      "rx": "P2",
+      "usb_interface": 1,
+      "io_standard": "LVCMOS33",
+      "requires": [
+        {
+          "type": "setup",
+          "text": "Fit 0 Ω resistors R34 and R35: the FTDI chip's second port reaches the FPGA only then."
+        }
+      ],
+      "source": {
+        "kind": "maker",
+        "ref": "Lattice FPGA-EB-02017 v1.3, ECP5 Evaluation Board user guide"
+      }
+    }
   }
 }

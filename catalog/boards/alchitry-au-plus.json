@@ -21,7 +21,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "clk": {
       "type": "clock",
       "pin": "N14",
       "mhz": 100,
@@ -31,7 +31,7 @@
         "ref": "github.com/alchitry/Alchitry-Labs-V2 (the same pinout as the Au, ftg256)"
       }
     },
-    "leds": {
+    "led": {
       "type": "leds",
       "pins": ["K13", "K12", "L14", "L13", "M16", "M14", "M12", "N16"],
       "active": "high",
@@ -40,6 +40,25 @@
         "kind": "maker",
         "ref": "github.com/alchitry/Alchitry-Labs-V2 (the same pinout as the Au, ftg256)"
       }
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "P16",
+      "rx": "P15",
+      "usb_interface": 1,
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/alchitry/Alchitry-Labs-V2 AuPin.kt (USB_TX, USB_RX)"
+      },
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the USB-C cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+    },
+    "reset": {
+      "type": "buttons",
+      "pins": ["P6"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "SparkFun alchitry_au_sch_update-2.pdf"}
     }
   }
 }

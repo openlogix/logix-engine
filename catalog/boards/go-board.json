@@ -12,7 +12,29 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "15", "mhz": 25},
-    "leds": {"type": "leds", "pins": ["56", "57", "59", "60"], "active": "high"}
+    "clk": {"type": "clock", "pin": "15", "mhz": 25},
+    "led": {"type": "leds", "pins": ["56", "57", "59", "60"], "active": "high"},
+    "uart": {
+      "type": "uart",
+      "tx": "74",
+      "rx": "73",
+      "usb_interface": 1,
+      "source": {
+        "kind": "amaranth",
+        "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/nandland_go.py @ f270d210e36b"
+      },
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the micro-USB cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+    },
+    "sw": {
+      "type": "buttons",
+      "pins": ["53", "51", "54", "52"],
+      "active": "high",
+      "source": {"kind": "maker", "ref": "Nandland Go Board pin file"}
+    },
+    "pmod": {
+      "type": "pmod",
+      "pins": ["65", "64", "63", "62", "78", "79", "80", "81"],
+      "source": {"kind": "maker", "ref": "Nandland Go Board pin file"}
+    }
   }
 }

@@ -20,7 +20,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "clk": {
       "type": "clock",
       "pin": "Y18",
       "mhz": 50,

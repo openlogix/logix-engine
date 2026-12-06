@@ -23,6 +23,62 @@
         "Wired to the FPGA's RGB LED driver pads: red RGB2, green RGB0, blue RGB1.",
         "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
       ]
+    },
+    "clk": {
+      "type": "clock",
+      "pin": "35",
+      "mhz": 12,
+      "source": {
+        "kind": "schematic",
+        "ref": "tinyvision-ai-inc pico-ice Rev3 schematic; pico-ice-sdk"
+      },
+      "ai_hints": [
+        "The clock comes from the RP2040 (GPIO24); its default firmware starts it at 12 MHz."
+      ]
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "25",
+      "rx": "27",
+      "source": {
+        "kind": "schematic",
+        "ref": "tinyvision-ai-inc pico-ice Rev3 schematic; pico-ice-sdk"
+      },
+      "user_notes": "Bridged to USB by the RP2040's default firmware."
+    },
+    "button": {
+      "type": "buttons",
+      "pins": ["10"],
+      "active": "low",
+      "source": {
+        "kind": "schematic",
+        "ref": "tinyvision-ai-inc pico-ice Rev3 schematic; pico-ice-sdk"
+      }
+    },
+    "pmod0": {
+      "type": "pmod",
+      "pins": ["4", "2", "47", "45", "3", "48", "46", "44"],
+      "source": {
+        "kind": "schematic",
+        "ref": "tinyvision-ai-inc pico-ice Rev3 schematic; pico-ice-sdk"
+      }
+    },
+    "pmod1": {
+      "type": "pmod",
+      "pins": ["43", "38", "34", "31", "42", "36", "32", "28"],
+      "source": {
+        "kind": "schematic",
+        "ref": "tinyvision-ai-inc pico-ice Rev3 schematic; pico-ice-sdk"
+      }
+    },
+    "pmod2": {
+      "type": "pmod",
+      "pins": ["27", "25", "21", "19", "26", "23", "20", "18"],
+      "source": {
+        "kind": "schematic",
+        "ref": "tinyvision-ai-inc pico-ice Rev3 schematic; pico-ice-sdk"
+      },
+      "user_notes": "Shared with the RP2040, and holds the UART pins."
     }
   }
 }

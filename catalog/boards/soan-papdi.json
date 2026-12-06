@@ -13,7 +13,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "clk": {
       "type": "clock",
       "pin": "35",
       "mhz": 12,
@@ -22,7 +22,7 @@
         "ref": "The maker's pin diagram, https://soanpapdi.org/downloads/Soan-Papdi-Pin-Diagram.pdf, and its pin file in Icestudio (FPGAwars/icestudio, app/resources/boards/Soan-Papdi/pinout.pcf, by the board's makers, December 2025)."
       }
     },
-    "leds": {
+    "led": {
       "type": "leds",
       "pins": ["31", "32", "34", "36", "37", "44", "45", "46"],
       "active": "high",
@@ -31,7 +31,7 @@
         "ref": "The maker's pin diagram and Icestudio pin file (pins), and https://soanpapdi.org/docs/hardware-overview/ (D7-D0, active high)."
       }
     },
-    "status_leds": {
+    "s": {
       "type": "leds",
       "pins": ["39", "40", "41", "47"],
       "active": "low",
@@ -62,7 +62,7 @@
         "ref": "The maker's pin diagram and Icestudio pin file (pins), and https://soanpapdi.org/docs/icetudio-examples/02-switch-led/ (a slide switch that is on reads 1)."
       }
     },
-    "prog_button": {
+    "prog": {
       "type": "buttons",
       "pins": ["2"],
       "source": {

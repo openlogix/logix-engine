@@ -322,7 +322,7 @@ mod tests {
                     Some(json!([12.0])),
                     Some(json!([12.0]))
                 ),
-                ("leds".into(), No, Some(json!(8)), Some(json!(6))),
+                ("leds".into(), Yes, Some(json!(8)), Some(json!(8))),
             ]
         );
         let texts: Vec<_> = out.aspects.iter().map(|a| a.text.as_str()).collect();
@@ -331,13 +331,13 @@ mod tests {
         assert_eq!(texts[2], "FPGA: ICE40HX4K-TQ144 → ICE40UP5K-SG48.");
         assert_eq!(texts[4], "Same pin file format: .pcf.");
         assert_eq!(texts[6], "Same clock: 12 MHz.");
-        assert_eq!(texts[7], "LEDs: 8 → 6.");
+        assert_eq!(texts[7], "Same number of LEDs: 8.");
     }
 
     #[test]
     fn clocks_and_leds_not_listed_are_unknown() {
-        // The pico-ice's clock comes from its RP2040: no clock listed.
-        let out = cmp(json!({"from_board": "icebreaker", "to_board": "pico-ice"}));
+        // The ODT icyblue feather lists no clock.
+        let out = cmp(json!({"from_board": "icebreaker", "to_board": "odt-icyblue-feather"}));
         let clock = &out.aspects[6];
         assert_eq!(
             (clock.aspect.as_str(), clock.same),
@@ -346,9 +346,10 @@ mod tests {
         assert_eq!(clock.from, None);
         let out = cmp(json!({"from_board": "alhambra-ii", "to_board": "icesugar-pro"}));
         assert_eq!(out.aspects[6].text, "Clock: 12 MHz → 25 MHz.");
-        // A board with none, compared with itself: the same (the pico-ice
-        // has no clock, the Tang Primer 20K Lite no LEDs).
-        let out = cmp(json!({"from_board": "pico-ice", "to_board": "pico-ice"}));
+        // A board with none, compared with itself: the same (the icyblue
+        // feather has no clock, the Tang Primer 20K Lite no LEDs).
+        let out =
+            cmp(json!({"from_board": "odt-icyblue-feather", "to_board": "odt-icyblue-feather"}));
         assert_eq!(out.aspects[6].same, Same::Yes);
         let lite = "sipeed-tang-primer-20k-lite";
         let out = cmp(json!({"from_board": lite, "to_board": lite}));

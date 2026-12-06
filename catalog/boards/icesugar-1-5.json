@@ -14,7 +14,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "clk": {
       "type": "clock",
       "pin": "35",
       "mhz": 12,
@@ -39,7 +39,7 @@
         "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
       ]
     },
-    "switches": {
+    "sw": {
       "type": "switches",
       "pins": ["18", "19", "20", "21"],
       "active": "low",

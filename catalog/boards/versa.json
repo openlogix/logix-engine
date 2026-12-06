@@ -17,7 +17,60 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "P3", "mhz": 100, "io_standard": "LVDS"},
-    "led": {"type": "leds", "pins": ["E16"], "active": "low", "io_standard": "LVCMOS25"}
+    "clk": {"type": "clock", "pin": "P3", "mhz": 100, "io_standard": "LVDS"},
+    "led": {
+      "type": "leds",
+      "pins": ["E16", "D17", "D18", "E18", "F17", "F18", "E17", "F16"],
+      "active": "low",
+      "io_standard": "LVCMOS25",
+      "source": {
+        "kind": "maker",
+        "ref": "Lattice FPGA-EB-02021 rev 2.3, ECP5 Versa Development Board user guide"
+      }
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "A11",
+      "rx": "C11",
+      "usb_interface": 1,
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/lattice_versa_ecp5.py @ a443ff519498"
+      },
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the USB cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+    },
+    "d25": {"type": "leds", "pins": ["E16"], "active": "low", "io_standard": "LVCMOS25"},
+    "sw3_1": {
+      "type": "switches",
+      "pins": ["H2", "K3", "G3", "F2"],
+      "active": "low",
+      "io_standard": "LVCMOS15",
+      "source": {
+        "kind": "maker",
+        "ref": "Lattice FPGA-EB-02021 rev 2.3, ECP5 Versa Development Board user guide"
+      }
+    },
+    "sw3_2": {
+      "type": "switches",
+      "pins": ["J18", "K18", "K19", "K20"],
+      "active": "low",
+      "io_standard": "LVCMOS25",
+      "source": {
+        "kind": "maker",
+        "ref": "Lattice FPGA-EB-02021 rev 2.3, ECP5 Versa Development Board user guide"
+      }
+    },
+    "gsrn": {
+      "type": "buttons",
+      "pins": ["T1"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "Lattice FPGA-EB-02021 rev 2.3, p.6 (SW1 drives GSRN low); pin from litex-hub/litex-boards lattice_versa_ecp5.py and amaranth-boards versa_ecp5.py (rst_n)"
+      },
+      "ai_hints": ["SW1 is also wired to the FPGA's GSRN global reset input."]
+    }
   }
 }

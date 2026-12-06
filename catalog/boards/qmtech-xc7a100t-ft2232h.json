@@ -23,7 +23,7 @@
         "ref": "QMTECH XC7A75T-100T-200T Core Board V01, Test01_led_key example"
       }
     },
-    "leds_n": {
+    "led": {
       "type": "leds",
       "pins": ["T23", "R23"],
       "active": "low",
@@ -32,6 +32,13 @@
         "kind": "maker",
         "ref": "QMTECH XC7A75T-100T-200T Core Board V01, Test01_led_key example"
       }
+    },
+    "key": {
+      "type": "buttons",
+      "pins": ["P4"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "QMTECH XC7A75T-100T-200T Core Board V01 schematic"}
     }
   }
 }

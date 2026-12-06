@@ -12,7 +12,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "clk_12m": {
       "type": "clock",
       "pin": "20",
       "mhz": 12,
@@ -33,6 +33,16 @@
         "Wired to the FPGA's RGB LED driver pads: red RGB2, green RGB0, blue RGB1.",
         "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
       ]
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "14",
+      "rx": "15",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/tinyvision-ai-inc/UPduino-v3.0 v3.01 schematic and upduino.pcf"
+      },
+      "ai_hints": ["UART pins 14 and 15 are also the SPI flash's data lines."]
     }
   }
 }

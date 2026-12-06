@@ -9,7 +9,8 @@
       "args": "--force-terminal-mode --verify -c ft2232 -v --write-flash --file-type bin --busdev-num ${BUS}:${DEV} ${BITSTREAM}",
       "usb": {"vid": "0403", "pid": "6010"},
       "tested": false,
-      "maintainer_notes": "New variant: the RAM variant's command with --write-flash. openFPGALoader writes the SPI flash through the ECP5's JTAG port. Not tried on hardware. Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware."
+      "maintainer_notes": "New variant: the RAM variant's command with --write-flash. openFPGALoader writes the SPI flash through the ECP5's JTAG port. Not tried on hardware. Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware. External adapter (2026-12-06): the r0.2 board has no FTDI chip, only a 6-pin JTAG header and a USB-C port wired to the FPGA (github.com/joshajohnson/ecp5-mini hardware/0.2, KiCad), so this variant's 0403:6010 is an FT2232H adapter on that header.",
+      "user_notes": "Through an FT2232H adapter on the board's JTAG header: the board has no programmer of its own."
     },
     {
       "selector": {"connection": "ft2232h", "memory": "ram"},
@@ -17,11 +18,40 @@
       "args": "--force-terminal-mode --verify -c ft2232 -v --file-type bin --busdev-num ${BUS}:${DEV} ${BITSTREAM}",
       "usb": {"vid": "0403", "pid": "6010"},
       "tested": true,
-      "maintainer_notes": "Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware."
+      "maintainer_notes": "Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware. External adapter (2026-12-06): the r0.2 board has no FTDI chip, only a 6-pin JTAG header and a USB-C port wired to the FPGA (github.com/joshajohnson/ecp5-mini hardware/0.2, KiCad), so this variant's 0403:6010 is an FT2232H adapter on that header.",
+      "user_notes": "Through an FT2232H adapter on the board's JTAG header: the board has no programmer of its own."
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "B9", "mhz": 16, "io_standard": "LVCMOS33"},
-    "leds": {"type": "leds", "pins": ["B1", "B2"], "active": "high", "io_standard": "LVCMOS33"}
+    "clk_16mhz": {
+      "type": "clock",
+      "pin": "B9",
+      "mhz": 16,
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/joshajohnson/ecp5-mini hardware/0.2 (KiCad)"
+      }
+    },
+    "led": {
+      "type": "leds",
+      "pins": ["B1", "B2"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/joshajohnson/ecp5-mini hardware/0.2 (KiCad)"
+      }
+    },
+    "btn_usr": {
+      "type": "buttons",
+      "pins": ["T6"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/joshajohnson/ecp5-mini hardware/0.2 (KiCad)"
+      }
+    }
   }
 }

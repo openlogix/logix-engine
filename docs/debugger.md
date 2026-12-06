@@ -137,7 +137,7 @@ An example, for the iCESugar v1.5:
 
 ```toml
 #:schema https://www.openlogix.org/schemas/logix-debug-v1.json
-clock = "sys_clk"
+clock = "clk"
 
 # The board's UART, by its resource name in the catalog (TX 6, RX 4).
 uplink = { kind = "uart", resource = "uart", baud = 115200 }
@@ -171,7 +171,7 @@ net = "main.u_ctrl.state"
   multi-line Verilog snippet, so files and examples use blocks.
 - `clock`: the one clock the debugger and its UART run on; every watched and
   driven net must be on it. Either a top-level input port of the design
-  (`sys_clk`, or `main.sys_clk`), whose frequency comes from the board's
+  (`clk`, or `main.clk`), whose frequency comes from the board's
   clock resource when it is that pin, else from `clock_mhz` in the file; or
   an internal one-bit net by its path from the top module, such as a PLL's
   output (`main.u_pll.clk_out`; since 2026-12-04), which needs `clock_mhz`

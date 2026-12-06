@@ -20,14 +20,14 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "clk": {
       "type": "clock",
       "pin": "K4",
       "mhz": 25,
       "io_standard": "LVCMOS33",
       "source": {
-        "kind": "user",
-        "ref": "github.com/wuxx/Colorlight-FPGA-Projects, i9plus v6.1 blinky.xdc"
+        "kind": "maker",
+        "ref": "github.com/wuxx/Colorlight-FPGA-Projects colorlight_i9plus_v6.1.md"
       }
     },
     "led": {
@@ -36,8 +36,18 @@
       "active": "high",
       "io_standard": "LVCMOS33",
       "source": {
-        "kind": "user",
-        "ref": "github.com/wuxx/Colorlight-FPGA-Projects, i9plus v6.1 blinky.xdc"
+        "kind": "maker",
+        "ref": "github.com/wuxx/Colorlight-FPGA-Projects colorlight_i9plus_v6.1.md"
+      }
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "R3",
+      "rx": "M3",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/wuxx/Colorlight-FPGA-Projects i9plus-extboard.pdf"
       }
     }
   }

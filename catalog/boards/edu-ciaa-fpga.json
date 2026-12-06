@@ -12,7 +12,36 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "94", "mhz": 12},
-    "led": {"type": "leds", "pins": ["1"], "active": "high"}
+    "clk": {"type": "clock", "pin": "94", "mhz": 12},
+    "led": {
+      "type": "leds",
+      "pins": ["1", "2", "3", "4"],
+      "active": "high",
+      "source": {"kind": "schematic", "ref": "EDU-CIAA-FPGA schematic (github.com/ciaa/Hardware)"}
+    },
+    "led1": {"type": "leds", "pins": ["1"], "active": "high"},
+    "boton": {
+      "type": "buttons",
+      "pins": ["31", "32", "33", "34"],
+      "active": "low",
+      "source": {"kind": "schematic", "ref": "EDU-CIAA-FPGA schematic (github.com/ciaa/Hardware)"}
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "56",
+      "rx": "55",
+      "usb_interface": 1,
+      "source": {"kind": "schematic", "ref": "EDU-CIAA-FPGA schematic (github.com/ciaa/Hardware)"}
+    },
+    "j5": {
+      "type": "pmod",
+      "pins": ["16", "15", "12", "11", "10", "9", "8", "7"],
+      "source": {"kind": "schematic", "ref": "EDU-CIAA-FPGA schematic (github.com/ciaa/Hardware)"}
+    },
+    "j6": {
+      "type": "pmod",
+      "pins": ["24", "23", "22", "21", "20", "19", "18", "17"],
+      "source": {"kind": "schematic", "ref": "EDU-CIAA-FPGA schematic (github.com/ciaa/Hardware)"}
+    }
   }
 }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://www.openlogix.org/schemas/logix-board-v1.json",
-  "name": "butterstick r1.0",
+  "name": "ButterStick r1.0",
   "fpga_id": "lfe5um5g-85f-8bg381c",
   "variants": [
     {
@@ -29,7 +29,16 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "B12", "mhz": 30, "io_standard": "LVCMOS33"},
+    "clk_in": {
+      "type": "clock",
+      "pin": "B12",
+      "mhz": 30,
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/gregdavill/butterstick hardware/ButterStick_r1.0/FPGA-MISC.kicad_sch"
+      }
+    },
     "leds": {
       "type": "led_matrix",
       "leds": ["C13", "D12", "U2", "T3", "D13", "E13", "C16"],
@@ -40,6 +49,17 @@
         "kind": "schematic",
         "ref": "ButterStick r1.0a schematic, sheets IO-LEDS and FPGA bank pins"
       }
+    },
+    "btn": {
+      "type": "buttons",
+      "pins": ["U16", "T17"],
+      "active": "low",
+      "io_standard": "SSTL135",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/gregdavill/butterstick hardware/ButterStick_r1.0/FPGA-MISC.kicad_sch"
+      },
+      "user_notes": "On the DDR3L bank, at 1.35 V."
     }
   }
 }

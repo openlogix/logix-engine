@@ -14,7 +14,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "52", "mhz": 27, "io_standard": "LVCMOS33"},
+    "clk": {"type": "clock", "pin": "52", "mhz": 27, "io_standard": "LVCMOS33"},
     "led": {"type": "leds", "pins": ["10"], "active": "low"},
     "uart": {
       "type": "uart",
@@ -28,6 +28,13 @@
         "Use 9600 baud for this UART, in the design and the host's serial settings.",
         "On macOS the BL702 stays at 9600 whatever speed is asked: other speeds give garbage."
       ]
+    },
+    "buttons": {
+      "type": "buttons",
+      "pins": ["3", "4"],
+      "active": "low",
+      "io_standard": "LVCMOS18",
+      "source": {"kind": "schematic", "ref": "Sipeed Tang Nano 9K schematic"}
     }
   }
 }

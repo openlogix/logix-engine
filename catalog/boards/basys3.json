@@ -21,8 +21,17 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "W5", "mhz": 100, "io_standard": "LVCMOS33"},
-    "leds": {
+    "clk": {
+      "type": "clock",
+      "pin": "W5",
+      "mhz": 100,
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Basys-3-Master.xdc @ c8644a9"
+      }
+    },
+    "ld": {
       "type": "leds",
       "pins": [
         "U16",
@@ -43,7 +52,93 @@
         "L1"
       ],
       "active": "high",
-      "io_standard": "LVCMOS33"
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Basys-3-Master.xdc @ c8644a9"
+      }
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "A18",
+      "rx": "B18",
+      "usb_interface": 1,
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "maker", "ref": "github.com/Digilent/digilent-xdc Basys-3-Master.xdc"},
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the micro-USB cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+    },
+    "sw": {
+      "type": "switches",
+      "pins": [
+        "V17",
+        "V16",
+        "W16",
+        "W17",
+        "W15",
+        "V15",
+        "W14",
+        "W13",
+        "V2",
+        "T3",
+        "T2",
+        "R3",
+        "W2",
+        "U1",
+        "T1",
+        "R2"
+      ],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Basys-3-Master.xdc @ c8644a9"
+      }
+    },
+    "btn": {
+      "type": "buttons",
+      "pins": ["U18", "T18", "W19", "T17", "U17"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Basys-3-Master.xdc @ c8644a9"
+      }
+    },
+    "ja": {
+      "type": "pmod",
+      "pins": ["J1", "L2", "J2", "G2", "H1", "K2", "H2", "G3"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Basys-3-Master.xdc @ c8644a9"
+      }
+    },
+    "jb": {
+      "type": "pmod",
+      "pins": ["A14", "A16", "B15", "B16", "A15", "A17", "C15", "C16"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Basys-3-Master.xdc @ c8644a9"
+      }
+    },
+    "jc": {
+      "type": "pmod",
+      "pins": ["K17", "M18", "N17", "P18", "L17", "M19", "P17", "R18"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Basys-3-Master.xdc @ c8644a9"
+      }
+    },
+    "jxadc": {
+      "type": "pmod",
+      "pins": ["J3", "L3", "M2", "N2", "K3", "M3", "M1", "N1"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Basys-3-Master.xdc @ c8644a9"
+      }
     }
   }
 }

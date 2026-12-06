@@ -13,12 +13,33 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "Y18", "mhz": 50, "io_standard": "LVCMOS33"},
-    "leds_n": {
+    "clk": {"type": "clock", "pin": "Y18", "mhz": 50, "io_standard": "LVCMOS33"},
+    "led": {
       "type": "leds",
       "pins": ["F19", "E21", "D20", "C20"],
       "active": "low",
       "io_standard": "LVCMOS33"
+    },
+    "key": {
+      "type": "buttons",
+      "pins": ["M13", "K14", "K13", "L13"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "maker", "ref": "Alinx AX7035 user manual"}
+    },
+    "reset": {
+      "type": "buttons",
+      "pins": ["F20"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "maker", "ref": "Alinx AX7035 user manual"}
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "G16",
+      "rx": "G15",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "maker", "ref": "Alinx AX7035 user manual"}
     }
   }
 }

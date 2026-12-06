@@ -13,11 +13,28 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "P7", "mhz": 100},
-    "leds": {
+    "clk": {"type": "clock", "pin": "P7", "mhz": 100},
+    "led": {
       "type": "leds",
       "pins": ["J11", "K11", "K12", "K14", "L12", "L14", "M12", "N14"],
       "active": "high"
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "M9",
+      "rx": "P14",
+      "usb_interface": 1,
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/alchitry/Alchitry-Labs-V2 CuPin.kt (USB_TX, USB_RX)"
+      },
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the USB-C cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+    },
+    "reset": {
+      "type": "buttons",
+      "pins": ["P8"],
+      "active": "low",
+      "source": {"kind": "schematic", "ref": "Alchitry Cu schematic"}
     }
   }
 }

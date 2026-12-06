@@ -1673,8 +1673,12 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&c.boards["alhambra-ii"].resources).unwrap(),
             serde_json::json!({
-                "sys_clk": {"type": "clock", "pin": "49", "mhz": 12.0},
-                "leds": {"type": "leds", "pins": ["45", "44", "43", "42", "41", "39", "38", "37"], "active": "high"},
+                "clk": {"type": "clock", "pin": "49", "mhz": 12.0},
+                "led": {"type": "leds", "pins": ["45", "44", "43", "42", "41", "39", "38", "37"], "active": "high"},
+                "sw": {
+                    "type": "buttons", "pins": ["34", "33"], "active": "high",
+                    "source": {"kind": "schematic", "ref": "github.com/FPGAwars/Alhambra-II-FPGA schematic"}
+                },
                 "uart": {
                     "type": "uart", "tx": "61", "rx": "62", "usb_interface": 1,
                     "source": {"kind": "maker", "ref": "github.com/FPGAwars/Alhambra-II-FPGA examples/picorv32/picosoc/demo.pcf"},
@@ -1683,7 +1687,7 @@ mod tests {
             })
         );
         // A clock that needs a jumper says so.
-        let Resource::Clock(up) = &c.boards["upduino3"].resources["sys_clk"] else {
+        let Resource::Clock(up) = &c.boards["upduino3"].resources["clk_12m"] else {
             panic!("a clock");
         };
         assert_eq!((up.pin.as_str(), up.mhz), ("20", 12.0));
@@ -1743,8 +1747,9 @@ mod tests {
         assert_eq!((m.leds.len(), m.colors.red.as_str()), (7, "T1"));
         assert!(m.source.is_some());
         // The Tang Primer 20K is a board per carrier: only the Dock has LEDs,
-        // the Lite has a clock and four PMODs, from its schematic.
-        assert_eq!(c.boards["sipeed-tang-primer-20k-dock"].resources.len(), 2);
+        // the Lite has a clock, four PMODs, buttons and switches, from its
+        // schematic.
+        assert_eq!(c.boards["sipeed-tang-primer-20k-dock"].resources.len(), 5);
         let lite = &c.boards["sipeed-tang-primer-20k-lite"].resources;
         let types: Vec<_> = lite
             .iter()
@@ -1758,11 +1763,14 @@ mod tests {
         assert_eq!(
             types,
             [
-                ("sys_clk", "clock".into()),
-                ("pmod_j2", "pmod".into()),
-                ("pmod_j6", "pmod".into()),
-                ("pmod_j7", "pmod".into()),
-                ("pmod_j8", "pmod".into()),
+                ("clk", "clock".into()),
+                ("key1", "buttons".into()),
+                ("key2", "buttons".into()),
+                ("sw", "switches".into()),
+                ("j2", "pmod".into()),
+                ("j6", "pmod".into()),
+                ("j7", "pmod".into()),
+                ("j8", "pmod".into()),
             ]
         );
         // ECP5 and Xilinx pin files name an I/O standard: every resource has it.

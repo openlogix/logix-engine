@@ -9,7 +9,7 @@
       "args": "--force-terminal-mode --verify -c ft2232 -v --write-flash --file-type bin --busdev-num ${BUS}:${DEV} ${BITSTREAM}",
       "usb": {"vid": "0403", "pid": "6010"},
       "tested": false,
-      "maintainer_notes": "New variant: the RAM variant's command with --write-flash. openFPGALoader writes the SPI flash through the ECP5's JTAG port. Not tried on hardware. Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware."
+      "maintainer_notes": "New variant: the RAM variant's command with --write-flash. openFPGALoader writes the SPI flash through the ECP5's JTAG port. Not tried on hardware. Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware. External programmer (2026-12-06): the board's own USB port is an FT230X (0403:6015) shared between JTAG and a serial port (FleaFPGA Ohm Quickstart Guide rev 0.12, p.9), so this variant's USB IDs are an external programmer's. No variant for the FT230X yet: its bitbang pin map wasn't found."
     },
     {
       "selector": {"connection": "ft232h", "memory": "flash"},
@@ -17,7 +17,7 @@
       "args": "--force-terminal-mode --verify -c ft232 -v --write-flash --file-type bin --busdev-num ${BUS}:${DEV} ${BITSTREAM}",
       "usb": {"vid": "0403", "pid": "6014"},
       "tested": false,
-      "maintainer_notes": "New variant: the RAM variant's command with --write-flash. openFPGALoader writes the SPI flash through the ECP5's JTAG port. Not tried on hardware. Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware."
+      "maintainer_notes": "New variant: the RAM variant's command with --write-flash. openFPGALoader writes the SPI flash through the ECP5's JTAG port. Not tried on hardware. Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware. External programmer (2026-12-06): the board's own USB port is an FT230X (0403:6015) shared between JTAG and a serial port (FleaFPGA Ohm Quickstart Guide rev 0.12, p.9), so this variant's USB IDs are an external programmer's. No variant for the FT230X yet: its bitbang pin map wasn't found."
     },
     {
       "selector": {"connection": "usb-blaster", "memory": "flash"},
@@ -25,7 +25,7 @@
       "args": "--force-terminal-mode --verify -c usb-blaster -v --write-flash --file-type bin ${BITSTREAM}",
       "usb": {"vid": "09fb", "pid": "6001"},
       "tested": false,
-      "maintainer_notes": "New variant: the RAM variant's command with --write-flash. openFPGALoader writes the SPI flash through the ECP5's JTAG port. Not tried on hardware."
+      "maintainer_notes": "New variant: the RAM variant's command with --write-flash. openFPGALoader writes the SPI flash through the ECP5's JTAG port. Not tried on hardware. External programmer (2026-12-06): the board's own USB port is an FT230X (0403:6015) shared between JTAG and a serial port (FleaFPGA Ohm Quickstart Guide rev 0.12, p.9), so this variant's USB IDs are an external programmer's. No variant for the FT230X yet: its bitbang pin map wasn't found."
     },
     {
       "selector": {"connection": "ft2232h", "memory": "ram"},
@@ -33,7 +33,7 @@
       "args": "--force-terminal-mode --verify -c ft2232 -v --file-type bin --busdev-num ${BUS}:${DEV} ${BITSTREAM}",
       "usb": {"vid": "0403", "pid": "6010"},
       "tested": true,
-      "maintainer_notes": "Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware."
+      "maintainer_notes": "Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware. External programmer (2026-12-06): the board's own USB port is an FT230X (0403:6015) shared between JTAG and a serial port (FleaFPGA Ohm Quickstart Guide rev 0.12, p.9), so this variant's USB IDs are an external programmer's. No variant for the FT230X yet: its bitbang pin map wasn't found."
     },
     {
       "selector": {"connection": "ft232h", "memory": "ram"},
@@ -41,18 +41,31 @@
       "args": "--force-terminal-mode --verify -c ft232 -v --file-type bin --busdev-num ${BUS}:${DEV} ${BITSTREAM}",
       "usb": {"vid": "0403", "pid": "6014"},
       "tested": true,
-      "maintainer_notes": "Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware."
+      "maintainer_notes": "Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware. External programmer (2026-12-06): the board's own USB port is an FT230X (0403:6015) shared between JTAG and a serial port (FleaFPGA Ohm Quickstart Guide rev 0.12, p.9), so this variant's USB IDs are an external programmer's. No variant for the FT230X yet: its bitbang pin map wasn't found."
     },
     {
       "selector": {"connection": "usb-blaster", "memory": "ram"},
       "programmer": "openfpgaloader",
       "args": "--force-terminal-mode --verify -c usb-blaster -v --file-type bin ${BITSTREAM}",
       "usb": {"vid": "09fb", "pid": "6001"},
-      "tested": true
+      "tested": true,
+      "maintainer_notes": "External programmer (2026-12-06): the board's own USB port is an FT230X (0403:6015) shared between JTAG and a serial port (FleaFPGA Ohm Quickstart Guide rev 0.12, p.9), so this variant's USB IDs are an external programmer's. No variant for the FT230X yet: its bitbang pin map wasn't found."
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "H2", "mhz": 25, "io_standard": "LVCMOS25"},
-    "led": {"type": "leds", "pins": ["P2"], "active": "low", "io_standard": "LVCMOS25"}
+    "clk": {
+      "type": "clock",
+      "pin": "H2",
+      "mhz": 25,
+      "io_standard": "LVCMOS25",
+      "source": {"kind": "maker", "ref": "github.com/Basman74/FleaFPGA-Ohm FleaFPGA_Ohm_A5.lpf"}
+    },
+    "stat": {
+      "type": "leds",
+      "pins": ["P2"],
+      "active": "low",
+      "io_standard": "LVCMOS25",
+      "source": {"kind": "maker", "ref": "github.com/Basman74/FleaFPGA-Ohm FleaFPGA_Ohm_A5.lpf"}
+    }
   }
 }

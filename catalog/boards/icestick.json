@@ -17,7 +17,23 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "21", "mhz": 12},
-    "leds": {"type": "leds", "pins": ["99", "98", "97", "96", "95"], "active": "high"}
+    "clk": {"type": "clock", "pin": "21", "mhz": 12},
+    "led": {"type": "leds", "pins": ["99", "98", "97", "96", "95"], "active": "high"},
+    "uart": {
+      "type": "uart",
+      "tx": "8",
+      "rx": "9",
+      "usb_interface": 1,
+      "source": {
+        "kind": "amaranth",
+        "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/icestick.py @ f270d210e36b"
+      },
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the USB plug: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+    },
+    "j2": {
+      "type": "pmod",
+      "pins": ["78", "79", "80", "81", "87", "88", "90", "91"],
+      "source": {"kind": "maker", "ref": "Lattice iCEstick user guide"}
+    }
   }
 }

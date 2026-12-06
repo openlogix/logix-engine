@@ -13,7 +13,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "52", "mhz": 27, "io_standard": "LVCMOS33"},
+    "clk_27mhz": {"type": "clock", "pin": "52", "mhz": 27, "io_standard": "LVCMOS33"},
     "led": {"type": "leds", "pins": ["10"], "active": "low", "io_standard": "LVCMOS33"}
   }
 }

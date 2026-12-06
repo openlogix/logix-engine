@@ -13,7 +13,29 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "52", "mhz": 27, "io_standard": "LVCMOS33"},
-    "led": {"type": "leds", "pins": ["16"], "active": "low", "io_standard": "LVCMOS33"}
+    "clk_27mhz": {"type": "clock", "pin": "52", "mhz": 27, "io_standard": "LVCMOS33"},
+    "led": {
+      "type": "leds",
+      "pins": ["10", "11", "13", "14", "15", "16"],
+      "active": "low",
+      "io_standard": "LVCMOS18",
+      "source": {"kind": "schematic", "ref": "BRS-100-GW1NR9_Schematic.pdf rev 1.0"}
+    },
+    "led6": {"type": "leds", "pins": ["16"], "active": "low", "io_standard": "LVCMOS18"},
+    "s": {
+      "type": "buttons",
+      "pins": ["3", "4"],
+      "active": "low",
+      "io_standard": "LVCMOS18",
+      "source": {"kind": "schematic", "ref": "BRS-100-GW1NR9_Schematic.pdf rev 1.0"},
+      "ai_hints": ["The button on pin 4 is also the FPGA's JTAG_SEL pin."]
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "17",
+      "rx": "18",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "BRS-100-GW1NR9_Schematic.pdf rev 1.0"}
+    }
   }
 }

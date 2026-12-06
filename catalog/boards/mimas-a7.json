@@ -21,7 +21,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "clk": {
       "type": "clock",
       "pin": "H4",
       "mhz": 100,
@@ -31,7 +31,7 @@
         "ref": "Numato Mimas A7 XDC file (the same pins on revisions V2 and V3)"
       }
     },
-    "leds": {
+    "led": {
       "type": "leds",
       "pins": ["K17", "J17", "L14", "L15", "L16", "K16", "M15", "M16"],
       "active": "high",
@@ -40,6 +40,35 @@
         "kind": "maker",
         "ref": "Numato Mimas A7 XDC file (the same pins on revisions V2 and V3)"
       }
+    },
+    "s": {
+      "type": "buttons",
+      "pins": ["P20", "P19", "P17", "N17"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "Numato MimasA7_V3.1_Sch.pdf"}
+    },
+    "sw": {
+      "type": "switches",
+      "pins": ["B21", "A21", "E22", "D22", "E21", "D21", "G21", "G22"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "Numato MimasA7_V3.1_Sch.pdf"}
+    },
+    "reset": {
+      "type": "buttons",
+      "pins": ["M2"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "Numato MimasA7_V3.1_Sch.pdf"}
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "Y21",
+      "rx": "Y22",
+      "usb_interface": 0,
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "Numato MimasA7_V3.1_Sch.pdf"}
     }
   }
 }

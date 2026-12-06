@@ -12,7 +12,20 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "52", "mhz": 25},
-    "leds": {"type": "leds", "pins": ["41", "39", "38", "37"], "active": "high"}
+    "clk_25mhz": {"type": "clock", "pin": "52", "mhz": 25},
+    "led": {"type": "leds", "pins": ["41", "39", "38", "37"], "active": "high"},
+    "reset_btn": {
+      "type": "buttons",
+      "pins": ["49"],
+      "active": "low",
+      "source": {"kind": "schematic", "ref": "Theta Machines ETH4K schematic"}
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "61",
+      "rx": "62",
+      "usb_interface": 1,
+      "source": {"kind": "schematic", "ref": "Theta Machines ETH4K schematic"}
+    }
   }
 }

@@ -13,5 +13,26 @@
       "maintainer_notes": "Programmed with iceprog through its FTDI FT232H chip, as the board maker's examples do (github.com/skerr92/ice5lp4k_examples). It was defined with icesprog, which can only reach MuseLab's iCELink, not an FTDI chip. Not tried on hardware."
     }
   ],
-  "resources": {"led": {"type": "leds", "pins": ["2"], "active": "high"}}
+  "resources": {
+    "led2": {"type": "leds", "pins": ["2"], "active": "high"},
+    "rgb_led": {
+      "type": "rgb_led",
+      "red": "41",
+      "green": "40",
+      "blue": "39",
+      "active": "low",
+      "source": {"kind": "schematic", "ref": "ODT iCyBlue Feather schematic"},
+      "ai_hints": [
+        "Wired to the FPGA's RGB LED driver pads: red RGB2, green RGB1, blue RGB0.",
+        "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
+      ]
+    },
+    "led3": {
+      "type": "leds",
+      "pins": ["3"],
+      "active": "high",
+      "source": {"kind": "schematic", "ref": "ODT iCyBlue Feather schematic"}
+    }
+  },
+  "ai_hints": ["No oscillator reaches the FPGA: the board's only 12 MHz crystal is the FT232H's."]
 }

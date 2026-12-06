@@ -17,7 +17,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "35", "mhz": 12},
+    "clk": {"type": "clock", "pin": "35", "mhz": 12},
     "led": {
       "type": "leds",
       "pins": ["41"],
@@ -26,6 +26,31 @@
         "Wired to the FPGA's RGB LED driver pad RGB2.",
         "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
       ]
+    },
+    "rgb_led": {
+      "type": "rgb_led",
+      "red": "41",
+      "green": "40",
+      "blue": "39",
+      "active": "low",
+      "source": {
+        "kind": "amaranth",
+        "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/ice40_up5k_b_evn.py; LiteX"
+      },
+      "ai_hints": [
+        "Wired to the FPGA's RGB LED driver pads: red RGB2, green RGB1, blue RGB0.",
+        "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
+      ]
+    },
+    "sw": {
+      "type": "switches",
+      "pins": ["23", "25", "34", "43"],
+      "active": "low",
+      "source": {
+        "kind": "amaranth",
+        "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/ice40_up5k_b_evn.py; LiteX"
+      },
+      "ai_hints": ["The DIP switches pull to ground when on and have no pull-ups on the board."]
     }
   }
 }

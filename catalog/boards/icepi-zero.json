@@ -7,28 +7,52 @@
       "selector": {"connection": "usb", "memory": "flash"},
       "programmer": "openfpgaloader",
       "args": "--force-terminal-mode --verify -c ft231X --pins=7:3:5:6 -v --write-flash --file-type bin --busdev-num ${BUS}:${DEV} ${BITSTREAM}",
-      "usb": {"vid": "0403", "pid": "6015", "product_regex": "^FT231X USB UART$"},
+      "usb": {"vid": "0403", "pid": "6015", "product_regex": "^(FT231X USB UART|Icepi Zero)$"},
       "tested": false,
-      "maintainer_notes": "New variant: the RAM variant's command with --write-flash. openFPGALoader writes the SPI flash through the ECP5's JTAG port. Not tried on hardware. Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware. USB filter (2026-11-05): the board's FT231XQ keeps its factory name: the maker's README (github.com/cheyao/icepi-zero gateware/README.md, 46f2b32) tells users to pick \"FT231X USB UART\" in the browser's device list, and DIAMOND.md names the FT231XQ. A factory name, so the match is possible, and a ULX3S whose chip was never named matches too.",
+      "maintainer_notes": "New variant: the RAM variant's command with --write-flash. openFPGALoader writes the SPI flash through the ECP5's JTAG port. Not tried on hardware. Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware. USB filter (2026-11-05): the board's FT231XQ keeps its factory name: the maker's README (github.com/cheyao/icepi-zero gateware/README.md, 46f2b32) tells users to pick \"FT231X USB UART\" in the browser's device list, and DIAMOND.md names the FT231XQ. A factory name, so the match is possible, and a ULX3S whose chip was never named matches too. USB filter (2026-12-06): also Icepi Zero, the product name in the maker's FT231X EEPROM file (github.com/cheyao/icepi-zero documentation/Icepi-Zero-FTDI-Chip.xml); boards whose EEPROM wasn't programmed report FT231X USB UART.",
       "user_notes": "Its USB chip reports the chip's factory name, FT231X USB UART, as other boards with that chip may."
     },
     {
       "selector": {"connection": "usb", "memory": "ram"},
       "programmer": "openfpgaloader",
       "args": "--force-terminal-mode --verify -c ft231X --pins=7:3:5:6 -v --file-type bin --busdev-num ${BUS}:${DEV} ${BITSTREAM}",
-      "usb": {"vid": "0403", "pid": "6015", "product_regex": "^FT231X USB UART$"},
+      "usb": {"vid": "0403", "pid": "6015", "product_regex": "^(FT231X USB UART|Icepi Zero)$"},
       "tested": true,
-      "maintainer_notes": "Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware. USB filter (2026-11-05): the board's FT231XQ keeps its factory name: the maker's README (github.com/cheyao/icepi-zero gateware/README.md, 46f2b32) tells users to pick \"FT231X USB UART\" in the browser's device list, and DIAMOND.md names the FT231XQ. A factory name, so the match is possible, and a ULX3S whose chip was never named matches too.",
+      "maintainer_notes": "Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware. USB filter (2026-11-05): the board's FT231XQ keeps its factory name: the maker's README (github.com/cheyao/icepi-zero gateware/README.md, 46f2b32) tells users to pick \"FT231X USB UART\" in the browser's device list, and DIAMOND.md names the FT231XQ. A factory name, so the match is possible, and a ULX3S whose chip was never named matches too. USB filter (2026-12-06): also Icepi Zero, the product name in the maker's FT231X EEPROM file (github.com/cheyao/icepi-zero documentation/Icepi-Zero-FTDI-Chip.xml); boards whose EEPROM wasn't programmed report FT231X USB UART.",
       "user_notes": "Its USB chip reports the chip's factory name, FT231X USB UART, as other boards with that chip may."
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "M1", "mhz": 50, "io_standard": "LVCMOS33"},
-    "leds": {
+    "global_clk": {
+      "type": "clock",
+      "pin": "M1",
+      "mhz": 50,
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "github.com/cheyao/icepi-zero hardware/v1.4 (KiCad)"},
+      "user_notes": "Boards before v1.3 have the clock on M2."
+    },
+    "led": {
       "type": "leds",
       "pins": ["E13", "D14", "E12", "C13", "D13"],
       "active": "high",
-      "io_standard": "LVCMOS33"
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "github.com/cheyao/icepi-zero hardware/v1.4 (KiCad)"}
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "K15",
+      "rx": "K16",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "github.com/cheyao/icepi-zero hardware/v1.4 (KiCad)"},
+      "user_notes": "The on-board FTDI USB serial chip's port, over the USB-C cable."
+    },
+    "button": {
+      "type": "buttons",
+      "pins": ["C4", "C5"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "github.com/cheyao/icepi-zero hardware/v1.4 (KiCad)"},
+      "ai_hints": ["No pull-ups on the board: the maker's pin file turns on the FPGA's."]
     }
   }
 }

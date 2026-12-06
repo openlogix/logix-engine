@@ -13,7 +13,30 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "A9", "mhz": 48, "io_standard": "LVCMOS33"},
-    "led": {"type": "leds", "pins": ["K4"], "active": "low", "io_standard": "LVCMOS33"}
+    "ref_clk": {"type": "clock", "pin": "A9", "mhz": 48, "io_standard": "LVCMOS33"},
+    "led_r": {"type": "leds", "pins": ["K4"], "active": "low", "io_standard": "LVCMOS33"},
+    "rgb_led": {
+      "type": "rgb_led",
+      "red": "K4",
+      "green": "M3",
+      "blue": "J3",
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/orangecrab-fpga/orangecrab-hardware hardware/orangecrab_r0.2.1 (KiCad)"
+      }
+    },
+    "usr_btn": {
+      "type": "buttons",
+      "pins": ["J17"],
+      "active": "low",
+      "io_standard": "SSTL135",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/orangecrab-fpga/orangecrab-hardware hardware/orangecrab_r0.2.1 (KiCad)"
+      },
+      "user_notes": "On the DDR3 bank, at 1.35 V."
+    }
   }
 }

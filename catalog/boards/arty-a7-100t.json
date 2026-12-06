@@ -21,7 +21,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "clk100mhz": {
       "type": "clock",
       "pin": "E3",
       "mhz": 100,
@@ -31,7 +31,7 @@
         "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc (the same pins as the 35T)"
       }
     },
-    "leds": {
+    "ld": {
       "type": "leds",
       "pins": ["H5", "J5", "T9", "T10"],
       "active": "high",
@@ -39,6 +39,129 @@
       "source": {
         "kind": "maker",
         "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc (the same pins as the 35T)"
+      }
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "D10",
+      "rx": "A9",
+      "usb_interface": 1,
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "maker", "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc"},
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the micro-USB cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+    },
+    "sw": {
+      "type": "switches",
+      "pins": ["A8", "C11", "C10", "A10"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9"
+      }
+    },
+    "btn": {
+      "type": "buttons",
+      "pins": ["D9", "C9", "B9", "B8"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9"
+      }
+    },
+    "reset": {
+      "type": "buttons",
+      "pins": ["C2"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9"
+      }
+    },
+    "ld0": {
+      "type": "rgb_led",
+      "red": "G6",
+      "green": "F6",
+      "blue": "E1",
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9"
+      }
+    },
+    "ld1": {
+      "type": "rgb_led",
+      "red": "G3",
+      "green": "J4",
+      "blue": "G4",
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9"
+      }
+    },
+    "ld2": {
+      "type": "rgb_led",
+      "red": "J3",
+      "green": "J2",
+      "blue": "H4",
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9"
+      }
+    },
+    "ld3": {
+      "type": "rgb_led",
+      "red": "K1",
+      "green": "H6",
+      "blue": "K2",
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9"
+      }
+    },
+    "ja": {
+      "type": "pmod",
+      "pins": ["G13", "B11", "A11", "D12", "D13", "B18", "A18", "K16"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9"
+      }
+    },
+    "jb": {
+      "type": "pmod",
+      "pins": ["E15", "E16", "D15", "C15", "J17", "J18", "K15", "J15"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9"
+      }
+    },
+    "jc": {
+      "type": "pmod",
+      "pins": ["U12", "V12", "V10", "V11", "U14", "V14", "T13", "U13"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9"
+      }
+    },
+    "jd": {
+      "type": "pmod",
+      "pins": ["D4", "D3", "F4", "F3", "E2", "D2", "H2", "G2"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9"
       }
     }
   }

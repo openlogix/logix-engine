@@ -13,7 +13,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "sysclk": {
       "type": "clock",
       "pin": "H16",
       "mhz": 125,
@@ -23,7 +23,7 @@
         "ref": "LEDs: github.com/Xilinx/PYNQ base.xdc; 125 MHz PL clock on H16: PYNQ-Z1 reference manual"
       }
     },
-    "leds": {
+    "ld": {
       "type": "leds",
       "pins": ["R14", "P14", "N16", "M14"],
       "active": "high",
@@ -31,6 +31,68 @@
       "source": {
         "kind": "maker",
         "ref": "LEDs: github.com/Xilinx/PYNQ base.xdc; 125 MHz PL clock on H16: PYNQ-Z1 reference manual"
+      }
+    },
+    "sw": {
+      "type": "switches",
+      "pins": ["M20", "M19"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Xilinx/PYNQ v3.0.1 base.xdc; Digilent PYNQ-Z1_C.xdc"
+      }
+    },
+    "btn": {
+      "type": "buttons",
+      "pins": ["D19", "D20", "L20", "L19"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Xilinx/PYNQ v3.0.1 base.xdc; Digilent PYNQ-Z1_C.xdc"
+      }
+    },
+    "ld4": {
+      "type": "rgb_led",
+      "red": "N15",
+      "green": "G17",
+      "blue": "L15",
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Xilinx/PYNQ v3.0.1 base.xdc; Digilent PYNQ-Z1_C.xdc"
+      }
+    },
+    "ld5": {
+      "type": "rgb_led",
+      "red": "M15",
+      "green": "L14",
+      "blue": "G14",
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Xilinx/PYNQ v3.0.1 base.xdc; Digilent PYNQ-Z1_C.xdc"
+      }
+    },
+    "ja": {
+      "type": "pmod",
+      "pins": ["Y18", "Y19", "Y16", "Y17", "U18", "U19", "W18", "W19"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Xilinx/PYNQ v3.0.1 base.xdc; Digilent PYNQ-Z1_C.xdc"
+      }
+    },
+    "jb": {
+      "type": "pmod",
+      "pins": ["W14", "Y14", "T11", "T10", "V16", "W16", "V12", "W13"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Xilinx/PYNQ v3.0.1 base.xdc; Digilent PYNQ-Z1_C.xdc"
       }
     }
   }

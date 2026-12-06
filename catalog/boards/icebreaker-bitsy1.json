@@ -13,7 +13,33 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "35", "mhz": 12},
-    "led": {"type": "leds", "pins": ["25"], "active": "low"}
+    "clk": {"type": "clock", "pin": "35", "mhz": 12},
+    "led": {"type": "leds", "pins": ["25"], "active": "low"},
+    "leds": {
+      "type": "leds",
+      "pins": ["25", "6"],
+      "active": "low",
+      "source": {"kind": "schematic", "ref": "iCEBreaker Bitsy schematic v1.1a and pcf"},
+      "user_notes": "Red, then green.",
+      "ai_hints": ["Green LED pin 6 is also the PSRAM chip select (jumper JP2)."]
+    },
+    "btn": {
+      "type": "buttons",
+      "pins": ["2"],
+      "active": "low",
+      "source": {"kind": "schematic", "ref": "iCEBreaker Bitsy schematic v1.1a and pcf"}
+    },
+    "rgb_led": {
+      "type": "rgb_led",
+      "red": "39",
+      "green": "40",
+      "blue": "41",
+      "active": "low",
+      "source": {"kind": "schematic", "ref": "iCEBreaker Bitsy schematic v1.1a and pcf"},
+      "ai_hints": [
+        "Wired to the FPGA's RGB LED driver pads: red RGB0, green RGB1, blue RGB2.",
+        "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
+      ]
+    }
   }
 }

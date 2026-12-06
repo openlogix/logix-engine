@@ -13,7 +13,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "gclk": {
       "type": "clock",
       "pin": "Y9",
       "mhz": 100,
@@ -23,7 +23,7 @@
         "ref": "github.com/Digilent/digilent-xdc Zedboard-Master.xdc (GCLK, LD0 to LD3)"
       }
     },
-    "leds": {
+    "ld": {
       "type": "leds",
       "pins": ["T22", "T21", "U22", "U21"],
       "active": "high",
@@ -31,6 +31,50 @@
       "source": {
         "kind": "maker",
         "ref": "github.com/Digilent/digilent-xdc Zedboard-Master.xdc (GCLK, LD0 to LD3)"
+      }
+    },
+    "sw": {
+      "type": "switches",
+      "pins": ["F22", "G22", "H22", "F21", "H19", "H18", "H17", "M15"],
+      "active": "high",
+      "io_standard": "LVCMOS18",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zedboard-Master.xdc @ c8644a9"
+      },
+      "ai_hints": [
+        "Buttons and switches are on banks 34 and 35, powered by Vadj, which jumper J18 sets."
+      ]
+    },
+    "btn": {
+      "type": "buttons",
+      "pins": ["T18", "R18", "R16", "P16", "N15"],
+      "active": "high",
+      "io_standard": "LVCMOS18",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zedboard-Master.xdc @ c8644a9"
+      },
+      "ai_hints": [
+        "Buttons and switches are on banks 34 and 35, powered by Vadj, which jumper J18 sets."
+      ]
+    },
+    "ja1": {
+      "type": "pmod",
+      "pins": ["Y11", "AA11", "Y10", "AA9", "AB11", "AB10", "AB9", "AA8"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zedboard-Master.xdc @ c8644a9"
+      }
+    },
+    "jb1": {
+      "type": "pmod",
+      "pins": ["W12", "W11", "V10", "W8", "V12", "W10", "V9", "V8"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zedboard-Master.xdc @ c8644a9"
       }
     }
   }

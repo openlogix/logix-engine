@@ -21,7 +21,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "clk100mhz": {
       "type": "clock",
       "pin": "E3",
       "mhz": 100,
@@ -31,7 +31,7 @@
         "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc"
       }
     },
-    "leds": {
+    "ld": {
       "type": "leds",
       "pins": [
         "H17",
@@ -56,6 +56,128 @@
       "source": {
         "kind": "maker",
         "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc"
+      }
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "D4",
+      "rx": "C4",
+      "usb_interface": 1,
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc"
+      },
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the micro-USB cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+    },
+    "sw": {
+      "type": "switches",
+      "pins": ["J15", "L16", "M13", "R15", "R17", "T18", "U18", "R13"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc @ c8644a9"
+      }
+    },
+    "sw8_9": {
+      "type": "switches",
+      "pins": ["T8", "U8"],
+      "active": "high",
+      "io_standard": "LVCMOS18",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc @ c8644a9"
+      }
+    },
+    "sw10_15": {
+      "type": "switches",
+      "pins": ["R16", "T13", "H6", "U12", "U11", "V10"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc @ c8644a9"
+      }
+    },
+    "btn": {
+      "type": "buttons",
+      "pins": ["N17", "M18", "P17", "M17", "P18"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc @ c8644a9"
+      }
+    },
+    "cpu_reset": {
+      "type": "buttons",
+      "pins": ["C12"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc @ c8644a9"
+      }
+    },
+    "ld16": {
+      "type": "rgb_led",
+      "red": "N15",
+      "green": "M16",
+      "blue": "R12",
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc @ c8644a9"
+      }
+    },
+    "ld17": {
+      "type": "rgb_led",
+      "red": "N16",
+      "green": "R11",
+      "blue": "G14",
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc @ c8644a9"
+      }
+    },
+    "ja": {
+      "type": "pmod",
+      "pins": ["C17", "D18", "E18", "G17", "D17", "E17", "F18", "G18"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc @ c8644a9"
+      }
+    },
+    "jb": {
+      "type": "pmod",
+      "pins": ["D14", "F16", "G16", "H14", "E16", "F13", "G13", "H16"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc @ c8644a9"
+      }
+    },
+    "jc": {
+      "type": "pmod",
+      "pins": ["K1", "F6", "J2", "G6", "E7", "J3", "J4", "E6"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc @ c8644a9"
+      }
+    },
+    "jd": {
+      "type": "pmod",
+      "pins": ["H4", "H1", "G1", "G3", "H2", "G4", "G2", "F3"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-100T-Master.xdc @ c8644a9"
       }
     }
   }

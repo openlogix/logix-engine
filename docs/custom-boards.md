@@ -193,7 +193,7 @@ design's pin file says where each signal goes.
 | Type | Fields | Example |
 | --- | --- | --- |
 | `clock` | `pin`, `mhz` | `"clk": {"type": "clock", "pin": "35", "mhz": 12}` |
-| `leds` | `pins` (bit 0 first), `active` | `"leds": {"type": "leds", "pins": ["11", "37"], "active": "low"}` |
+| `leds` | `pins` (bit 0 first), `active` | `"led": {"type": "leds", "pins": ["11", "37"], "active": "low"}` |
 | `rgb_led` | `red`, `green`, `blue`, `active` | `"rgb": {"type": "rgb_led", "red": "41", "green": "39", "blue": "40", "active": "low"}` |
 | `buttons`, `switches` | `pins`, `active` | `"btn": {"type": "buttons", "pins": ["10"], "active": "low"}` |
 | `uart` | `tx` (the FPGA's output), `rx` | `"uart": {"type": "uart", "tx": "9", "rx": "6"}` |

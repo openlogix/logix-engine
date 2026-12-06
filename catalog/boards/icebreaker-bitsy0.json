@@ -13,7 +13,21 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "35", "mhz": 12},
-    "led": {"type": "leds", "pins": ["11"], "active": "low"}
+    "clk": {"type": "clock", "pin": "35", "mhz": 12},
+    "led": {"type": "leds", "pins": ["11"], "active": "low"},
+    "leds": {
+      "type": "leds",
+      "pins": ["11", "37"],
+      "active": "low",
+      "source": {"kind": "schematic", "ref": "iCEBreaker Bitsy schematic v0.3a"},
+      "user_notes": "Red, then green.",
+      "ai_hints": ["Green LED pin 37 is also the PSRAM chip enable."]
+    },
+    "btn": {
+      "type": "buttons",
+      "pins": ["10"],
+      "active": "low",
+      "source": {"kind": "schematic", "ref": "iCEBreaker Bitsy schematic v0.3a"}
+    }
   }
 }

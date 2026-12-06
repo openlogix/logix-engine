@@ -32,12 +32,69 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "G2", "mhz": 25, "io_standard": "LVCMOS33"},
-    "leds": {
+    "clk_25mhz": {
+      "type": "clock",
+      "pin": "G2",
+      "mhz": 25,
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/emard/ulx3s doc/constraints/ulx3s_v20.lpf; schematic v3.1.7"
+      }
+    },
+    "led": {
       "type": "leds",
       "pins": ["B2", "C2", "C1", "D2", "D1", "E2", "E1", "H3"],
       "active": "high",
-      "io_standard": "LVCMOS33"
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/emard/ulx3s doc/constraints/ulx3s_v20.lpf; schematic v3.1.7"
+      }
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "L4",
+      "rx": "M1",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/radiona_ulx3s.py @ a443ff519498"
+      },
+      "user_notes": "The on-board FTDI USB serial chip's port, over the US1 USB port's cable."
+    },
+    "btn": {
+      "type": "buttons",
+      "pins": ["R1", "T1", "R18", "V1", "U1", "H16"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/emard/ulx3s doc/constraints/ulx3s_v20.lpf; schematic v3.1.7"
+      },
+      "user_notes": "FIRE1, FIRE2, UP, DOWN, LEFT, RIGHT.",
+      "ai_hints": ["No pull-downs on the board: the maker's pin file turns on the FPGA's."]
+    },
+    "btn_pwr": {
+      "type": "buttons",
+      "pins": ["D6"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/emard/ulx3s doc/constraints/ulx3s_v20.lpf; schematic v3.1.7"
+      }
+    },
+    "sw": {
+      "type": "switches",
+      "pins": ["E8", "D8", "D7", "E7"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/emard/ulx3s doc/constraints/ulx3s_v20.lpf; schematic v3.1.7"
+      },
+      "ai_hints": ["No pull-downs on the board: the maker's pin file turns on the FPGA's."]
     }
   }
 }

@@ -12,8 +12,8 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "35", "mhz": 12},
-    "led": {
+    "clk": {"type": "clock", "pin": "35", "mhz": 12},
+    "led_usr_r": {
       "type": "leds",
       "pins": ["41"],
       "active": "low",

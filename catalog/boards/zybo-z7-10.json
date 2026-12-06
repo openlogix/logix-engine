@@ -13,19 +13,87 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "sysclk": {
       "type": "clock",
       "pin": "K17",
       "mhz": 125,
       "io_standard": "LVCMOS33",
       "source": {"kind": "maker", "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc"}
     },
-    "leds": {
+    "ld": {
       "type": "leds",
       "pins": ["M14", "M15", "G14", "D18"],
       "active": "high",
       "io_standard": "LVCMOS33",
       "source": {"kind": "maker", "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc"}
+    },
+    "sw": {
+      "type": "switches",
+      "pins": ["G15", "P15", "W13", "T16"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9"
+      }
+    },
+    "btn": {
+      "type": "buttons",
+      "pins": ["K18", "P16", "K19", "Y16"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9"
+      }
+    },
+    "ld6": {
+      "type": "rgb_led",
+      "red": "V16",
+      "green": "F17",
+      "blue": "M17",
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9"
+      }
+    },
+    "ja": {
+      "type": "pmod",
+      "pins": ["N15", "L14", "K16", "K14", "N16", "L15", "J16", "J14"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9"
+      }
+    },
+    "jc": {
+      "type": "pmod",
+      "pins": ["V15", "W15", "T11", "T10", "W14", "Y14", "T12", "U12"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9"
+      }
+    },
+    "jd": {
+      "type": "pmod",
+      "pins": ["T14", "T15", "P14", "R14", "U14", "U15", "V17", "V18"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9"
+      }
+    },
+    "je": {
+      "type": "pmod",
+      "pins": ["V12", "W16", "J15", "H15", "V13", "U17", "T17", "Y17"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9"
+      }
     }
   }
 }

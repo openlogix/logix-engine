@@ -12,11 +12,24 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "21", "mhz": 12},
-    "leds": {
+    "clk": {"type": "clock", "pin": "21", "mhz": 12},
+    "led": {
       "type": "leds",
       "pins": ["95", "96", "97", "98", "99", "101", "102", "104"],
       "active": "high"
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "8",
+      "rx": "9",
+      "usb_interface": 1,
+      "source": {"kind": "schematic", "ref": "github.com/FPGAwars/icezum schematic"}
+    },
+    "sw": {
+      "type": "buttons",
+      "pins": ["10", "11"],
+      "active": "high",
+      "source": {"kind": "schematic", "ref": "github.com/FPGAwars/icezum schematic"}
     }
   }
 }

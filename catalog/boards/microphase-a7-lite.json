@@ -21,7 +21,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "clk_50m": {
       "type": "clock",
       "pin": "J19",
       "mhz": 50,
@@ -31,7 +31,7 @@
         "ref": "MicroPhase A7-Lite reference manual and schematic R1.1"
       }
     },
-    "leds_n": {
+    "led": {
       "type": "leds",
       "pins": ["M18", "N18"],
       "active": "low",
@@ -40,6 +40,27 @@
         "kind": "schematic",
         "ref": "MicroPhase A7-Lite reference manual and schematic R1.1"
       }
+    },
+    "key": {
+      "type": "buttons",
+      "pins": ["AA1", "W1"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "MicroPhase A7-LITE_R11.pdf"}
+    },
+    "reset": {
+      "type": "buttons",
+      "pins": ["L18"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "MicroPhase A7-LITE_R11.pdf"}
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "V2",
+      "rx": "U2",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "MicroPhase A7-LITE_R11.pdf"}
     }
   }
 }

@@ -7,21 +7,89 @@
       "selector": {"connection": "unspecified", "memory": "flash"},
       "programmer": "openfpgaloader",
       "args": "--force-terminal-mode --verify -c ft2232 -v --write-flash --file-type bin --busdev-num ${BUS}:${DEV} ${BITSTREAM}",
-      "usb": {"vid": "0403", "pid": "6010"},
+      "usb": {
+        "vid": "0403",
+        "pid": "6010",
+        "product_regex": "^Mimas ECP5 Mini FPGA Development Board"
+      },
       "tested": false,
-      "maintainer_notes": "New variant: the RAM variant's command with --write-flash. openFPGALoader writes the SPI flash through the ECP5's JTAG port. Not tried on hardware. Programmed through an FT2232 (openFPGALoader -c ft2232); not found in the board's documentation whether the chip is on the board or an external adapter. Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware."
+      "maintainer_notes": "New variant: the RAM variant's command with --write-flash. openFPGALoader writes the SPI flash through the ECP5's JTAG port. Not tried on hardware. Programmed through an FT2232 (openFPGALoader -c ft2232); not found in the board's documentation whether the chip is on the board or an external adapter. Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware. USB filter (2026-12-06): product name from the board's FT2232H EEPROM, as Numato's docs give it (numato.com/docs/mimas-ecp5-mini-fpga-development-board, section 3). Not seen on hardware."
     },
     {
       "selector": {"connection": "unspecified", "memory": "ram"},
       "programmer": "openfpgaloader",
       "args": "--force-terminal-mode --verify -c ft2232 -v --file-type bin --busdev-num ${BUS}:${DEV} ${BITSTREAM}",
-      "usb": {"vid": "0403", "pid": "6010"},
+      "usb": {
+        "vid": "0403",
+        "pid": "6010",
+        "product_regex": "^Mimas ECP5 Mini FPGA Development Board"
+      },
       "tested": true,
-      "maintainer_notes": "Programmed through an FT2232 (openFPGALoader -c ft2232); not found in the board's documentation whether the chip is on the board or an external adapter. Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware."
+      "maintainer_notes": "Programmed through an FT2232 (openFPGALoader -c ft2232); not found in the board's documentation whether the chip is on the board or an external adapter. Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware. USB filter (2026-12-06): product name from the board's FT2232H EEPROM, as Numato's docs give it (numato.com/docs/mimas-ecp5-mini-fpga-development-board, section 3). Not seen on hardware."
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "C7", "mhz": 100, "io_standard": "LVCMOS33"},
-    "led": {"type": "leds", "pins": ["E12"], "active": "high", "io_standard": "LVCMOS33"}
+    "clk": {"type": "clock", "pin": "C7", "mhz": 100, "io_standard": "LVCMOS33"},
+    "led": {
+      "type": "leds",
+      "pins": ["E12", "D12", "C13", "D13"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "Numato Mimas_ECP5_Mini_SCH_V2.1.pdf; numato.com/docs/mimas-ecp5-mini-fpga-development-board"
+      }
+    },
+    "led0": {"type": "leds", "pins": ["E12"], "active": "high", "io_standard": "LVCMOS33"},
+    "rgb_led": {
+      "type": "rgb_led",
+      "red": "T6",
+      "green": "R6",
+      "blue": "R7",
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "Numato Mimas_ECP5_Mini_SCH_V2.1.pdf; numato.com/docs/mimas-ecp5-mini-fpga-development-board"
+      }
+    },
+    "sw": {
+      "type": "buttons",
+      "pins": ["A8", "A7", "A15", "B14"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "Numato Mimas_ECP5_Mini_SCH_V2.1.pdf; numato.com/docs/mimas-ecp5-mini-fpga-development-board"
+      }
+    },
+    "reset": {
+      "type": "buttons",
+      "pins": ["A4"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "Numato Mimas_ECP5_Mini_SCH_V2.1.pdf; numato.com/docs/mimas-ecp5-mini-fpga-development-board"
+      }
+    },
+    "p10": {
+      "type": "pmod",
+      "pins": ["D10", "E10", "B10", "C10", "A11", "A12", "A13", "A14"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "Numato Mimas_ECP5_Mini_SCH_V2.1.pdf; numato.com/docs/mimas-ecp5-mini-fpga-development-board"
+      }
+    },
+    "p7": {
+      "type": "pmod",
+      "pins": ["D11", "E11", "A9", "A10", "B12", "C12", "H14", "G14"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "Numato Mimas_ECP5_Mini_SCH_V2.1.pdf; numato.com/docs/mimas-ecp5-mini-fpga-development-board"
+      }
+    }
   }
 }

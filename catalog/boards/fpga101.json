@@ -12,7 +12,7 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "35", "mhz": 12},
+    "clk": {"type": "clock", "pin": "35", "mhz": 12},
     "rgb_led": {
       "type": "rgb_led",
       "red": "41",

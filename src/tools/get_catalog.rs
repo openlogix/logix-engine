@@ -391,7 +391,7 @@ mod tests {
             )
         };
         assert_eq!(
-            words("sys_clk"),
+            words("clk"),
             (
                 "Clock".into(),
                 "35".into(),
@@ -406,13 +406,9 @@ mod tests {
                 "Active low. Boards from newer batches swap green and blue from the schematic, as listed here; older ones follow the schematic (blue 39, green 41). If blinky lights blue instead of green, yours is an older one.".into()
             )
         );
-        assert_eq!(words("switches").0, "Switches");
-        assert_eq!(words("switches").1, "18, 19, 20, 21");
-        assert!(
-            words("switches")
-                .2
-                .starts_with("Active low. A 4-way DIP switch")
-        );
+        assert_eq!(words("sw").0, "Switches");
+        assert_eq!(words("sw").1, "18, 19, 20, 21");
+        assert!(words("sw").2.starts_with("Active low. A 4-way DIP switch"));
         assert_eq!(words("uart").1, "TX 6, RX 4");
         assert_eq!(words("pmod1").0, "PMOD");
         // ai_hints stay last, after the words.
@@ -425,9 +421,9 @@ mod tests {
             ulx3s["requires"][0]["text"],
             "Drive wifi_gpio0 (L2) high: GPIO0 of the board's ESP32 WiFi module: held low, it makes the ESP32 reset the board."
         );
-        assert_eq!(ulx3s["resources"]["leds"]["type_label"], "LEDs");
+        assert_eq!(ulx3s["resources"]["led"]["type_label"], "LEDs");
         assert_eq!(
-            ulx3s["resources"]["sys_clk"]["notes_text"],
+            ulx3s["resources"]["clk_25mhz"]["notes_text"],
             "25 MHz. LVCMOS33"
         );
 

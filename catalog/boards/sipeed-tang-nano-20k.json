@@ -13,8 +13,14 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "4", "mhz": 27, "io_standard": "LVCMOS33"},
-    "led": {"type": "leds", "pins": ["15"], "active": "low", "io_standard": "LVCMOS33"},
+    "clk": {"type": "clock", "pin": "4", "mhz": 27, "io_standard": "LVCMOS33"},
+    "led": {
+      "type": "leds",
+      "pins": ["15", "16", "17", "18", "19", "20"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "Sipeed Tang Nano 20K schematic"}
+    },
     "uart": {
       "type": "uart",
       "tx": "69",
@@ -23,6 +29,14 @@
       "io_standard": "LVCMOS33",
       "source": {"kind": "maker", "ref": "github.com/sipeed/TangNano-20K-example uart/src/top.cst"},
       "user_notes": "The on-board BL616's second channel, USB interface 1, over the USB-C cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+    },
+    "led0": {"type": "leds", "pins": ["15"], "active": "low", "io_standard": "LVCMOS33"},
+    "buttons": {
+      "type": "buttons",
+      "pins": ["88", "87"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "Sipeed Tang Nano 20K schematic"}
     }
   }
 }

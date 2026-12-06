@@ -17,11 +17,22 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "J3", "mhz": 12},
-    "leds": {
+    "clk": {"type": "clock", "pin": "J3", "mhz": 12},
+    "led": {
       "type": "leds",
       "pins": ["C3", "B3", "C4", "C5", "A1", "A2", "B4", "B5"],
       "active": "high"
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "B12",
+      "rx": "B10",
+      "usb_interface": 1,
+      "source": {
+        "kind": "amaranth",
+        "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/ice40_hx8k_b_evn.py @ f270d210e36b"
+      },
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the mini-USB cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
     }
   }
 }

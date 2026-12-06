@@ -71,7 +71,24 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "P3", "mhz": 25, "io_standard": "LVCMOS33"},
-    "led": {"type": "leds", "pins": ["L2"], "active": "low", "io_standard": "LVCMOS33"}
+    "clk": {"type": "clock", "pin": "P3", "mhz": 25, "io_standard": "LVCMOS33"},
+    "led": {
+      "type": "leds",
+      "pins": ["L2"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "user_notes": "Also on the P2 PMOD."
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "J17",
+      "rx": "H18",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "Colorlight i5/i9 extension board schematic (github.com/wuxx/Colorlight-FPGA-Projects)"
+      },
+      "user_notes": "The extension board's DAPLink USB serial port. Also on the P5 PMOD."
+    }
   }
 }

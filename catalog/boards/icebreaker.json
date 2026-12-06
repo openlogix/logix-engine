@@ -13,8 +13,72 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "35", "mhz": 12},
-    "led": {"type": "leds", "pins": ["37"], "active": "low"},
-    "pmod_leds": {"type": "leds", "pins": ["26", "27", "25", "23", "21"], "active": "high"}
+    "clk": {"type": "clock", "pin": "35", "mhz": 12},
+    "led": {
+      "type": "leds",
+      "pins": ["11", "37"],
+      "active": "low",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/icebreaker-fpga/icebreaker schematic v1.0e and icebreaker.pcf"
+      },
+      "user_notes": "Red, then green."
+    },
+    "ledg": {"type": "leds", "pins": ["37"], "active": "low"},
+    "uart": {
+      "type": "uart",
+      "tx": "9",
+      "rx": "6",
+      "usb_interface": 1,
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/icebreaker.py @ a443ff519498"
+      },
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the micro-USB cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+    },
+    "pmod_led": {"type": "leds", "pins": ["26", "27", "25", "23", "21"], "active": "high"},
+    "btn": {
+      "type": "buttons",
+      "pins": ["10"],
+      "active": "low",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/icebreaker-fpga/icebreaker schematic v1.0e and icebreaker.pcf"
+      }
+    },
+    "pmod_btn": {
+      "type": "buttons",
+      "pins": ["20", "19", "18"],
+      "active": "high",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/icebreaker-fpga/icebreaker schematic v1.0e and icebreaker.pcf"
+      },
+      "user_notes": "On the break-off board, on PMOD2's pins."
+    },
+    "pmod1a": {
+      "type": "pmod",
+      "pins": ["4", "2", "47", "45", "3", "48", "46", "44"],
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/icebreaker-fpga/icebreaker schematic v1.0e and icebreaker.pcf"
+      }
+    },
+    "pmod1b": {
+      "type": "pmod",
+      "pins": ["43", "38", "34", "31", "42", "36", "32", "28"],
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/icebreaker-fpga/icebreaker schematic v1.0e and icebreaker.pcf"
+      }
+    },
+    "pmod2": {
+      "type": "pmod",
+      "pins": ["27", "25", "21", "19", "26", "23", "20", "18"],
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/icebreaker-fpga/icebreaker schematic v1.0e and icebreaker.pcf"
+      }
+    }
   }
 }

@@ -21,19 +21,128 @@
     }
   ],
   "resources": {
-    "sys_clk": {
+    "clk12mhz": {
       "type": "clock",
       "pin": "F14",
       "mhz": 12,
       "io_standard": "LVCMOS33",
       "source": {"kind": "maker", "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc"}
     },
-    "leds": {
+    "ld": {
       "type": "leds",
       "pins": ["E18", "F13", "E13", "H15"],
       "active": "high",
       "io_standard": "LVCMOS33",
       "source": {"kind": "maker", "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc"}
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "R12",
+      "rx": "V12",
+      "usb_interface": 1,
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "maker", "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc"},
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the micro-USB cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+    },
+    "sw": {
+      "type": "switches",
+      "pins": ["H14", "H18", "G18"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc @ c8644a9"
+      }
+    },
+    "sw3": {
+      "type": "switches",
+      "pins": ["M5"],
+      "active": "high",
+      "io_standard": "SSTL135",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc @ c8644a9"
+      }
+    },
+    "btn": {
+      "type": "buttons",
+      "pins": ["G15", "K16", "J16", "H13"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc @ c8644a9"
+      }
+    },
+    "reset": {
+      "type": "buttons",
+      "pins": ["C18"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc @ c8644a9"
+      }
+    },
+    "ld0": {
+      "type": "rgb_led",
+      "red": "J15",
+      "green": "G17",
+      "blue": "F15",
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc @ c8644a9"
+      }
+    },
+    "ld1": {
+      "type": "rgb_led",
+      "red": "E15",
+      "green": "F18",
+      "blue": "E14",
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc @ c8644a9"
+      }
+    },
+    "ja": {
+      "type": "pmod",
+      "pins": ["L17", "L18", "M14", "N14", "M16", "M17", "M18", "N18"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc @ c8644a9"
+      }
+    },
+    "jb": {
+      "type": "pmod",
+      "pins": ["P17", "P18", "R18", "T18", "P14", "P15", "N15", "P16"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc @ c8644a9"
+      }
+    },
+    "jc": {
+      "type": "pmod",
+      "pins": ["U15", "V16", "U17", "U18", "U16", "P13", "R13", "V14"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc @ c8644a9"
+      }
+    },
+    "jd": {
+      "type": "pmod",
+      "pins": ["V15", "U12", "V13", "T12", "T13", "R11", "T11", "U11"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-S7-50-Master.xdc @ c8644a9"
+      }
     }
   }
 }

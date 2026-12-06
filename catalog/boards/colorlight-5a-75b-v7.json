@@ -22,7 +22,17 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "P6", "mhz": 25, "io_standard": "LVCMOS33"},
-    "led": {"type": "leds", "pins": ["P11"], "active": "low", "io_standard": "LVCMOS33"}
+    "clk": {"type": "clock", "pin": "P6", "mhz": 25, "io_standard": "LVCMOS33"},
+    "led": {"type": "leds", "pins": ["P11"], "active": "low", "io_standard": "LVCMOS33"},
+    "key": {
+      "type": "buttons",
+      "pins": ["M13"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/colorlight_5a_75b.py @ 849e7a5a01 (user_btn_n); github.com/q3k/chubby75"
+      }
+    }
   }
 }

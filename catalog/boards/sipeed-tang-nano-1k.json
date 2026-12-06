@@ -14,7 +14,22 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "47", "mhz": 27, "io_standard": "LVCMOS33"},
-    "led": {"type": "leds", "pins": ["9"], "active": "low", "io_standard": "LVCMOS33"}
+    "clk": {"type": "clock", "pin": "47", "mhz": 27, "io_standard": "LVCMOS33"},
+    "led_r": {"type": "leds", "pins": ["9"], "active": "low", "io_standard": "LVCMOS33"},
+    "rgb_led": {
+      "type": "rgb_led",
+      "red": "9",
+      "green": "11",
+      "blue": "10",
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "Sipeed Tang Nano 1K schematic"}
+    },
+    "key": {
+      "type": "buttons",
+      "pins": ["13", "44"],
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "Sipeed Tang Nano 1K schematic"}
+    }
   }
 }

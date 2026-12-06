@@ -14,7 +14,24 @@
     }
   ],
   "resources": {
-    "sys_clk": {"type": "clock", "pin": "D1", "mhz": 12},
-    "led": {"type": "leds", "pins": ["B6"], "active": "high"}
+    "clk": {
+      "type": "clock",
+      "pin": "D1",
+      "mhz": 12,
+      "ai_hints": [
+        "The clock on D1 comes from the iCELink chip, which can set 8, 12, 36 or 72 MHz."
+      ]
+    },
+    "led": {"type": "leds", "pins": ["B6"], "active": "high"},
+    "uart": {
+      "type": "uart",
+      "tx": "B3",
+      "rx": "A3",
+      "source": {
+        "kind": "amaranth",
+        "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/icesugar_nano.py @ f270d210e36b"
+      },
+      "user_notes": "The on-board iCELink's USB serial port, over the USB-C cable."
+    }
   }
 }
