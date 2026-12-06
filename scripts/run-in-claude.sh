@@ -26,7 +26,7 @@
 #
 # Prerequisites:
 #
-#   - macOS on Apple Silicon (the only platform in Milestone 1).
+#   - macOS (Apple Silicon) or Linux (x64). Not tried on Windows.
 #   - This repo, cloned locally:
 #       git clone https://github.com/openlogix/logix-engine.git
 #   - Rust, installed with rustup. On macOS: brew install rustup
