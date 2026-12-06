@@ -1628,7 +1628,7 @@ A debug build adds a small debugger, the Logix debugger, to the user's design, s
 | `build_id` | text | The build ID the board's debugger reported, which matches the debug map; the map's own without a link |
 | `link_problem` | text | Why the session has no link to the debugger, with `allow_no_link`; omitted when it has one (since 2026-12-04) |
 | `drive`, `watch` | list of objects | What can be driven and watched: each net's `name` (as the debug file names it, or its own name there), `net`, `width`, and, when the debug file gives them, `format` (its format for showing it) and `color` (its row's color, since 2026-11-28) |
-| `test_point` | list of objects | The test points, nets the build wired to FPGA pins: each one's `name`, `net`, `members` (for a list of nets), `width`, `pins` (the most significant bit's first) and `io_standard` (when it has one). Omitted when none (since 2026-12-05) |
+| `test_point` | list of objects | The test points, nets the build wired to FPGA pins: each one's `name`, `net`, `members` (for a list of nets), `width`, `pins` (the most significant bit's first, an empty string for a bit left off the pins) and `io_standard` (when it has one). Omitted when none (since 2026-12-05) |
 
 **Table 59.** read_debug and write_debug tool inputs
 

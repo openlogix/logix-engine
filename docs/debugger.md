@@ -268,22 +268,27 @@ net = "main.u_ctrl.state"
   `net` is any net a watch entry could name, a list of one-bit nets
   included (with a `name`); `pin` is one FPGA pin per bit, a string, or a
   list of them with the most significant bit's first, as in a combined
-  bus. A pin must be free: not one of the design's ports in its constraint
+  bus. An empty string in a list leaves its bit off the pins, so
+  `pin = ["21", "", "", ""]` shows only the most significant bit of a
+  4-bit net (bit selects such as `main.count[3]` aren't nets); at least one
+  bit has a pin. A pin must be free: not one of the design's ports in its constraint
   file, nor the debugger's UART, nor another test point's; a header or PMOD pin
   is the usual choice (`list_nets`' `board_pins` lists every pin of the FPGA
   with what the board has on each, for a host's menu). `io_standard` is optional: omitted, the test point gets the
-  I/O standard of the board resource whose pins hold its first pin, when
+  I/O standard of the board resource whose pins hold its first pin (the
+  first one given, for a list with empty strings), when
   the catalog gives one, and none otherwise (the FPGA's default). Check
   that the pins' bank voltage suits what they connect to. A driven net's
   test point shows what the design sees of it, the host's value while driven. The
-  generated top gets one output port per pin, `logix_test_point_0` and up,
-  numbered across the test points in file order, and the debug build's constraint
+  generated top gets one output port per pin, `logix_test_point_<k>`, where
+  `k` counts the bits of every test point in file order, those left off
+  the pins included (they get no port), and the debug build's constraint
   file places them. Test points add no logic, only wires and pins, but their
   routing to the pins changes the placement a little. A test point on a
   combinational net shows its glitches too, which a registered net
   doesn't have: use a register for a clean signal. They are part of the
   build ID, and the debug map lists them (`test_point`: `name`, `net`, `members`
-  for a list, `width`, `pins` and `io_standard`), as do `open_debug` and
+  for a list, `width`, `pins`, with an empty string for a bit left off the pins, and `io_standard`), as do `open_debug` and
   the panel, which shows them under Test points.
 
 For the next phases, the file gains `trigger` (the signals each trigger

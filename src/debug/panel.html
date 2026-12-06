@@ -667,7 +667,8 @@
     tb.replaceChildren();
     for (const t of test_points) {
       const tr = document.createElement("tr");
-      const pins = cell(t.pins.join(", "));
+      // A bit left off the pins shows as a dash.
+      const pins = cell(t.pins.map((p) => p || "—").join(", "));
       if (t.pins.length > 1) pins.title = "The first pin is the most significant bit";
       tr.append(nameCell(t.name, t.members ? t.members.join(", ") : t.net),
         cell(String(t.width), "num"), pins, cell(t.io_standard || "—"));

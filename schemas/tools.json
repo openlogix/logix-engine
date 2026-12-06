@@ -5612,7 +5612,7 @@
               "minimum": 0
             },
             "pins": {
-              "description": "Its FPGA pins, one per bit, the most significant bit's first.",
+              "description": "Its FPGA pins, one per bit, the most significant bit's first; an\nempty one for a bit left off the pins.",
               "type": "array",
               "items": {
                 "type": "string"
@@ -8208,7 +8208,7 @@
   },
   {
     "name": "list_nets",
-    "description": "Lists the nets of a design that a debug file can watch or drive: each named net of the top module after the design is read and flattened, with its path as debug files name it (from the top module, such as top.u_counter.count), its width in bits, its kind (input, output or inout for the top module's ports, internal otherwise), whether a debug file can watch it and drive it, and why_not, the reason when it can't do both (a port of the top module can be watched but not driven; a net wired to a cell port only the FPGA's pin may take, such as the iCE40 UltraPlus RGB LED driver's outputs, can be neither, and so can one word of an array, such as top.mem[3], which debug files can't name yet). With constraint_file, a one-bit port also gets its pin, and clock_mhz when that pin is the board's clock. It also gives board_pins, every FPGA pin the board's resources name, each with its header or PMOD and position, the resources on it and the design's port on it (with constraint_file), for a host's pin menus: a test point takes a free pin on a header or PMOD. It only reads and elaborates the design (no synthesis), so it is quick. The board is needed for its FPGA's cell library.",
+    "description": "Lists the nets of a design that a debug file can watch or drive: each named net of the top module after the design is read and flattened, with its path as debug files name it (from the top module, such as top.u_counter.count), its width in bits, its kind (input, output or inout for the top module's ports, internal otherwise), whether a debug file can watch it and drive it, and why_not, the reason when it can't do both (a port of the top module can be watched but not driven; a net wired to a cell port only the FPGA's pin may take, such as the iCE40 UltraPlus RGB LED driver's outputs, can be neither, and so can one word of an array, such as top.mem[3], which debug files can't name yet). With constraint_file, a one-bit port also gets its pin, and clock_mhz when that pin is the board's clock. It also gives board_pins, every pin of the board's FPGA, for a host's pin menus: those on a header or PMOD first, with their position, then those no resource names, then the others; each with the resources on it and the design's port on it (with constraint_file). A test point takes any free pin, one on a header or PMOD being the easiest to reach. It only reads and elaborates the design (no synthesis), so it is quick. The board is needed for its FPGA's cell library.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "ListNetsInput",
@@ -8314,7 +8314,7 @@
           }
         },
         "board_pins": {
-          "description": "Every FPGA pin the board's resources name: those on a header or PMOD\nfirst, by header and position, then the others in the board's order.",
+          "description": "Every pin of the board's FPGA: those on a header or PMOD first, by\nheader and position, then those no resource names, in natural order,\nthen the other resources' pins in the board's order.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/BoardPin"
@@ -8418,6 +8418,13 @@
             },
             "port": {
               "description": "The design's port the constraint file puts on it (with\nconstraint_file only): a test point can't take it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "function": {
+              "description": "What the pin is, as get_fpga_pins gives it, when the FPGA tools'\ndatabase says (Gowin and Xilinx), such as IO_L1P_T0_34.",
               "type": [
                 "string",
                 "null"
@@ -8596,7 +8603,7 @@
               "minimum": 0
             },
             "pins": {
-              "description": "Its FPGA pins, one per bit, the most significant bit's first.",
+              "description": "Its FPGA pins, one per bit, the most significant bit's first; an\nempty one for a bit left off the pins.",
               "type": "array",
               "items": {
                 "type": "string"

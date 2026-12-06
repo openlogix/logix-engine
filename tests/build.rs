@@ -2011,8 +2011,9 @@ async fn a_debug_build_routes_test_points_to_pins() {
         assert!(err.message.contains(says), "{test_points}: {}", err.message);
     }
 
+    // A bit may stay off the pins: main.wide's most significant one here.
     let out = debug(
-        "[[test_point]]\nnet = \"main.wide\"\npin = [\"43\", \"42\"]\n\n[[test_point]]\nnet = \"main.half\"\nname = \"half\"\npin = \"41\"\n",
+        "[[test_point]]\nnet = \"main.wide\"\npin = [\"\", \"42\"]\n\n[[test_point]]\nnet = \"main.half\"\nname = \"half\"\npin = \"41\"\n",
     )
     .await
     .unwrap_or_else(|e| panic!("the debug build failed: {e:?}"));
@@ -2025,7 +2026,7 @@ async fn a_debug_build_routes_test_points_to_pins() {
     assert_eq!(
         test_points,
         [
-            ("main.wide", 2, "43 42".to_string()),
+            ("main.wide", 2, " 42".to_string()),
             ("main.half", 1, "41".to_string())
         ]
     );
@@ -2035,14 +2036,15 @@ async fn a_debug_build_routes_test_points_to_pins() {
         top.contains("output logix_test_point_2; // test point, pin 41"),
         "{top}"
     );
+    assert!(!top.contains("logix_test_point_0"), "{top}");
     assert!(
-        top.contains("assign logix_test_point_0 = logix_dbg_net"),
+        top.contains("assign logix_test_point_1 = logix_dbg_net"),
         "{top}"
     );
-    assert!(top.contains("[1];"), "{top}");
+    assert!(top.contains("[0];"), "{top}");
     let pcf = std::fs::read_to_string(dir.join("debug.pcf")).unwrap();
+    assert!(!pcf.contains("logix_test_point_0"), "{pcf}");
     for line in [
-        "set_io logix_test_point_0 43",
         "set_io logix_test_point_1 42",
         "set_io logix_test_point_2 41",
     ] {
@@ -2053,5 +2055,5 @@ async fn a_debug_build_routes_test_points_to_pins() {
     )
     .unwrap();
     assert_eq!(map["test_point"][1]["name"], "half");
-    assert_eq!(map["test_point"][0]["pins"], json!(["43", "42"]));
+    assert_eq!(map["test_point"][0]["pins"], json!(["", "42"]));
 }

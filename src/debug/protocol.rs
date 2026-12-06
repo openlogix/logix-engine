@@ -197,7 +197,8 @@ pub struct MapTestPoint {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub members: Vec<String>,
     pub width: usize,
-    /// Its FPGA pins, one per bit, the most significant bit's first.
+    /// Its FPGA pins, one per bit, the most significant bit's first; an
+    /// empty one for a bit left off the pins.
     pub pins: Vec<String>,
     /// The pins' I/O standard, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]

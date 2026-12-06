@@ -213,7 +213,9 @@ pub struct TestPoint {
     /// The FPGA pin it goes out on, such as "28", or for a net of several
     /// bits a list of pins, one per bit, the first for the most significant
     /// bit. Each must be free: not in the constraint file, nor one of the
-    /// debugger's UART pins.
+    /// debugger's UART pins. An empty string in a list leaves its bit off
+    /// the pins, such as ["21", "", "", ""] for the most significant bit
+    /// alone; at least one bit has a pin.
     pub pin: PinSpec,
     /// The pins' I/O standard, such as LVCMOS33, where the FPGA has them.
     /// Defaults to the standard of the board resource that has the pin,
@@ -421,11 +423,16 @@ fn check_test_points(test_points: &[TestPoint]) -> Result<(), String> {
             ));
         }
         let list = t.pins();
-        if list.is_empty() {
+        if list.iter().all(|p| p.trim().is_empty()) {
             return Err(format!("test point {host}: pin names no pins."));
         }
+        // An empty entry of a list leaves its bit off the pins.
+        let one = !matches!(t.pin, PinSpec::List(_));
         for pin in list {
             let pin = pin.trim().to_string();
+            if pin.is_empty() && !one {
+                continue;
+            }
             if pin.is_empty() || pin.chars().any(|c| c.is_whitespace() || c == '"') {
                 return Err(format!("test point {host}: {pin:?} isn't an FPGA pin."));
             }
@@ -738,6 +745,16 @@ name = "two_pins"
         .unwrap();
         assert_eq!(c.test_point.len(), 2);
         assert_eq!(c.test_point[0].pins(), ["10"]);
+        // An empty entry leaves its bit off the pins.
+        let c = parse_json(&format!(
+            r#"{{{base},"test_point":[{{"net":"main.a","pin":["21","",""]}},{{"net":"main.b","pin":["","22"]}}]}}"#
+        ))
+        .unwrap();
+        assert_eq!(c.test_point[1].pins(), ["", "22"]);
+        let c = parse_json(&format!(
+            r#"{{{base},"test_point":[{{"net":"main.a","pin":"10"}},{{"net":["main.b","main.c"],"pin":["11","12"],"io_standard":"LVCMOS33"}}]}}"#
+        ))
+        .unwrap();
         assert_eq!(c.test_point[1].parts, ["main.b", "main.c"]);
         assert_eq!(c.test_point[1].io_standard.as_deref(), Some("LVCMOS33"));
         for (test_points, says) in [
@@ -747,6 +764,8 @@ name = "two_pins"
                 "10",
             ),
             (r#"[{"net":"main.a","pin":[]}]"#, "pin"),
+            (r#"[{"net":"main.a","pin":["",""]}]"#, "names no pins"),
+            (r#"[{"net":"main.a","pin":""}]"#, "names no pins"),
             (
                 r#"[{"net":"main.a","pin":"10","io_standard":"3.3 V"}]"#,
                 "isn't an I/O standard",

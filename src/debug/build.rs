@@ -859,6 +859,8 @@ struct TestPointPins {
 const TEST_POINT_PORT: &str = "logix_test_point_";
 
 /// Each test point pin's port, pin and I/O standard, in the map's order.
+/// Ports are numbered by bit, over every test point's bits; a bit without a
+/// pin (an empty entry) has none.
 fn test_point_ports(map: &DebugMap) -> Vec<(String, &str, Option<&str>)> {
     map.test_point
         .iter()
@@ -868,6 +870,7 @@ fn test_point_ports(map: &DebugMap) -> Vec<(String, &str, Option<&str>)> {
                 .map(|p| (p.as_str(), t.io_standard.as_deref()))
         })
         .enumerate()
+        .filter(|(_, (pin, _))| !pin.is_empty())
         .map(|(k, (pin, io))| (format!("{TEST_POINT_PORT}{k}"), pin, io))
         .collect()
 }
@@ -951,7 +954,7 @@ fn test_point_pins(
     for t in &config.test_point {
         let name = t.name.as_deref().unwrap_or(&t.net);
         let list: Vec<String> = t.pins().iter().map(|p| p.trim().to_string()).collect();
-        for pin in &list {
+        for pin in list.iter().filter(|p| !p.is_empty()) {
             let busy = |why: String| {
                 Err(in_setting(
                     ToolError::new(
@@ -973,7 +976,10 @@ fn test_point_pins(
         let io_standard = t.io_standard.clone().or_else(|| {
             resources.as_object().and_then(|m| {
                 m.values()
-                    .find(|r| resource_pins(r).iter().any(|p| *p == list[0]))
+                    .find(|r| {
+                        let first = list.iter().find(|p| !p.is_empty());
+                        resource_pins(r).iter().any(|p| Some(p) == first)
+                    })
                     .and_then(|r| r["io_standard"].as_str().map(str::to_string))
             })
         });
@@ -1747,8 +1753,15 @@ fn debug_top(
     };
     let _ = writeln!(v, "  assign logix_dbg_rd = {rd};\n");
     // The test points: each net straight to its pins, the most significant bit
-    // on the first. A driven net's test point shows what the design sees.
+    // on the first, skipping bits without a pin. A driven net's test point
+    // shows what the design sees.
+    let has_pin: Vec<bool> = map
+        .test_point
+        .iter()
+        .flat_map(|t| t.pins.iter().map(|p| !p.is_empty()))
+        .collect();
     let mut k = 0;
+    let mut wrote = false;
     for ps in test_point_parts {
         for p in ps {
             let s = seen.get(p).cloned().unwrap_or_else(|| signal(p));
@@ -1759,12 +1772,15 @@ fn debug_top(
                 } else {
                     format!("{s}[{bit}]")
                 };
-                let _ = writeln!(v, "  assign {TEST_POINT_PORT}{k} = {src};");
+                if has_pin[k] {
+                    let _ = writeln!(v, "  assign {TEST_POINT_PORT}{k} = {src};");
+                    wrote = true;
+                }
                 k += 1;
             }
         }
     }
-    if k > 0 {
+    if wrote {
         let _ = writeln!(v);
     }
     let _ = writeln!(

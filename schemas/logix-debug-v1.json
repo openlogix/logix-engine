@@ -249,7 +249,7 @@
           "$ref": "#/$defs/NetSpec"
         },
         "pin": {
-          "description": "The FPGA pin it goes out on, such as \"28\", or for a net of several\nbits a list of pins, one per bit, the first for the most significant\nbit. Each must be free: not in the constraint file, nor one of the\ndebugger's UART pins.",
+          "description": "The FPGA pin it goes out on, such as \"28\", or for a net of several\nbits a list of pins, one per bit, the first for the most significant\nbit. Each must be free: not in the constraint file, nor one of the\ndebugger's UART pins. An empty string in a list leaves its bit off\nthe pins, such as [\"21\", \"\", \"\", \"\"] for the most significant bit\nalone; at least one bit has a pin.",
           "$ref": "#/$defs/PinSpec"
         },
         "io_standard": {
