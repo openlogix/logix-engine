@@ -1113,7 +1113,9 @@ see the cost to-do under To do before porting.
   browser's, since a page can't draw over it.
 - **Sections:** Drive, Watch and Test points fold; a folded one gives its
   number of nets in its title, such as "Drive (3)", and nothing when it
-  has none (the user's request, 2026-12-05).
+  has none (the user's request, 2026-12-05). Test points shows even with
+  none, as Drive and Watch do, with only a message, "The debug
+  configuration has no test points".
 - **The Watch section:** the panel draws every read's watched values,
   a row per net with its name, its number of bits and its value at the
   right (a right-click on the value chooses hex, decimal or binary,

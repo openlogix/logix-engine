@@ -254,13 +254,14 @@
   </details>
   <!-- Test points: nets the build wires to FPGA pins, for a scope or a logic
        analyzer at full speed. Fixed by the build: nothing to control here. -->
-  <details class="section" id="section-test-point" open hidden>
+  <details class="section" id="section-test-point" open>
     <summary>Test points<span class="count" id="count-test-point"></span></summary>
     <div class="card">
-      <div class="scroll"><table id="test-point">
+      <div class="scroll" id="test-point-table"><table id="test-point">
         <thead><tr><th>Name</th><th class="num">Bits</th><th>Pins</th><th id="test-point-io">I/O standard</th></tr></thead>
         <tbody></tbody>
       </table></div>
+      <div class="empty" id="no-test-point" hidden>The debug configuration has no test points: choose some to wire to pins and debug again.</div>
     </div>
   </details>
 </main>
@@ -708,7 +709,9 @@
       if (io) tr.append(cell(t.io_standard || "—"));
       tb.append(tr);
     }
-    $("section-test-point").hidden = test_points.length === 0;
+    // No test points: only a message, as Drive and Watch with no nets.
+    $("no-test-point").hidden = test_points.length > 0;
+    $("test-point-table").hidden = test_points.length === 0;
     // A section with no nets shows only its message: no table, no plot.
     watching = info.watch.length > 0;
     const driving = info.drive.length > 0;
@@ -1026,7 +1029,7 @@
 
   $("session").onchange = (e) => { session = e.target.value; built = ""; refresh(true); };
   // Each section's folded state, remembered in this browser.
-  for (const id of ["section-drive", "section-watch"]) {
+  for (const id of ["section-drive", "section-watch", "section-test-point"]) {
     const el = $(id);
     const key = `logix-debug-panel.${id}`;
     try { if (localStorage.getItem(key) === "closed") el.open = false; } catch { /* open */ }
@@ -1060,6 +1063,7 @@
   if (hostHas("chooseNets")) {
     $("no-drive").textContent = "The debug configuration drives no nets: click Choose nets… to select nets to drive.";
     $("no-watch").firstElementChild.textContent = "The debug configuration watches no nets: click Choose nets… to select nets to watch.";
+    $("no-test-point").textContent = "The debug configuration has no test points: click Choose nets… to select nets to wire to pins.";
   }
   $("choose-nets").onclick = () => { try { host.chooseNets(); } catch (e) { showError(e); } };
   $("refresh").onclick = async () => {
