@@ -1857,7 +1857,7 @@ List the devices with the board (`list_devices` `board`), take the chosen device
 5. **Show the panel, or your own view.** `open_debug_panel` with `open` false gives the panel's address: show it in a window or pane of your own, and implement its host calls (the page contract, in [Logix Viewer](#logix-viewer): `chooseNets` to open your net picker, `saveDebugLayout` to write the row order and settings into the debug file, `debugPortChanged` to remember the port). A frontend with its own view calls `read_debug` on a timer and `write_debug` from its controls instead.
 6. **Close it.** Call `close_debug` when the user stops debugging, closes the panel or the project, or starts another Debug. A Serial Monitor on the same port is paused while the session runs and resumes by itself after.
 
-AI agents, scripts and tools without a person at the screen follow the same steps with no panel; [Debugging with an AI agent](debugging-with-ai.md) says how they go about finding a bug.
+AI agents, scripts and tools without a person at the screen follow the same steps with no panel; [Debugging with an AI agent](debugging-with-ai.md) says how they go about finding a bug. [Scripting](scripting.md) has a Python sample that does it.
 
 ### Show system info
 

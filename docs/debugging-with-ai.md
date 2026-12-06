@@ -90,7 +90,7 @@ Two reads a second or more apart show whether something moves at all. Each read 
 
 ## Without a person watching
 
-When the agent works alone, such as in a script or a long task:
+When the agent works alone, such as in a script or a long task ([Scripting](scripting.md) has a sample script that follows these rules):
 
 - **Always close the session** (`close_debug`), on success and on failure. An open session holds the serial port and keeps driven nets taken over.
 - **Release what you drive.** A driven net stays at its value until it's released, the session closes or the board is programmed again: the design isn't itself until then.

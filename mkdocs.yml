@@ -88,5 +88,6 @@ nav:
   - Debugger: debugger.md
   - Debugging with an AI agent: debugging-with-ai.md
   - Command line: command-line.md
+  - Scripting: scripting.md
   - Requirements: requirements.md
   - Architecture: architecture.md
