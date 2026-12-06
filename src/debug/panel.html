@@ -79,7 +79,7 @@
   td.num { text-align: right; }
   /* A test point's pins, one line per bit: "bit N → pin P", aligned. */
   .bit-pins { display: inline-grid; grid-template-columns: repeat(4, auto); column-gap: 6px; }
-  .bit-pins .lbl { color: var(--muted); }
+  .bit-pins .lbl { color: var(--row, var(--muted)); }
   .bit-pins .n { text-align: right; }
   /* A test point's color, as a Watch or Drive row's: the net's own, so
      one net has the same color in every section. */
