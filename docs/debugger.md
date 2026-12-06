@@ -178,15 +178,22 @@ net = "main.u_ctrl.state"
   and can't be driven. A name without a dot is always a port, as before.
 - `uplink`: required, so every file says where the debugger talks to the
   host. `kind` is `uart`, the only kind in version 1. Then one of:
+  - Neither `resource` nor pins: the board's first resource of type `uart`
+    (in `get_catalog`'s order), whatever its name (the user's rule,
+    2026-12-06: resources are selected by type, in their order, and
+    referred to by name). A board with no UART in the catalog is an error
+    that asks for `tx` and `rx`.
   - `resource`: the board's UART by its resource name in the catalog
     (`get_catalog` lists a board's resources), such as `uart` on the
     iCESugar v1.5, whose pins are TX 6 and RX 4. A name that isn't a UART
-    of the board is an error that lists the board's UARTs.
+    of the board is an error that lists the board's UARTs. A frontend that
+    lets people pick a UART writes the chosen one's name here, whatever it
+    is, and refers to it by that name from then on.
   - `tx` and `rx`: FPGA pins, for a USB serial adapter on a PMOD or a board
     with no UART in the catalog.
 
   `baud` is optional and defaults to 115200. The debug map records the
-  resource and the pins it resolved to.
+  resource (the one named, or the first UART) and the pins it resolved to.
 - `net`, in each watch and drive entry: the net, of any width, by its
   path (`main.u_counter.count`, 23 bits, or `main.blink`, one); its width
   comes from the design. Until 2026-11-25 one-bit nets used `net` and
@@ -611,8 +618,8 @@ only saves the user from typing it.
   bank's) I/O standard.
   - The board's own USB serial bridge, as a catalog `uart` resource (`tx`,
     `rx`, `usb_interface` when the bridge's chip has several interfaces,
-    `io_standard` when the family needs one), so `uplink = { kind = "uart",
-    resource = "uart" }` finds it.
+    `io_standard` when the family needs one), so `uplink = { kind = "uart" }`
+    finds it: the board's first `uart` resource, whatever its name.
   - Or any two free pins wired to a USB serial adapter (3.3 V), with
     `uplink = { kind = "uart", tx = "...", rx = "..." }`. Every board can use
     the debugger this way.

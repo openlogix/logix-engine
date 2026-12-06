@@ -26,8 +26,8 @@ pub struct DebugConfig {
     /// the catalog gives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clock_mhz: Option<f64>,
-    /// How the debugger reaches the host: a UART, named as a resource of the
-    /// board, or by its pins.
+    /// How the debugger reaches the host: a UART of the board (by default
+    /// its first resource of type uart), or a UART on pins.
     pub uplink: Uplink,
     /// Nets the host can drive: take them over from the design, or drive
     /// them alone, and release them.
@@ -74,14 +74,16 @@ pub struct PanelSettings {
     pub window_s: Option<u32>,
 }
 
-/// The link to the host: give resource, or tx and rx.
+/// The link to the host: resource, or tx and rx, or neither for the board's
+/// first UART.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Uplink {
     /// The kind of link: uart, the only one in version 1.
     pub kind: UplinkKind,
     /// The board's UART, by its resource name in the catalog (get_catalog's
-    /// resources), such as uart: the debugger uses its tx and rx pins.
+    /// resources): the debugger uses its tx and rx pins. Without resource,
+    /// tx and rx, the board's first resource of type uart, whatever its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<String>,
     /// Instead of resource, the FPGA pin the debugger transmits on, such as
@@ -328,14 +330,13 @@ pub fn parse(text: &str) -> Result<DebugConfig, String> {
     }
     let u = &config.uplink;
     match (&u.resource, &u.tx, &u.rx) {
-        (Some(_), None, None) | (None, Some(_), Some(_)) => {}
+        (Some(_), None, None) | (None, Some(_), Some(_)) | (None, None, None) => {}
         (Some(_), _, _) => {
             return Err("uplink: give resource, or tx and rx, not both.".into());
         }
         (None, _, _) => {
             return Err(
-                "uplink: name the board's UART as resource, such as \"resource\": \"uart\", or give both tx and rx pins."
-                    .into(),
+                "uplink: give both tx and rx pins, or neither for the board's UART.".into(),
             );
         }
     }
@@ -657,10 +658,13 @@ name = "two_pins"
             (UplinkKind::Uart, Some("uart"))
         );
         assert!(up(r#"{"kind":"uart","tx":"1","rx":"2"}"#).is_ok());
+        // Neither: the board's first UART, found when building.
+        let u = up(r#"{"kind":"uart"}"#).unwrap().uplink;
+        assert!(u.resource.is_none() && u.tx.is_none() && u.rx.is_none());
         for (bad, why) in [
             (r#"{}"#, "kind"),
-            (r#"{"kind":"uart"}"#, "resource"),
-            (r#"{"kind":"uart","tx":"1"}"#, "resource"),
+            (r#"{"kind":"uart","tx":"1"}"#, "both tx and rx"),
+            (r#"{"kind":"uart","rx":"2"}"#, "both tx and rx"),
             (r#"{"kind":"uart","resource":"uart","tx":"1"}"#, "not both"),
         ] {
             let e = up(bad).unwrap_err();

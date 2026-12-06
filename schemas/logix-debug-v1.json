@@ -17,7 +17,7 @@
       "format": "double"
     },
     "uplink": {
-      "description": "How the debugger reaches the host: a UART, named as a resource of the\nboard, or by its pins.",
+      "description": "How the debugger reaches the host: a UART of the board (by default\nits first resource of type uart), or a UART on pins.",
       "$ref": "#/$defs/Uplink"
     },
     "drive": {
@@ -62,7 +62,7 @@
   ],
   "$defs": {
     "Uplink": {
-      "description": "The link to the host: give resource, or tx and rx.",
+      "description": "The link to the host: resource, or tx and rx, or neither for the board's\nfirst UART.",
       "type": "object",
       "properties": {
         "kind": {
@@ -70,7 +70,7 @@
           "$ref": "#/$defs/UplinkKind"
         },
         "resource": {
-          "description": "The board's UART, by its resource name in the catalog (get_catalog's\nresources), such as uart: the debugger uses its tx and rx pins.",
+          "description": "The board's UART, by its resource name in the catalog (get_catalog's\nresources): the debugger uses its tx and rx pins. Without resource,\ntx and rx, the board's first resource of type uart, whatever its name.",
           "type": [
             "string",
             "null"

@@ -561,6 +561,10 @@ struct Link {
     internal_clock: bool,
     tx: String,
     rx: String,
+    /// The board's UART resource the pins come from: the one uplink names,
+    /// or, with neither resource nor pins, the board's first UART. None for
+    /// pins given in the debug file.
+    resource: Option<String>,
     /// The pins' I/O standard, such as LVCMOS33, when the catalog's UART
     /// gives one.
     io_standard: Option<String>,
@@ -635,17 +639,38 @@ fn uplink(
     };
     let up = &config.uplink;
     let mut io_standard = None;
-    let (tx, rx) = match &up.resource {
+    let uarts: Vec<String> = resources
+        .as_object()
+        .map(|m| {
+            m.iter()
+                .filter(|(_, r)| r["type"] == "uart")
+                .map(|(k, _)| k.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    // Decided (2026-12-06): with neither resource nor pins, the debugger
+    // uses the board's first resource of type uart, whatever its name.
+    let resource = match (&up.resource, &up.tx) {
+        (Some(name), _) => Some(name.clone()),
+        (None, None) => match uarts.first() {
+            Some(first) => Some(first.clone()),
+            None => {
+                return Err(in_setting(
+                    ToolError::new(
+                        Category::Design,
+                        format!(
+                            "{} has no UART in the catalog: give the debugger's tx and rx pins in uplink.",
+                            board.name
+                        ),
+                    ),
+                    "uplink",
+                ));
+            }
+        },
+        (None, Some(_)) => None,
+    };
+    let (tx, rx) = match &resource {
         Some(name) => {
-            let uarts: Vec<String> = resources
-                .as_object()
-                .map(|m| {
-                    m.iter()
-                        .filter(|(_, r)| r["type"] == "uart")
-                        .map(|(k, _)| k.clone())
-                        .collect()
-                })
-                .unwrap_or_default();
             let known = if uarts.is_empty() {
                 format!(
                     "{} has no UART in the catalog: give tx and rx pins instead",
@@ -787,6 +812,7 @@ fn uplink(
         ));
     }
     Ok(Link {
+        resource,
         clock,
         internal_clock,
         tx,
@@ -1596,7 +1622,7 @@ fn layout(
         clock: config.clock.clone(),
         clock_mhz: link.clock_mhz,
         baud: link.baud,
-        uplink_resource: config.uplink.resource.clone(),
+        uplink_resource: link.resource.clone(),
         tx_pin: link.tx.clone(),
         rx_pin: link.rx.clone(),
         read_bits,
