@@ -270,8 +270,8 @@ net = "main.u_ctrl.state"
   list of them with the most significant bit's first, as in a combined
   bus. A pin must be free: not one of the design's ports in its constraint
   file, nor the debugger's UART, nor another test point's; a header or PMOD pin
-  is the usual choice (`list_nets`' `board_pins` lists the board's pins with
-  what is on each, for a host's menu). `io_standard` is optional: omitted, the test point gets the
+  is the usual choice (`list_nets`' `board_pins` lists every pin of the FPGA
+  with what the board has on each, for a host's menu). `io_standard` is optional: omitted, the test point gets the
   I/O standard of the board resource whose pins hold its first pin, when
   the catalog gives one, and none otherwise (the FPGA's default). Check
   that the pins' bank voltage suits what they connect to. A driven net's
