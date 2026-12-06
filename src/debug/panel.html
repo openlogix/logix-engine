@@ -77,6 +77,10 @@
   th { font-weight: 500; color: var(--muted); font-size: 12px; }
   td.mono, .mono { font-family: var(--mono); }
   td.num { text-align: right; }
+  /* A test point's pins, one line per bit: "bit N → pin P", aligned. */
+  .bit-pins { display: inline-grid; grid-template-columns: repeat(4, auto); column-gap: 6px; }
+  .bit-pins .lbl { color: var(--muted); }
+  .bit-pins .n { text-align: right; }
   #tip {
     position: fixed; z-index: 10; pointer-events: none; display: none;
     padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line);
@@ -249,7 +253,7 @@
     <summary>Test points</summary>
     <div class="card">
       <div class="scroll"><table id="test-point">
-        <thead><tr><th>Name</th><th class="num">Bits</th><th>Pins</th><th>I/O standard</th></tr></thead>
+        <thead><tr><th>Name</th><th class="num">Bits</th><th>Pins</th><th id="test-point-io">I/O standard</th></tr></thead>
         <tbody></tbody>
       </table></div>
     </div>
@@ -665,13 +669,36 @@
     const test_points = info.test_point || [];
     const tb = $("test-point").tBodies[0];
     tb.replaceChildren();
+    // The I/O standard column only when a test point has one: iCE40 pin
+    // files name none, and a dash said nothing (the user's request,
+    // 2026-12-05).
+    const io = test_points.some((t) => t.io_standard);
+    $("test-point-io").hidden = !io;
     for (const t of test_points) {
       const tr = document.createElement("tr");
-      // A bit left off the pins shows as a dash.
-      const pins = cell(t.pins.map((p) => p || "—").join(", "));
-      if (t.pins.length > 1) pins.title = "The first pin is the most significant bit";
+      // One line per bit with a pin, "bit N → pin P", most significant
+      // first, with the bit numbers and pins in aligned columns; bits left
+      // off the pins aren't listed (the user's choice, 2026-12-05). One
+      // bit: just its pin.
+      const pins = cell(t.pins.length === 1 ? t.pins[0] : "");
+      if (t.pins.length > 1) {
+        const grid = document.createElement("div");
+        grid.className = "bit-pins";
+        t.pins.forEach((p, i) => {
+          if (!p) return;
+          for (const [text, cls] of [["bit", "lbl"], [String(t.pins.length - 1 - i), "n"],
+            ["→ pin", "lbl"], [p, "n"]]) {
+            const span = document.createElement("span");
+            span.className = cls;
+            span.textContent = text;
+            grid.append(span);
+          }
+        });
+        pins.append(grid);
+      }
       tr.append(nameCell(t.name, t.members ? t.members.join(", ") : t.net),
-        cell(String(t.width), "num"), pins, cell(t.io_standard || "—"));
+        cell(String(t.width), "num"), pins);
+      if (io) tr.append(cell(t.io_standard || "—"));
       tb.append(tr);
     }
     $("section-test-point").hidden = test_points.length === 0;

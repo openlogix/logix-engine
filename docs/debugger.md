@@ -289,7 +289,8 @@ net = "main.u_ctrl.state"
   doesn't have: use a register for a clean signal. They are part of the
   build ID, and the debug map lists them (`test_point`: `name`, `net`, `members`
   for a list, `width`, `pins`, with an empty string for a bit left off the pins, and `io_standard`), as do `open_debug` and
-  the panel, which shows them under Test points.
+  the panel, which shows them under Test points (one line per bit with a pin,
+  "bit N → pin P", and its I/O standard column only when a test point has one).
 
 For the next phases, the file gains `trigger` (the signals each trigger
 looks at), `count` (each counter's trigger and limit) and `capture`
