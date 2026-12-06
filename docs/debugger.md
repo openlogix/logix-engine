@@ -290,7 +290,9 @@ net = "main.u_ctrl.state"
   build ID, and the debug map lists them (`test_point`: `name`, `net`, `members`
   for a list, `width`, `pins`, with an empty string for a bit left off the pins, and `io_standard`), as do `open_debug` and
   the panel, which shows them under Test points (one line per bit with a pin,
-  "bit N → pin P", and its I/O standard column only when a test point has one).
+  "bit N → pin P", and its I/O standard column only when a test point has one),
+  each in its net's color: a right-click on its name picks one, as for a Watch
+  or Drive row, and the same name has the same color in every section.
 
 For the next phases, the file gains `trigger` (the signals each trigger
 looks at), `count` (each counter's trigger and limit) and `capture`

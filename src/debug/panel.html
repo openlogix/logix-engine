@@ -81,6 +81,9 @@
   .bit-pins { display: inline-grid; grid-template-columns: repeat(4, auto); column-gap: 6px; }
   .bit-pins .lbl { color: var(--muted); }
   .bit-pins .n { text-align: right; }
+  /* A test point's color, as a Watch or Drive row's: the net's own, so
+     one net has the same color in every section. */
+  #test-point td { color: var(--row, var(--text)); }
   #tip {
     position: fixed; z-index: 10; pointer-events: none; display: none;
     padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line);
@@ -451,7 +454,7 @@
     if (saves()) return picked("color", name, fileColors[name]) || file || 7;
     return colors[name] || file || 7;
   }
-  // A Drive row's --row: unset for black, so its state keeps the usual
+  // A Drive or Test points row's --row: unset for black, so its state keeps the usual
   // driven and released colors.
   function rowColor(tr, c) {
     if (c === 7) tr.style.removeProperty("--row");
@@ -676,6 +679,8 @@
     $("test-point-io").hidden = !io;
     for (const t of test_points) {
       const tr = document.createElement("tr");
+      tr.dataset.name = t.name;
+      rowColor(tr, colorOf(t.name));
       // One line per bit with a pin, "bit N → pin P", most significant
       // first, with the bit numbers and pins in aligned columns; bits left
       // off the pins aren't listed (the user's choice, 2026-12-05). One
@@ -1395,8 +1400,9 @@
     menu.style.top = `${Math.max(8, Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 8))}px`;
     menu.querySelector("button[aria-checked=true]")?.focus();
   });
-  // A right-click on a row's name, watched or driven: its color, as in
-  // Logix Waveforms.
+  // A right-click on a row's name, watched, driven or a test point: its
+  // color, as in Logix Waveforms. Colors go by name, so a net's color
+  // shows in every section it's in.
   function colorMenu(section, name, e) {
     hideTip();
     select(section, name);
@@ -1413,8 +1419,9 @@
       b.onclick = () => {
         saveColor(name, c);
         closeMenu();
-        const tr = document.querySelector(`#drive tr[data-name="${CSS.escape(name)}"]`);
-        if (tr) rowColor(tr, c);
+        const n = CSS.escape(name);
+        document.querySelectorAll(`#drive tr[data-name="${n}"], #test-point tr[data-name="${n}"]`)
+          .forEach((tr) => rowColor(tr, c));
         drawPlot();
       };
       sw.append(b);
@@ -1430,6 +1437,12 @@
     if (!td) return;
     e.preventDefault();
     colorMenu("drive", td.parentElement.dataset.name, e);
+  });
+  $("test-point").addEventListener("contextmenu", (e) => {
+    const td = e.target.closest("td.name");
+    if (!td) return;
+    e.preventDefault();
+    colorMenu("test-point", td.parentElement.dataset.name, e);
   });
   document.addEventListener("mousedown", (e) => { if (!menu.contains(e.target)) closeMenu(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
