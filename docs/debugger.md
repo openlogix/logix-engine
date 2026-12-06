@@ -1111,6 +1111,9 @@ see the cost to-do under To do before porting.
   look, shown after the pointer rests 0.6 s, as the browser's would (the
   user's request, 2026-12-05); only the port menu's open list keeps the
   browser's, since a page can't draw over it.
+- **Sections:** Drive, Watch and Test points fold; a folded one gives its
+  number of nets in its title, such as "Drive (3)", and nothing when it
+  has none (the user's request, 2026-12-05).
 - **The Watch section:** the panel draws every read's watched values,
   a row per net with its name, its number of bits and its value at the
   right (a right-click on the value chooses hex, decimal or binary,

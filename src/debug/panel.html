@@ -61,6 +61,8 @@
   }
   details.section[open] > summary::before { transform: rotate(90deg); }
   details.section:not([open]) > summary { margin-bottom: 0; }
+  /* A folded section's number of nets, "Drive (3)"; open, its rows show them. */
+  details.section[open] > summary .count { display: none; }
   /* Each table, and its box, as wide as its content. */
   .card { display: inline-block; max-width: 100%; vertical-align: top; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .scroll { overflow-x: auto; }
@@ -207,7 +209,7 @@
   <div id="link" role="status" hidden></div>
   <div id="error" role="alert"><span id="error-text"></span><button id="error-close" data-tip="Dismiss" aria-label="Dismiss">×</button></div>
   <details class="section" id="section-drive" open>
-    <summary>Drive</summary>
+    <summary>Drive<span class="count" id="count-drive"></span></summary>
     <div class="card">
       <div class="scroll" id="drive-table"><table id="drive">
         <thead><tr><th>Name</th><th class="num">Bits</th><th class="center">Format</th><th>State</th><th>Value</th></tr></thead>
@@ -217,7 +219,7 @@
     </div>
   </details>
   <details class="section" id="section-watch" open>
-    <summary>Watch</summary>
+    <summary>Watch<span class="count" id="count-watch"></span></summary>
     <!-- With no watched nets, only a message, no controls. -->
     <div class="card" id="no-watch" hidden><div class="empty">The debug configuration watches no nets: choose some to watch and debug again.</div></div>
     <div class="plot-tools" id="plot-tools">
@@ -253,7 +255,7 @@
   <!-- Test points: nets the build wires to FPGA pins, for a scope or a logic
        analyzer at full speed. Fixed by the build: nothing to control here. -->
   <details class="section" id="section-test-point" open hidden>
-    <summary>Test points</summary>
+    <summary>Test points<span class="count" id="count-test-point"></span></summary>
     <div class="card">
       <div class="scroll"><table id="test-point">
         <thead><tr><th>Name</th><th class="num">Bits</th><th>Pins</th><th id="test-point-io">I/O standard</th></tr></thead>
@@ -720,6 +722,11 @@
     $("drive-table").hidden = !driving;
     $("section-drive").classList.toggle("reorder", info.drive.length > 1);
     $("section-watch").classList.toggle("reorder", info.watch.length > 1);
+    // A folded section's number of nets; none for an empty one.
+    const count = (n) => (n ? ` (${n})` : "");
+    $("count-drive").textContent = count(info.drive.length);
+    $("count-watch").textContent = count(info.watch.length);
+    $("count-test-point").textContent = count((info.test_point || []).length);
   }
 
   // Dragging a drive row by its name.
