@@ -89,7 +89,7 @@ planned and shape today's choices; Later rows only constrain them.
 | R7 | The build writes a debug map (names, widths, directions, addresses, clock) into the build folder, and the host tools take names from it, never from the sources. | Must |
 | R8 | The debugger reports an ID of the build it is in, and the host refuses a map that doesn't match the bitstream on the board. | Must |
 | R9 | A name that doesn't exist or was optimized away is a design error at build time. | Must |
-| R10 | The debugger's resource use shows in the build report, apart from the design's. | Milestone 7 |
+| R10 | The debugger's resource use is reported apart from the design's: in the debug build's result (`debug.debugger`) and as a line of its live output, so a host's build log shows it. No build report of its own (the user's decision, 2026-12-05). | Must |
 | R11 | Nets in other clock domains than the debugger's are read safely (synchronized), and the map says which are. | Later |
 | R12 | When the design already uses the UART pins, the build refuses with a clear error, or the configuration picks other pins. The error names every port on those pins and asks for another UART (the `choose_debug_uart` action, the ports in `data.ports`, their pins in `data.pins`, the UART's pins in `data.tx` and `data.rx`), so a host can ask the user for one, such as a USB serial adapter's pins. | Milestone 7 |
 | R13 | Works for every family the engine builds (iCE40, ECP5, Gowin, Xilinx 7), with no per-family code in the debugger. | Milestone 7 |

@@ -399,6 +399,9 @@ pub async fn run(
         capacity(toolchain, &value),
     )
     .await;
+    // Its share goes into the build's live output too, so every host's
+    // build log says it (R10; the user's decision, 2026-12-05).
+    call.output.message(&debugger.report);
 
     // The design's own files are the ones checked, as for a normal build.
     build.checked_files = super::super::tools::checked_files(

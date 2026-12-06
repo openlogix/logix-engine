@@ -1728,18 +1728,35 @@ async fn a_debug_build_takes_the_nets_list_nets_offers() {
     }
     std::fs::write(src.join("debug.toml"), &toml).unwrap();
 
-    let out = build_it(
-        &state,
+    use logix_engine::progress::OutputSink;
+    #[derive(Default)]
+    struct Messages(std::sync::Mutex<Vec<String>>);
+    impl OutputSink for Messages {
+        fn line(&self, _line: &logix_engine::progress::ToolLine) {}
+        fn message(&self, text: &str) {
+            self.0.lock().unwrap().push(text.to_string());
+        }
+    }
+    let messages = Arc::new(Messages::default());
+    let mut c = Call::new(Arc::new(NoProgress), CancellationToken::new());
+    c.output = messages.clone();
+    let input = request(
         &src,
         json!({
             "source_files": files,
             "debug_file": "debug.toml",
             "build_folder": src.join("_build_debug"),
         }),
-    )
-    .await
-    .unwrap_or_else(|e| panic!("the debug build failed with\n{toml}\n{e:?}"));
+    );
+    let out = build::run(&state, input, &c)
+        .await
+        .unwrap_or_else(|e| panic!("the debug build failed with\n{toml}\n{e:?}"));
     let debug = out.debug.expect("a debug build says what it inserted");
+    // Its share is a line of the build's live output too (R10).
+    assert!(
+        messages.0.lock().unwrap().contains(&debug.debugger.report),
+        "the build log says the debugger's share"
+    );
     let watched: Vec<_> = debug.watch.iter().map(|w| w.net.as_str()).collect();
     let driven: Vec<_> = debug.drive.iter().map(|d| d.net.as_str()).collect();
     for n in &watch {
