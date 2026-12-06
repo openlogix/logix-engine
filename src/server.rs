@@ -66,6 +66,8 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     open_debug_panel shows them to the person at the screen, and close_debug ends the \
     session, as https://github.com/openlogix/logix-engine/blob/main/docs/tool-api.md#debugging-a-design-on-the-board \
     says, with the debug file's format in https://github.com/openlogix/logix-engine/blob/main/docs/debugger.md. \
+    Before debugging, read the guide for AI agents (what to watch first, how to narrow a bug \
+    down, when to ask the person), https://github.com/openlogix/logix-engine/blob/main/docs/debugging-with-ai.md. \
     The engine needs no project file. If your session \
     has no other requirements and the project has no layout of its own, a suggested default \
     project model is: one folder with logix.json (board, board_variant, top_module), \
@@ -183,6 +185,7 @@ mod tests {
                 "docs/tool-api.md#writing-testbenches",
                 "docs/tool-api.md#debugging-a-design-on-the-board",
                 "docs/debugger.md",
+                "docs/debugging-with-ai.md",
                 "docs/tool-api.md#default-project-model",
                 "docs/tool-api.md",
                 "docs/command-line.md"
