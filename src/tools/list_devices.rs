@@ -827,6 +827,7 @@ mod tests {
             interface: Some(interface),
             role: None,
             description: String::new(),
+            location: None,
         };
         let ports = vec![
             (key.clone(), port("/dev/ttyUSB0", 0)),
@@ -893,6 +894,7 @@ mod tests {
             interface: Some(interface),
             role: None,
             description: description.into(),
+            location: None,
         };
         let ports = vec![
             (

@@ -46,6 +46,39 @@ pub struct DevicePort {
     /// device>". Empty until list_devices names it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
+    /// Where its USB device is plugged in, when the system says: matches
+    /// it to its device (ports_of_devices). Not in results.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub location: Option<PortLocation>,
+}
+
+/// Where a serial port's USB device is plugged in, as the system's serial
+/// port list gives it: the bus, when it's the number the USB listing uses
+/// (macOS and Linux; Windows names its buses another way), and the port
+/// path, such as 1.4.2.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortLocation {
+    pub bus: Option<u8>,
+    pub ports: Vec<u8>,
+}
+
+impl PortLocation {
+    /// Whether this is the USB listing's `location` (devices.rs, such as
+    /// 1-1.4.2): the same port path, and the same bus when both are known.
+    /// A location without a port path (bus and address) never matches.
+    pub fn is(&self, location: &str) -> bool {
+        let Some((bus, path)) = location.split_once('-') else {
+            return false;
+        };
+        let ports: Option<Vec<u8>> = path.split('.').map(|p| p.parse().ok()).collect();
+        let Some(ports) = ports else {
+            return false;
+        };
+        !self.ports.is_empty()
+            && self.ports == ports
+            && self.bus.is_none_or(|b| bus.parse() == Ok(b))
+    }
 }
 
 /// What a serial port is for.
@@ -114,6 +147,10 @@ pub fn usb_ports() -> Vec<(DeviceKey, DevicePort)> {
                     port: macos_callout(p.port_name),
                     interface: u.interface,
                     role: None,
+                    location: u.location.as_ref().map(|l| PortLocation {
+                        bus: l.bus_id().parse().ok(),
+                        ports: l.port_chain().to_vec(),
+                    }),
                     description: port_description(
                         None,
                         &crate::devices::label(
@@ -140,17 +177,21 @@ fn macos_callout(name: String) -> String {
 }
 
 /// The serial ports of each device in `devices`, by index, from the
-/// system's USB ports: those with the device's USB IDs and serial number.
-/// A device with no serial number gets ports only when no other listed
-/// device has its USB IDs, since they couldn't be told apart.
+/// system's USB ports: first those with the device's USB IDs at its USB
+/// location (the port path, where it's plugged in), which tells apart
+/// devices with the same USB IDs whatever their serial numbers; else those
+/// with its USB IDs and serial number. A device with no serial number and
+/// no location match gets ports only when no other listed device has its
+/// USB IDs, since they couldn't be told apart.
 ///
 /// Some devices give the USB listing and the serial port list different
 /// serial numbers (the Tang Nano 9K's BL702 debugger, 2026-11-25: its
 /// listing reads `FactoryAIOT Pro"3DUal`, macOS's port list `FactoryAIOT
-/// Pro`). So a device whose serial number no port has takes the ports with
-/// its USB IDs anyway when they can only be its own: no other listed device
-/// has its USB IDs, they all report one serial number, and no USB interface
-/// comes twice (two such devices would give
+/// Pro`). The location finds their ports beside another device with the
+/// same USB IDs (an Alhambra II, 2026-12-05). Without a location, such a
+/// device takes the ports with its USB IDs anyway when they can only be its
+/// own: no other listed device has its USB IDs, they all report one serial
+/// number, and no USB interface comes twice (two such devices would give
 /// each interface twice).
 pub fn ports_of_devices(
     devices: &[Device],
@@ -158,29 +199,47 @@ pub fn ports_of_devices(
 ) -> Vec<Vec<DevicePort>> {
     let keys: Vec<Option<DeviceKey>> = devices.iter().map(DeviceKey::of).collect();
     keys.iter()
-        .map(|key| {
+        .enumerate()
+        .map(|(i, key)| {
             let Some(key) = key else {
                 return Vec::new();
             };
-            let twins = keys
+            let same_ids = |k: &DeviceKey| k.vid == key.vid && k.pid == key.pid;
+            let twins: Vec<usize> = keys
                 .iter()
-                .flatten()
-                .filter(|k| k.vid == key.vid && k.pid == key.pid)
-                .count();
-            if key.serial_number.is_none() && twins > 1 {
-                return Vec::new();
-            }
+                .enumerate()
+                .filter(|(_, k)| k.as_ref().is_some_and(same_ids))
+                .map(|(j, _)| j)
+                .collect();
+            // At the device's location, and at no other twin's (on Windows,
+            // where only the port path is compared, two buses could have the
+            // same one).
             let mut found: Vec<DevicePort> = ports
                 .iter()
-                .filter(|(k, _)| {
-                    k.vid == key.vid
-                        && k.pid == key.pid
-                        && (key.serial_number.is_none()
-                            || same_serial_number(&k.serial_number, &key.serial_number))
+                .filter(|(k, p)| {
+                    same_ids(k)
+                        && p.location.as_ref().is_some_and(|l| {
+                            l.is(&devices[i].location)
+                                && twins.iter().all(|&j| j == i || !l.is(&devices[j].location))
+                        })
                 })
                 .map(|(_, p)| p.clone())
                 .collect();
-            if found.is_empty() && twins == 1 {
+            if found.is_empty() {
+                if key.serial_number.is_none() && twins.len() > 1 {
+                    return Vec::new();
+                }
+                found = ports
+                    .iter()
+                    .filter(|(k, _)| {
+                        same_ids(k)
+                            && (key.serial_number.is_none()
+                                || same_serial_number(&k.serial_number, &key.serial_number))
+                    })
+                    .map(|(_, p)| p.clone())
+                    .collect();
+            }
+            if found.is_empty() && twins.len() == 1 {
                 found = only_ports_of(key, ports);
             }
             found.sort_by(|a, b| (a.interface, &a.port).cmp(&(b.interface, &b.port)));
@@ -829,6 +888,7 @@ mod tests {
             interface,
             role: None,
             description: String::new(),
+            location: None,
         }
     }
 
@@ -897,6 +957,115 @@ mod tests {
 
     /// A device whose serial number no port has (the Tang Nano 9K's BL702)
     /// takes the ports with its USB IDs when they can only be its own.
+    fn port_at(name: &str, interface: u8, bus: Option<u8>, ports: &[u8]) -> DevicePort {
+        DevicePort {
+            location: Some(PortLocation {
+                bus,
+                ports: ports.to_vec(),
+            }),
+            ..port(name, Some(interface))
+        }
+    }
+
+    #[test]
+    fn port_locations_match_the_usb_listing() {
+        let at = |bus, ports: &[u8]| PortLocation {
+            bus,
+            ports: ports.to_vec(),
+        };
+        assert!(at(Some(1), &[1, 4, 2]).is("1-1.4.2"));
+        assert!(!at(Some(2), &[1, 4, 2]).is("1-1.4.2"));
+        assert!(!at(Some(1), &[1, 4]).is("1-1.4.2"));
+        assert!(!at(Some(1), &[1, 4, 2, 1]).is("1-1.4.2"));
+        // Windows: no bus number, the port path alone.
+        assert!(at(None, &[1, 4, 2]).is("3-1.4.2"));
+        // A device without a port path (bus and address) never matches.
+        assert!(!at(Some(1), &[7]).is("1-a7"));
+        assert!(!at(Some(1), &[]).is("1-"));
+    }
+
+    #[test]
+    fn ports_at_a_devices_location_are_its_own_beside_its_twins() {
+        // A Tang Nano 9K, whose serial number differs between the USB
+        // listing and the serial port list, beside an Alhambra II, with the
+        // same USB IDs (2026-12-05).
+        let mut nano = device(
+            "0403",
+            "6010",
+            Some("JTAG Debugger"),
+            Some("FactoryAIOT Pro\"3DUal"),
+            3,
+        );
+        nano.location = "1-1.4.2".into();
+        let mut alhambra = device("0403", "6010", Some("Alhambra II"), Some("FTATANKC"), 4);
+        alhambra.location = "1-1.3".into();
+        let ports = vec![
+            (
+                key(0x0403, 0x6010, Some("FactoryAIOT Pro")),
+                port_at("/dev/cu.usbserial-114200", 0, Some(1), &[1, 4, 2]),
+            ),
+            (
+                key(0x0403, 0x6010, Some("FactoryAIOT Pro")),
+                port_at("/dev/cu.usbserial-114201", 1, Some(1), &[1, 4, 2]),
+            ),
+            (
+                key(0x0403, 0x6010, Some("FTATANKC")),
+                port_at("/dev/cu.usbserial-FTATANKC0", 0, Some(1), &[1, 3]),
+            ),
+            (
+                key(0x0403, 0x6010, Some("FTATANKC")),
+                port_at("/dev/cu.usbserial-FTATANKC1", 1, Some(1), &[1, 3]),
+            ),
+        ];
+        let found = ports_of_devices(&[nano.clone(), alhambra.clone()], &ports);
+        assert_eq!(
+            found[0].iter().map(|p| p.port.as_str()).collect::<Vec<_>>(),
+            ["/dev/cu.usbserial-114200", "/dev/cu.usbserial-114201"]
+        );
+        assert_eq!(
+            found[1].iter().map(|p| p.port.as_str()).collect::<Vec<_>>(),
+            ["/dev/cu.usbserial-FTATANKC0", "/dev/cu.usbserial-FTATANKC1"]
+        );
+        // Without locations, as before: the 9K's ports can't be told apart.
+        let unlocated: Vec<_> = ports
+            .iter()
+            .map(|(k, p)| {
+                (
+                    k.clone(),
+                    DevicePort {
+                        location: None,
+                        ..p.clone()
+                    },
+                )
+            })
+            .collect();
+        let found = ports_of_devices(&[nano.clone(), alhambra.clone()], &unlocated);
+        assert!(found[0].is_empty());
+        assert_eq!(found[1].len(), 2);
+        // Two devices without serial numbers, told apart by location.
+        nano.serial_number = None;
+        alhambra.serial_number = None;
+        let found = ports_of_devices(&[nano.clone(), alhambra.clone()], &ports);
+        assert_eq!(found[0].len(), 2);
+        assert_eq!(found[1][0].port, "/dev/cu.usbserial-FTATANKC0");
+        // Windows: port paths only; the same path on two buses tells
+        // neither device, so each falls back to its serial number.
+        alhambra.location = "2-1.4.2".into();
+        let windows: Vec<_> = ports
+            .iter()
+            .map(|(k, p)| {
+                let mut p = p.clone();
+                p.location = Some(PortLocation {
+                    bus: None,
+                    ports: vec![1, 4, 2],
+                });
+                (k.clone(), p)
+            })
+            .collect();
+        let found = ports_of_devices(&[nano, alhambra], &windows);
+        assert!(found[0].is_empty() && found[1].is_empty());
+    }
+
     #[test]
     fn ports_with_another_serial_number_go_to_the_only_device_they_can_be() {
         let nano = || {
