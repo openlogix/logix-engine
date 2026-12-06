@@ -873,23 +873,64 @@ fn test_point_ports(map: &DebugMap) -> Vec<(String, &str, Option<&str>)> {
 }
 
 /// The FPGA pins of a board resource: every pin it names (pin, pins, tx,
-/// rx, an RGB LED's red, green and blue, and so on).
+/// rx, an RGB LED's red, green and blue, a header's positions, and so on).
 fn resource_pins(r: &serde_json::Value) -> Vec<String> {
-    const PIN_KEYS: [&str; 8] = ["pin", "pins", "tx", "rx", "red", "green", "blue", "leds"];
-    fn leaves(v: &serde_json::Value, out: &mut Vec<String>) {
+    pin_labels("", r).into_iter().map(|(_, pin)| pin).collect()
+}
+
+/// A resource's fields that hold no FPGA pins: text for people and settings.
+const NOT_PINS: [&str; 13] = [
+    "type",
+    "source",
+    "user_notes",
+    "maintainer_notes",
+    "ai_hints",
+    "requires",
+    "grid",
+    "io_standard",
+    "active",
+    "mhz",
+    "usb_interface",
+    "label",
+    "type_label",
+];
+
+/// Every FPGA pin a board resource named `name` names, each with its label:
+/// `name` for its `pin`, `name[3]` for the third of its `pins` (from 1, as
+/// a header's pins are counted) or its header position 3, `name.tx` for
+/// another field (`name.colors.red` deeper). A header's positions give
+/// only their `pin`, not their power or board nets.
+pub(crate) fn pin_labels(name: &str, r: &serde_json::Value) -> Vec<(String, String)> {
+    fn walk(v: &serde_json::Value, label: String, out: &mut Vec<(String, String)>) {
         match v {
-            serde_json::Value::String(s) => out.push(s.clone()),
-            serde_json::Value::Array(a) => a.iter().for_each(|x| leaves(x, out)),
-            serde_json::Value::Object(o) => o.values().for_each(|x| leaves(x, out)),
+            serde_json::Value::String(s) => out.push((label, s.clone())),
+            serde_json::Value::Array(a) => a
+                .iter()
+                .enumerate()
+                .for_each(|(i, x)| walk(x, format!("{label}[{}]", i + 1), out)),
+            serde_json::Value::Object(o) => o
+                .iter()
+                .for_each(|(k, x)| walk(x, format!("{label}.{k}"), out)),
             _ => {}
         }
     }
     let mut out = Vec::new();
-    if let Some(o) = r.as_object() {
-        for k in PIN_KEYS {
-            if let Some(v) = o.get(k) {
-                leaves(v, &mut out);
+    let Some(o) = r.as_object() else {
+        return out;
+    };
+    for (k, v) in o {
+        match k.as_str() {
+            k if NOT_PINS.contains(&k) => {}
+            "pin" => walk(v, name.to_string(), &mut out),
+            "pins" => walk(v, name.to_string(), &mut out),
+            "positions" => {
+                for (pos, p) in v.as_object().into_iter().flatten() {
+                    if let Some(pin) = p["pin"].as_str() {
+                        out.push((format!("{name}[{pos}]"), pin.to_string()));
+                    }
+                }
             }
+            _ => walk(v, format!("{name}.{k}"), &mut out),
         }
     }
     out
