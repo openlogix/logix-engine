@@ -22,7 +22,19 @@
     }
   ],
   "resources": {
-    "clk": {"type": "clock", "pin": "P6", "mhz": 25, "io_standard": "LVCMOS33"},
+    "clk": {
+      "type": "clock",
+      "pin": "P6",
+      "mhz": 25,
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/q3k/chubby75 5a-75b/hardware_V8.0.md (Clock)"
+      },
+      "ai_hints": [
+        "The 25 MHz clock comes from the Ethernet PHYs and stops while they are held in reset."
+      ]
+    },
     "led": {"type": "leds", "pins": ["T6"], "active": "low", "io_standard": "LVCMOS33"},
     "key": {
       "type": "buttons",

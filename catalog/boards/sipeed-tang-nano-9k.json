@@ -15,7 +15,13 @@
   ],
   "resources": {
     "clk": {"type": "clock", "pin": "52", "mhz": 27, "io_standard": "LVCMOS33"},
-    "led": {"type": "leds", "pins": ["10"], "active": "low"},
+    "led": {
+      "type": "leds",
+      "pins": ["10", "11", "13", "14", "15", "16"],
+      "active": "low",
+      "io_standard": "LVCMOS18",
+      "source": {"kind": "schematic", "ref": "Sipeed Tang Nano 9K schematic"}
+    },
     "uart": {
       "type": "uart",
       "tx": "17",
@@ -34,7 +40,8 @@
       "pins": ["3", "4"],
       "active": "low",
       "io_standard": "LVCMOS18",
-      "source": {"kind": "schematic", "ref": "Sipeed Tang Nano 9K schematic"}
+      "source": {"kind": "schematic", "ref": "Sipeed Tang Nano 9K schematic"},
+      "ai_hints": ["The button on pin 4 is also the FPGA's JTAGSEL_N pin."]
     }
   }
 }

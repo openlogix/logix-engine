@@ -28,6 +28,16 @@
       "io_standard": "LVCMOS33",
       "source": {"kind": "maker", "ref": "github.com/Digilent/digilent-xdc Arty-S7-25-Master.xdc"}
     },
+    "clk100mhz": {
+      "type": "clock",
+      "pin": "R2",
+      "mhz": 100,
+      "io_standard": "SSTL135",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-S7-25-Master.xdc (CLK100MHZ)"
+      }
+    },
     "ld": {
       "type": "leds",
       "pins": ["E18", "F13", "E13", "H15"],

@@ -13,6 +13,15 @@
   ],
   "resources": {
     "clk12": {"type": "clock", "pin": "49", "mhz": 12},
+    "clk100": {
+      "type": "clock",
+      "pin": "129",
+      "mhz": 100,
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/maxisimonazzi/Azukar-FPGA docs/pinout/pinout.pcf and the KiCad PCB"
+      }
+    },
     "led": {
       "type": "leds",
       "pins": ["37", "38", "39", "41", "42", "43", "44", "45"],

@@ -17,10 +17,69 @@
       "type": "leds",
       "pins": ["41"],
       "active": "low",
+      "source": {"kind": "maker", "ref": "github.com/WiFiBoy/OK-iCE40Pro okice40pro.pcf"},
       "ai_hints": [
         "Wired to the FPGA's RGB LED driver pad RGB2.",
         "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
       ]
+    },
+    "led_usr_b": {
+      "type": "leds",
+      "pins": ["40"],
+      "active": "low",
+      "source": {"kind": "maker", "ref": "github.com/WiFiBoy/OK-iCE40Pro okice40pro.pcf"},
+      "ai_hints": [
+        "Wired to the FPGA's RGB LED driver pad RGB1.",
+        "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
+      ]
+    },
+    "uart": {
+      "type": "uart",
+      "tx": "9",
+      "rx": "6",
+      "source": {"kind": "maker", "ref": "github.com/WiFiBoy/OK-iCE40Pro okice40pro.pcf"}
+    },
+    "key_a": {
+      "type": "buttons",
+      "pins": ["19"],
+      "active": "low",
+      "source": {"kind": "maker", "ref": "github.com/WiFiBoy/OK-iCE40Pro okice40pro.pcf"}
+    },
+    "key_b": {
+      "type": "buttons",
+      "pins": ["18"],
+      "active": "low",
+      "source": {"kind": "maker", "ref": "github.com/WiFiBoy/OK-iCE40Pro okice40pro.pcf"}
+    },
+    "key_m": {
+      "type": "buttons",
+      "pins": ["20"],
+      "active": "low",
+      "source": {"kind": "maker", "ref": "github.com/WiFiBoy/OK-iCE40Pro okice40pro.pcf"}
+    },
+    "key_u": {
+      "type": "buttons",
+      "pins": ["38"],
+      "active": "low",
+      "source": {"kind": "maker", "ref": "github.com/WiFiBoy/OK-iCE40Pro okice40pro.pcf"}
+    },
+    "key_d": {
+      "type": "buttons",
+      "pins": ["34"],
+      "active": "low",
+      "source": {"kind": "maker", "ref": "github.com/WiFiBoy/OK-iCE40Pro okice40pro.pcf"}
+    },
+    "key_l": {
+      "type": "buttons",
+      "pins": ["32"],
+      "active": "low",
+      "source": {"kind": "maker", "ref": "github.com/WiFiBoy/OK-iCE40Pro okice40pro.pcf"}
+    },
+    "key_r": {
+      "type": "buttons",
+      "pins": ["36"],
+      "active": "low",
+      "source": {"kind": "maker", "ref": "github.com/WiFiBoy/OK-iCE40Pro okice40pro.pcf"}
     }
   }
 }

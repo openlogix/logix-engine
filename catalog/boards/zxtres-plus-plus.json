@@ -29,10 +29,13 @@
     },
     "led": {
       "type": "leds",
-      "pins": ["H13"],
+      "pins": ["H13", "G15"],
       "active": "low",
       "io_standard": "LVCMOS33",
-      "source": {"kind": "maker", "ref": "github.com/zxtres/test_carta_ajuste pines_zxtres.xdc"}
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/zxtres/test_carta_ajuste constraints/pines_zxtres.xdc (lines 17-19)"
+      }
     }
   }
 }

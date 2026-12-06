@@ -15,7 +15,13 @@
   ],
   "resources": {
     "clk": {"type": "clock", "pin": "45", "mhz": 27, "io_standard": "LVCMOS33"},
-    "led": {"type": "leds", "pins": ["10"], "active": "low", "io_standard": "LVCMOS33"},
+    "led": {
+      "type": "leds",
+      "pins": ["10"],
+      "active": "high",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "Sipeed Tang Nano 4K schematic"}
+    },
     "usr_key": {
       "type": "buttons",
       "pins": ["14", "15"],

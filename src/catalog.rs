@@ -1683,6 +1683,26 @@ mod tests {
                     "type": "uart", "tx": "61", "rx": "62", "usb_interface": 1,
                     "source": {"kind": "maker", "ref": "github.com/FPGAwars/Alhambra-II-FPGA examples/picorv32/picosoc/demo.pcf"},
                     "user_notes": "The FTDI chip's second channel, USB interface 1, over the board's USB cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+                },
+                "header_d": {
+                    "type": "header",
+                    "positions": {
+                        "D0": {"pin": "2"}, "D1": {"pin": "1"}, "D2": {"pin": "4"}, "D3": {"pin": "3"},
+                        "D4": {"pin": "8"}, "D5": {"pin": "7"}, "D6": {"pin": "10"}, "D7": {"pin": "9"},
+                        "D8": {"pin": "20"}, "D9": {"pin": "19"}, "D10": {"pin": "22"}, "D11": {"pin": "21"},
+                        "D12": {"pin": "63"}, "D13": {"pin": "64"}
+                    },
+                    "source": {"kind": "maker", "ref": "github.com/FPGAwars/icestudio resources/boards/alhambra-ii/pinout.pcf; github.com/FPGAwars/Alhambra-II-FPGA README (resistors)"},
+                    "ai_hints": ["Each header I/O has a 200 ohm series resistor and is 5 V tolerant."]
+                },
+                "header_dd": {
+                    "type": "header",
+                    "positions": {
+                        "DD0": {"pin": "114"}, "DD1": {"pin": "115"}, "DD2": {"pin": "116"},
+                        "DD3": {"pin": "117"}, "DD4": {"pin": "118"}, "DD5": {"pin": "119"}
+                    },
+                    "source": {"kind": "maker", "ref": "github.com/FPGAwars/icestudio resources/boards/alhambra-ii/pinout.pcf; github.com/FPGAwars/Alhambra-II-FPGA README (resistors)"},
+                    "ai_hints": ["Each header I/O has a 200 ohm series resistor and is 5 V tolerant."]
                 }
             })
         );

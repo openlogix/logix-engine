@@ -18,7 +18,13 @@
       "pin": "K17",
       "mhz": 125,
       "io_standard": "LVCMOS33",
-      "source": {"kind": "maker", "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc"}
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc; Digilent Zybo Z7 Reference Manual §5 (the clock's source)"
+      },
+      "ai_hints": [
+        "The 125 MHz clock comes from the Ethernet PHY and stops while it is held in reset."
+      ]
     },
     "ld": {
       "type": "leds",
@@ -77,8 +83,11 @@
       "io_standard": "LVCMOS33",
       "source": {
         "kind": "maker",
-        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9"
-      }
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9; Digilent Zybo Z7 Reference Manual §16.4"
+      },
+      "ai_hints": [
+        "Pins 1-2, 3-4, 7-8 and 9-10 are routed as differential pairs, with no series resistors."
+      ]
     },
     "ja": {
       "type": "pmod",
@@ -86,8 +95,11 @@
       "io_standard": "LVCMOS33",
       "source": {
         "kind": "maker",
-        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9"
-      }
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9; Digilent Zybo Z7 Reference Manual §16.3"
+      },
+      "ai_hints": [
+        "Pairs 1-7, 2-8, 3-9 and 4-10 also go to XADC inputs through filters that may slow them."
+      ]
     },
     "jc": {
       "type": "pmod",
@@ -95,8 +107,11 @@
       "io_standard": "LVCMOS33",
       "source": {
         "kind": "maker",
-        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9"
-      }
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9; Digilent Zybo Z7 Reference Manual §16.4"
+      },
+      "ai_hints": [
+        "Pins 1-2, 3-4, 7-8 and 9-10 are routed as differential pairs, with no series resistors."
+      ]
     },
     "jd": {
       "type": "pmod",
@@ -104,8 +119,11 @@
       "io_standard": "LVCMOS33",
       "source": {
         "kind": "maker",
-        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9"
-      }
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9; Digilent Zybo Z7 Reference Manual §16.4"
+      },
+      "ai_hints": [
+        "Pins 1-2, 3-4, 7-8 and 9-10 are routed as differential pairs, with no series resistors."
+      ]
     },
     "je": {
       "type": "pmod",
@@ -113,8 +131,9 @@
       "io_standard": "LVCMOS33",
       "source": {
         "kind": "maker",
-        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9"
-      }
+        "ref": "github.com/Digilent/digilent-xdc Zybo-Z7-Master.xdc @ c8644a9; Digilent Zybo Z7 Reference Manual §16.1"
+      },
+      "ai_hints": ["Wired through 200 ohm series resistors, which limit its switching speed."]
     }
   }
 }

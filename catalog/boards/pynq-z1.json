@@ -18,20 +18,14 @@
       "pin": "H16",
       "mhz": 125,
       "io_standard": "LVCMOS33",
-      "source": {
-        "kind": "maker",
-        "ref": "LEDs: github.com/Xilinx/PYNQ base.xdc; 125 MHz PL clock on H16: PYNQ-Z1 reference manual"
-      }
+      "source": {"kind": "maker", "ref": "125 MHz PL clock on H16: PYNQ-Z1 reference manual"}
     },
     "ld": {
       "type": "leds",
       "pins": ["R14", "P14", "N16", "M14"],
       "active": "high",
       "io_standard": "LVCMOS33",
-      "source": {
-        "kind": "maker",
-        "ref": "LEDs: github.com/Xilinx/PYNQ base.xdc; 125 MHz PL clock on H16: PYNQ-Z1 reference manual"
-      }
+      "source": {"kind": "maker", "ref": "github.com/Xilinx/PYNQ v3.0.1 base.xdc"}
     },
     "sw": {
       "type": "switches",

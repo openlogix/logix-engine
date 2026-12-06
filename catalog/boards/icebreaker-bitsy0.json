@@ -28,6 +28,18 @@
       "pins": ["10"],
       "active": "low",
       "source": {"kind": "schematic", "ref": "iCEBreaker Bitsy schematic v0.3a"}
+    },
+    "rgb_led": {
+      "type": "rgb_led",
+      "red": "39",
+      "green": "40",
+      "blue": "41",
+      "active": "low",
+      "source": {"kind": "schematic", "ref": "iCEBreaker Bitsy schematic v0.3a and the maker's pcf"},
+      "ai_hints": [
+        "Wired to the FPGA's RGB LED driver pads: red RGB0, green RGB1, blue RGB2.",
+        "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
+      ]
     }
   }
 }

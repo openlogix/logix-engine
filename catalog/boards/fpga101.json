@@ -23,6 +23,17 @@
         "Wired to the FPGA's RGB LED driver pads: red RGB2, green RGB0, blue RGB1.",
         "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
       ]
+    },
+    "btn": {
+      "type": "buttons",
+      "pins": ["23", "25", "26", "27", "21", "12"],
+      "active": "high",
+      "source": {"kind": "maker", "ref": "github.com/mmicko/workshop_badge PCB and pin file"}
+    },
+    "j1": {
+      "type": "pmod",
+      "pins": ["32", "34", "36", "38", "31", "43", "42", "28"],
+      "source": {"kind": "maker", "ref": "github.com/mmicko/workshop_badge PCB and pin file"}
     }
   }
 }

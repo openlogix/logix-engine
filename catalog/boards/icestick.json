@@ -18,7 +18,16 @@
   ],
   "resources": {
     "clk": {"type": "clock", "pin": "21", "mhz": 12},
-    "led": {"type": "leds", "pins": ["99", "98", "97", "96", "95"], "active": "high"},
+    "led": {
+      "type": "leds",
+      "pins": ["99", "98", "97", "96", "95"],
+      "active": "high",
+      "source": {
+        "kind": "maker",
+        "ref": "Lattice iCEstick user guide, via Icestudio's pin file and Amaranth's icestick.py (colors)"
+      },
+      "user_notes": "D1 to D4 red, D5 green (center)."
+    },
     "uart": {
       "type": "uart",
       "tx": "8",

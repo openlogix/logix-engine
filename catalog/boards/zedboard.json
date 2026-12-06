@@ -25,12 +25,12 @@
     },
     "ld": {
       "type": "leds",
-      "pins": ["T22", "T21", "U22", "U21"],
+      "pins": ["T22", "T21", "U22", "U21", "V22", "W22", "U19", "U14"],
       "active": "high",
       "io_standard": "LVCMOS33",
       "source": {
         "kind": "maker",
-        "ref": "github.com/Digilent/digilent-xdc Zedboard-Master.xdc (GCLK, LD0 to LD3)"
+        "ref": "github.com/Digilent/digilent-xdc Zedboard-Master.xdc (LD0 to LD7)"
       }
     },
     "sw": {
@@ -75,6 +75,24 @@
       "source": {
         "kind": "maker",
         "ref": "github.com/Digilent/digilent-xdc Zedboard-Master.xdc @ c8644a9"
+      }
+    },
+    "jc1": {
+      "type": "pmod",
+      "pins": ["AB6", "AB7", "AA4", "Y4", "T6", "R6", "U4", "T4"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zedboard-Master.xdc; LiteX digilent_zedboard.py (pin order)"
+      }
+    },
+    "jd1": {
+      "type": "pmod",
+      "pins": ["W7", "V7", "V4", "V5", "W5", "W6", "U5", "U6"],
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Zedboard-Master.xdc; LiteX digilent_zedboard.py (pin order)"
       }
     }
   }

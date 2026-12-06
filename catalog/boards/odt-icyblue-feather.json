@@ -24,7 +24,7 @@
       "source": {"kind": "schematic", "ref": "ODT iCyBlue Feather schematic"},
       "ai_hints": [
         "Wired to the FPGA's RGB LED driver pads: red RGB2, green RGB1, blue RGB0.",
-        "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
+        "Drive it through SB_RGB_DRV and SB_LED_DRV_CUR, the iCE5LP4K's RGB LED driver cells."
       ]
     },
     "led3": {

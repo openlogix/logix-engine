@@ -38,8 +38,9 @@
       "io_standard": "LVCMOS33",
       "source": {
         "kind": "maker",
-        "ref": "github.com/alchitry/Alchitry-Labs-V2 AuPin.kt and alchitry.acf"
-      }
+        "ref": "github.com/alchitry/Alchitry-Labs-V2 AuPin.kt and alchitry.acf; AuV2Pin.kt (the Au V2's LEDs)"
+      },
+      "ai_hints": ["The LED pins are the Au V1's; the Au V2 moved LED4 to M15 and LED7 to P14."]
     },
     "uart": {
       "type": "uart",

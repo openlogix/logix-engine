@@ -37,8 +37,19 @@
       "requires": [
         {
           "type": "setup",
-          "text": "Short jumper JP2: the 12 MHz clock from the board's FTDI chip reaches the FPGA only then."
+          "text": "Fit jumper JP2 and remove JP1: the 12 MHz clock from the board's FTDI chip reaches the FPGA only then.",
+          "source": {
+            "kind": "maker",
+            "ref": "Lattice FPGA-EB-02017 v1.3, ECP5 Evaluation Board user guide (Table 4.1)"
+          }
         }
+      ],
+      "source": {
+        "kind": "maker",
+        "ref": "Lattice FPGA-EB-02017 v1.3, ECP5 Evaluation Board user guide (Table 4.1)"
+      },
+      "ai_hints": [
+        "The 12 MHz clock comes from the FTDI USB chip and runs only with the USB cable connected."
       ]
     },
     "led": {
@@ -59,8 +70,9 @@
       "io_standard": "LVCMOS33",
       "source": {
         "kind": "maker",
-        "ref": "Lattice FPGA-EB-02017 v1.3, ECP5 Evaluation Board user guide"
-      }
+        "ref": "Lattice FPGA-EB-02017 v1.3, ECP5 Evaluation Board user guide (§7.1)"
+      },
+      "ai_hints": ["On some boards the silkscreen of switches 2 and 3 is swapped."]
     },
     "sw5_bank1": {
       "type": "switches",
@@ -81,6 +93,17 @@
         "kind": "maker",
         "ref": "Lattice FPGA-EB-02017 v1.3, ECP5 Evaluation Board user guide"
       }
+    },
+    "sw2": {
+      "type": "buttons",
+      "pins": ["G2"],
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "Lattice FPGA-EB-02017 v1.3, ECP5 Evaluation Board user guide (Table 7.3)"
+      },
+      "ai_hints": ["SW2 is also wired to the FPGA's GSRN global reset input."]
     },
     "uart": {
       "type": "uart",

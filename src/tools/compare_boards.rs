@@ -322,7 +322,7 @@ mod tests {
                     Some(json!([12.0])),
                     Some(json!([12.0]))
                 ),
-                ("leds".into(), Yes, Some(json!(8)), Some(json!(8))),
+                ("leds".into(), No, Some(json!(8)), Some(json!(9))),
             ]
         );
         let texts: Vec<_> = out.aspects.iter().map(|a| a.text.as_str()).collect();
@@ -331,7 +331,7 @@ mod tests {
         assert_eq!(texts[2], "FPGA: ICE40HX4K-TQ144 → ICE40UP5K-SG48.");
         assert_eq!(texts[4], "Same pin file format: .pcf.");
         assert_eq!(texts[6], "Same clock: 12 MHz.");
-        assert_eq!(texts[7], "Same number of LEDs: 8.");
+        assert_eq!(texts[7], "LEDs: 8 → 9.");
     }
 
     #[test]

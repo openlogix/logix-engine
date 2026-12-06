@@ -25,6 +25,22 @@
       "user_notes": "Red, then green."
     },
     "ledg": {"type": "leds", "pins": ["37"], "active": "low"},
+    "rgb_led": {
+      "type": "rgb_led",
+      "red": "39",
+      "green": "40",
+      "blue": "41",
+      "active": "low",
+      "source": {
+        "kind": "schematic",
+        "ref": "github.com/icebreaker-fpga/icebreaker schematic and icebreaker.pcf"
+      },
+      "ai_hints": [
+        "Wired to the FPGA's RGB LED driver pads: red RGB0, green RGB1, blue RGB2.",
+        "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only).",
+        "Fitted from board v1.1a on; on v1.0 its pads are empty and its pins go to header J25."
+      ]
+    },
     "uart": {
       "type": "uart",
       "tx": "9",

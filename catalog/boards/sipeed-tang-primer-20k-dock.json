@@ -18,7 +18,10 @@
     "led": {
       "type": "leds",
       "pins": ["L16", "L14", "N14", "N16", "A13", "C13"],
-      "io_standard": "LVCMOS33"
+      "active": "low",
+      "io_standard": "LVCMOS33",
+      "source": {"kind": "schematic", "ref": "Sipeed Tang Primer 20K Dock schematic"},
+      "ai_hints": ["The LEDs on C13 and A13 are also the FPGA's DONE and READY pins."]
     },
     "uart": {
       "type": "uart",

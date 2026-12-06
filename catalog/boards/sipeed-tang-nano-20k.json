@@ -36,7 +36,10 @@
       "pins": ["88", "87"],
       "active": "high",
       "io_standard": "LVCMOS33",
-      "source": {"kind": "schematic", "ref": "Sipeed Tang Nano 20K schematic"}
+      "source": {"kind": "schematic", "ref": "Sipeed Tang Nano 20K schematic"},
+      "ai_hints": [
+        "The buttons are on the FPGA's MODE0 (pin 88) and MODE1 (pin 87) pins, pulled low by 1K."
+      ]
     }
   }
 }
