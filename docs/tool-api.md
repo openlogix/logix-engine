@@ -798,7 +798,7 @@ Xilinx builds use two of the core's tools, `oss-cad-suite` and `openxc7`. Two Xi
 | Include lookup | A Verilog `` `include `` is looked up first in the folder of the including file, then in `source_folder`. Included files don't need to be in `source_files` |
 | Include location | Included files must be under `source_folder` and pass the same path checks as other source files. A file outside it is a request error |
 | Unlisted modules | The engine doesn't search for modules. A module defined in a file that isn't in `source_files` is a design error that names the missing module |
-| `up_to_date` | A build is up to date when the engine version, the toolchain packages, the board, the request's fields and the contents of every source, included and constraint file are the same as in the last successful build, and its bitstream is still there. Changing any of them makes the next build run again |
+| `up_to_date` | A build is up to date when the engine version, the toolchain packages, the board, the request's fields and the contents of every source, included and constraint file, and of every data file a source reads with `$readmemh` or `$readmemb` (relative to `source_folder`, where yosys runs), are the same as in the last successful build, and its bitstream is still there. Changing any of them makes the next build run again |
 | Testbenches | The same rules apply to testbench files |
 
 **Build record.** When a build succeeds, the engine writes a build record into the build folder. It holds the full board spec the build used and its checksum. The `program_board` tool reads it to get the board. A build that fails removes the old record, so `program_board` can't program a stale bitstream.

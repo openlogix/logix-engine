@@ -344,6 +344,34 @@ pub fn find_includes(
     Ok(found)
 }
 
+fn readmem_re() -> &'static regex::Regex {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| regex::Regex::new(r#"\$readmem[hb]\s*\(\s*"([^"]+)""#).unwrap())
+}
+
+/// Finds the data files the given files read with `$readmemh` or
+/// `$readmemb`, such as a memory's starting contents, so a change to one
+/// makes the next build run again. Yosys runs in the source folder, so a
+/// name is relative to it. Only files that exist are returned (yosys
+/// reports the others), and lines that start with `//` are skipped. Returns
+/// the names as written.
+pub fn find_data_files(source_folder: &Path, files: &[String]) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for rel in files {
+        let Ok(text) = fs::read_to_string(source_folder.join(rel)) else {
+            continue;
+        };
+        for line in text.lines().filter(|l| !l.trim_start().starts_with("//")) {
+            for c in readmem_re().captures_iter(line) {
+                if source_folder.join(&c[1]).is_file() {
+                    found.insert(c[1].to_string());
+                }
+            }
+        }
+    }
+    found
+}
+
 fn file_checksum(path: &Path) -> Result<String, ToolError> {
     let data = fs::read(path)
         .map_err(|e| ToolError::request(format!("Can't read {}: {e}", path.display())))?;
@@ -352,7 +380,8 @@ fn file_checksum(path: &Path) -> Result<String, ToolError> {
 
 /// A checksum of everything the build depends on: the engine, the toolchain
 /// package, the board, the options, and the contents of every source,
-/// included and constraint file.
+/// included and constraint file. `includes` also holds the data files the
+/// sources read (`find_data_files`).
 pub fn inputs_checksum(
     req: &BuildRequest,
     includes: &BTreeSet<String>,
@@ -519,7 +548,16 @@ pub async fn build(
         Some(f) => format!("{} {}", core.version, f.sha256),
         None => core.version.clone(),
     };
-    let checksum = inputs_checksum(&req, &includes, &core_id)?;
+    // The data files the sources read count as inputs too.
+    let sources: Vec<String> = req
+        .source_files
+        .iter()
+        .chain(includes.iter())
+        .cloned()
+        .collect();
+    let mut inputs = includes.clone();
+    inputs.extend(find_data_files(&req.source_folder, &sources));
+    let checksum = inputs_checksum(&req, &inputs, &core_id)?;
 
     if let Some(record) = read_record(&req.build_folder)
         && record.inputs_checksum == checksum
@@ -705,5 +743,27 @@ mod tests {
         let err = find_includes(&src, &["y.v".into()]).unwrap_err();
         assert_eq!(err.category, Category::Request);
         assert!(err.message.contains("outside the source folder"));
+    }
+
+    #[test]
+    fn data_files_read_by_readmem_are_found() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path();
+        fs::create_dir_all(src.join("data")).unwrap();
+        fs::write(src.join("rom.hex"), "00\n").unwrap();
+        fs::write(src.join("data/b.mem"), "0\n").unwrap();
+        fs::write(
+            src.join("inc.vh"),
+            "initial $readmemb(\"data/b.mem\", m);\n",
+        )
+        .unwrap();
+        fs::write(
+            src.join("main.v"),
+            "initial $readmemh( \"rom.hex\", rom);\n  // $readmemh(\"old.hex\", rom);\n$readmemh(\"missing.hex\", x);\n",
+        )
+        .unwrap();
+        let found = find_data_files(src, &["main.v".into(), "inc.vh".into()]);
+        let found: Vec<_> = found.into_iter().collect();
+        assert_eq!(found, vec!["data/b.mem", "rom.hex"]);
     }
 }
