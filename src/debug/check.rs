@@ -20,7 +20,7 @@ impl EngineTool for CheckDebugFile {
         schemas/logix-debug-v1.json) without a design or a board: problem says why a debug \
         build would refuse it, as build with debug_file would. When it holds settings the \
         engine refuses (unknown keys, values of the wrong kind, entries without a net, a \
-        test point without a pin, the reserved trigger, count and capture), cleaned is the \
+        test point of a net list without pins, the reserved trigger, count and capture), cleaned is the \
         text with them taken out, its comments and layout kept, removed says what was taken \
         out, for people, and cleaned_problem what is still wrong (such as no clock). For \
         hosts that edit the file, so they never hand a build one it can't read. Checks that \
@@ -244,8 +244,14 @@ fn clean(doc: &mut DocumentMut) -> Vec<String> {
                     out.push(why);
                 }
             }
-            if key == "test_point" && t.get("pin").is_none() {
-                out.push(format!("[[test_point]] {label}, which has no pin"));
+            // A net list's test point without pins is taken out: a host's
+            // picker can't give a list its pins. One net's stays, for a
+            // host to choose its pin (cleaned_problem says it has none).
+            if key == "test_point"
+                && t.get("pin").is_none()
+                && t.get("net").is_some_and(|n| n.as_array().is_some())
+            {
+                out.push(format!("[[test_point]] {label}, which has no pins"));
                 continue;
             }
             kept.push(t);
@@ -287,7 +293,7 @@ mod tests {
     #[test]
     fn cleaning_keeps_comments_and_takes_out_what_is_refused() {
         let text = format!(
-            "colour = \"red\"\n# my nets\n{GOOD}\n[[watch]]\nnet = \"main.count\" # the counter\nformat = \"octal\"\n\n[[drive]]\nname = \"x\"\n\n[[test_point]]\nnet = \"main.a\"\n\n[trigger]\nwhen = 1\n"
+            "colour = \"red\"\n# my nets\n{GOOD}\n[[watch]]\nnet = \"main.count\" # the counter\nformat = \"octal\"\n\n[[drive]]\nname = \"x\"\n\n[[test_point]]\nnet = [\"main.a\", \"main.b\"]\n\n[trigger]\nwhen = 1\n"
         );
         let out = run(&text);
         assert!(out.problem.is_some());
@@ -310,7 +316,7 @@ mod tests {
                 "`trigger`, which isn't supported yet",
                 "the format of [[watch]] main.count, which isn't valid",
                 "a [[drive]] entry without a net",
-                "[[test_point]] main.a, which has no pin",
+                "[[test_point]] main.a, main.b, which has no pins",
             ]
         );
     }

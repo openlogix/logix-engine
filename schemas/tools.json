@@ -9250,7 +9250,7 @@
   },
   {
     "name": "check_debug_file",
-    "description": "Checks a debug file's text (debug.toml, schemas/logix-debug-v1.json) without a design or a board: problem says why a debug build would refuse it, as build with debug_file would. When it holds settings the engine refuses (unknown keys, values of the wrong kind, entries without a net, a test point without a pin, the reserved trigger, count and capture), cleaned is the text with them taken out, its comments and layout kept, removed says what was taken out, for people, and cleaned_problem what is still wrong (such as no clock). For hosts that edit the file, so they never hand a build one it can't read. Checks that need the design (do the nets exist, are they on the clock) come with the build.",
+    "description": "Checks a debug file's text (debug.toml, schemas/logix-debug-v1.json) without a design or a board: problem says why a debug build would refuse it, as build with debug_file would. When it holds settings the engine refuses (unknown keys, values of the wrong kind, entries without a net, a test point of a net list without pins, the reserved trigger, count and capture), cleaned is the text with them taken out, its comments and layout kept, removed says what was taken out, for people, and cleaned_problem what is still wrong (such as no clock). For hosts that edit the file, so they never hand a build one it can't read. Checks that need the design (do the nets exist, are they on the clock) come with the build.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "CheckDebugFileInput",
