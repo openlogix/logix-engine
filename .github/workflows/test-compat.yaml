@@ -1,0 +1,124 @@
+# Backward compatibility (the website repo's CLAUDE.md, Backward
+# compatibility): the Logix Engine releases users may have installed, each
+# checked out by its tag and running its own checks and tests
+# (scripts/test.sh) with this checkout's remote config in place of its own,
+# so with the dependencies (logix-core, logix-catalog) the current config
+# files name. A promotion on the same config version gives those releases
+# the new dependencies, so this is green before one, on the frozen
+# dev-channel.jsonc (Promotion, Freeze before testing).
+
+name: test-compat
+
+on:
+  workflow_dispatch:
+  # What a change to the config would give the old releases.
+  pull_request:
+    paths:
+      - "remote-config/**"
+      - ".github/workflows/test-compat.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "remote-config/**"
+      - ".github/workflows/test-compat.yaml"
+  schedule:
+    # Daily at 10:00 UTC, after the pre-release builds' daily run, so a dev
+    # channel on newest tests the day's dependency pre-releases.
+    - cron: "0 10 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The oldest release backward compatibility covers: the public launch's
+  # (2026-11-25 promotion).
+  COMPAT_SINCE: "2026-11-24"
+
+jobs:
+  # The old releases (the prod releases of the newest version folder, from
+  # COMPAT_SINCE on) and the channels (one per config file, as in the test
+  # workflow).
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      releases: ${{ steps.releases.outputs.releases }}
+      channels: ${{ steps.channels.outputs.channels }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: List the old releases
+        id: releases
+        uses: openlogix/.github/actions/list-compat-releases@main
+        with:
+          product: logix-engine
+          since: ${{ env.COMPAT_SINCE }}
+
+      - name: List the channels
+        id: channels
+        uses: openlogix/.github/actions/list-config-channels@main
+        with:
+          product: logix-engine
+
+  test-compat:
+    name: test-compat (${{ matrix.release }}, ${{ matrix.os }}, ${{ matrix.channel }})
+    needs: plan
+    # One OS version per platform: what an old release does differently is
+    # in its code, not in the OS version (the test workflow covers those).
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+        os: [macos-15, windows-2025, ubuntu-22.04]
+        channel: ${{ fromJSON(needs.plan.outputs.channels) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Keep LF line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      - name: Check out the old release
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.release }}
+
+      # The old release's tests read the remote config from their own
+      # checkout: give them this run's, whole (a file deleted since goes too).
+      - name: Use the current remote config
+        run: |
+          git fetch --depth 1 origin "$GITHUB_SHA"
+          rm -rf remote-config
+          git checkout FETCH_HEAD -- remote-config
+          git status --short
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: tests/pages/package-lock.json
+
+      - name: Cache the test toolchain
+        uses: actions/cache@v6
+        with:
+          path: target/tmp/test-engine/packages
+          key: test-engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('remote-config/**') }}
+
+      - name: Run the old release's checks and tests
+        env:
+          LOGIX_ENGINE_CHANNEL: ${{ matrix.channel }}
+        run: scripts/test.sh
