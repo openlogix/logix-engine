@@ -534,8 +534,9 @@ impl EngineTool for DebugOpen {
         (https://www.openlogix.org/logix-engine/debugger/). Give the build folder (its \
         debug_map.json names the nets) and device, the board's id from list_devices: the engine \
         opens the serial port of the board's UART that the debug file's uplink names, and the \
-        result says which. Give port instead, or too, for another port, such as a USB serial \
-        adapter's when the uplink is on header pins. With device, the session finds the port again \
+        result says which. When the uplink is on pins, such as a USB serial adapter's on a \
+        header, the engine picks the adapter's port (port_guessed). Give port instead, or too, \
+        for another port. With device, the session finds the port again \
         when the board is plugged back in, even under another name. Checks that the board runs \
         that very build, by its build ID, and refuses another. Opening releases every override, \
         so the design runs on its own. The debugger owns the port while the session is open: \
@@ -554,9 +555,13 @@ pub struct DebugOpenInput {
     /// The debug build's folder, as an absolute path.
     pub build_folder: String,
     /// The serial port, such as /dev/cu.usbmodem1102 or COM5. Omitted means
-    /// the port of device's UART that the debug file's uplink names;
-    /// required without device, or when the uplink is on pins (a USB
-    /// serial adapter's port).
+    /// the port of device's UART that the debug file's uplink names; when
+    /// the uplink is on pins (a USB serial adapter's), the first USB serial
+    /// port that isn't a listed board's (list_devices' other_serial_ports)
+    /// or another debug session's, with or without device, and
+    /// port_guessed says so. An empty port, with allow_no_link, opens the
+    /// session with no port yet, for set_debug_port or the debug panel's
+    /// port menu to give.
     #[serde(default)]
     pub port: Option<String>,
     /// The board's device, by its id from list_devices: the engine opens
@@ -565,12 +570,13 @@ pub struct DebugOpenInput {
     /// means port alone.
     #[serde(default)]
     pub device: Option<String>,
-    /// Open the session even when the port can't be opened or the debugger
-    /// of this build doesn't answer on it, such as a USB serial adapter's
-    /// port not known yet: the session then has no link, link_problem says
-    /// why, and reads and writes are refused until set_debug_port (or the
-    /// debug panel's port menu) links it. Defaults to false: such a port is
-    /// an error.
+    /// Open the session even when there's no port, the port can't be
+    /// opened, or the debugger of this build doesn't answer on it (another
+    /// build on the board, say), such as a USB serial adapter's port not
+    /// known yet: the session then has no link, link_problem says why, and
+    /// reads and writes are refused until set_debug_port (or the debug
+    /// panel's port menu) links it. Defaults to false: each of those is an
+    /// error.
     #[serde(default)]
     pub allow_no_link: bool,
 }
@@ -582,6 +588,11 @@ pub struct DebugOpenOutput {
     /// The serial port the session opened: the request's, or the one the
     /// engine picked for device.
     pub port: String,
+    /// True when the engine guessed port as a USB serial adapter's, for an
+    /// uplink on pins (see port in the request): a host may let the user
+    /// check it. Omitted otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub port_guessed: bool,
     /// The device given, whose port the session follows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
@@ -616,6 +627,19 @@ pub struct NetInfo {
 }
 
 static NEXT: AtomicU32 = AtomicU32::new(1);
+
+/// A USB serial adapter's port, for an uplink on pins: the first USB serial
+/// port that isn't a listed board's (list_devices' other_serial_ports) and
+/// isn't in a debug session. None when there's none.
+fn adapter_port() -> Result<Option<String>, ToolError> {
+    let devices = crate::devices::scan()?;
+    let usb = usb_ports();
+    let boards = crate::serial::ports_of_devices(&devices, &usb);
+    Ok(crate::serial::other_ports(&boards, &usb)
+        .into_iter()
+        .map(|p| p.port)
+        .find(|p| port_in_session(p, None).is_none()))
+}
 
 /// The serial port of `device`'s UART that the debug map's uplink names,
 /// found as list_devices finds a device's serial_port: by the UART's USB
@@ -674,8 +698,22 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
             protocol::PROTOCOL_VERSION
         )));
     }
+    let mut port_guessed = false;
     let port_name = match (&input.port, &input.device) {
         (Some(port), _) => port.clone(),
+        (None, _) if map.uplink_resource.is_none() => match adapter_port()? {
+            Some(port) => {
+                port_guessed = true;
+                port
+            }
+            None if input.allow_no_link => String::new(),
+            None => {
+                return Err(ToolError::setup(format!(
+                    "The debug file's uplink is on pins {} and {}, and no USB serial adapter is connected: connect the adapter, or give port.",
+                    map.tx_pin, map.rx_pin
+                )));
+            }
+        },
         (None, Some(device)) => device_uart(&input.build_folder, &map, device)?,
         (None, None) => {
             return Err(ToolError::request(
@@ -744,6 +782,7 @@ pub fn open(input: DebugOpenInput) -> Result<DebugOpenOutput, ToolError> {
     let out = DebugOpenOutput {
         session: String::new(),
         port: port_name.clone(),
+        port_guessed,
         device: input.device.clone(),
         build_id: board_id,
         link_problem: s.link_problem.clone(),
@@ -789,8 +828,10 @@ impl EngineTool for DebugRead {
     const NAME: &'static str = "read_debug";
     const DESCRIPTION: &'static str = "Reads nets of the running design through a debug \
         session, all in one snapshot taken in a single clock cycle. Give the watched names to \
-        read (from open_debug), or none for all. Each value comes as bits (most significant \
-        first), as hex and, up to 53 bits, as a number. time_ms is when the snapshot was \
+        read (from open_debug), or none for all: driven nets can be named too, and come after \
+        the watched ones, with driven saying whether the debugger drives them now, read back \
+        from the board. Each value comes as bits (most significant first), as hex and, up to \
+        53 bits, as a number. time_ms is when the snapshot was \
         read, in milliseconds since open_debug by this computer's clock (within a few \
         milliseconds: the serial link's delay).";
     const READ_ONLY: bool = true;
@@ -803,7 +844,10 @@ impl EngineTool for DebugRead {
 pub struct DebugReadInput {
     /// The session, from open_debug.
     pub session: String,
-    /// The watched nets to read, by name. Omitted means all.
+    /// The nets to read, by name: watched nets, and driven nets, whose
+    /// state the board reports back (a name both watched and driven reads
+    /// the watched one). Omitted means every watched net, then every
+    /// driven net.
     #[serde(default)]
     pub names: Option<Vec<String>>,
 }
@@ -828,32 +872,55 @@ pub struct NetValue {
     pub hex: String,
     /// The bits, most significant first.
     pub bits: String,
+    /// Only for a driven net: true while the debugger drives it, with the
+    /// value above; false while the design runs it, and the value is the
+    /// one the debugger holds for it, not the net's (watch the net to see
+    /// it). Read back from the board. Omitted for a watched net.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub driven: Option<bool>,
 }
 
 pub fn read(input: DebugReadInput) -> Result<DebugReadOutput, ToolError> {
+    /// A net to read: a watched one, or a driven one, read back.
+    enum Wanted {
+        Watch(protocol::MapWatch),
+        Drive(protocol::MapDrive),
+    }
     with_session(&input.session, |s| {
-        let wanted: Vec<protocol::MapWatch> = match &input.names {
-            None => s.map.watch.clone(),
+        let wanted: Vec<Wanted> = match &input.names {
+            None => s
+                .map
+                .watch
+                .iter()
+                .cloned()
+                .map(Wanted::Watch)
+                .chain(s.map.drive.iter().cloned().map(Wanted::Drive))
+                .collect(),
             Some(names) => names
                 .iter()
                 .map(|n| {
-                    s.map
+                    if let Some(i) = s.map.watch.iter().find(|i| i.name == *n) {
+                        return Ok(Wanted::Watch(i.clone()));
+                    }
+                    if let Some(o) = s.map.drive.iter().find(|o| o.name == *n) {
+                        return Ok(Wanted::Drive(o.clone()));
+                    }
+                    let known: Vec<&str> = s
+                        .map
                         .watch
                         .iter()
-                        .find(|i| i.name == *n)
-                        .cloned()
-                        .ok_or_else(|| {
-                            let known: Vec<&str> =
-                                s.map.watch.iter().map(|i| i.name.as_str()).collect();
-                            ToolError::request(format!(
-                                "names: {n:?} isn't watched in this build. It watches: {}.",
-                                known.join(", ")
-                            ))
-                        })
+                        .map(|i| i.name.as_str())
+                        .chain(s.map.drive.iter().map(|o| o.name.as_str()))
+                        .collect();
+                    Err(ToolError::request(format!(
+                        "names: {n:?} isn't watched or driven in this build. Its nets: {}.",
+                        known.join(", ")
+                    )))
                 })
                 .collect::<Result<_, _>>()?,
         };
-        // The build check and the snapshot, in one batch.
+        // The build check and the snapshot, in one batch. The snapshot
+        // also gives the driven nets' state, read back from the board.
         let frames: Vec<Frame> = vec![(protocol::INFO, vec![]), read_frame()];
         let replies = transact_many(s, &frames)?;
         let build = info_build(s, &replies[0])?;
@@ -864,9 +931,15 @@ pub fn read(input: DebugReadInput) -> Result<DebugReadOutput, ToolError> {
             time_ms,
             values: wanted
                 .into_iter()
-                .map(|i| {
-                    let bits = protocol::get_bits(&bytes, i.offset, i.width);
-                    net_value(&i.name, &i.net, &bits)
+                .map(|w| match w {
+                    Wanted::Watch(i) => {
+                        let bits = protocol::get_bits(&bytes, i.offset, i.width);
+                        net_value(&i.name, &i.net, &bits)
+                    }
+                    Wanted::Drive(o) => NetValue {
+                        driven: Some(s.en[o.enable_bit]),
+                        ..net_value(&o.name, &o.net, &s.wr[o.offset..o.offset + o.width])
+                    },
                 })
                 .collect(),
         })
@@ -899,6 +972,7 @@ fn net_value(name: &str, net: &str, bits: &[bool]) -> NetValue {
         value,
         hex: format!("0x{hex}"),
         bits: msb_first,
+        driven: None,
     }
 }
 
@@ -1288,6 +1362,28 @@ mod tests {
         let i = info(&out.session).unwrap();
         assert_eq!(i.port, "/dev/no-such-logix-port-2");
         assert!(i.link_problem.is_some());
+        assert_eq!(i.build_folder, folder);
+        // debug_state lists it, and gives its state when asked.
+        let st = state(DebugStateInput { session: None }).unwrap();
+        let mine = st
+            .sessions
+            .iter()
+            .find(|x| x.session == out.session)
+            .unwrap();
+        assert_eq!(mine.port, "/dev/no-such-logix-port-2");
+        assert!(mine.link_problem.is_some() && !mine.paused);
+        assert!(st.state.is_none());
+        let st = state(DebugStateInput {
+            session: Some(out.session.clone()),
+        })
+        .unwrap();
+        assert_eq!(st.state.unwrap().build_folder, folder);
+        assert!(
+            state(DebugStateInput {
+                session: Some("debug0".into())
+            })
+            .is_err()
+        );
         close(DebugCloseInput {
             session: out.session,
         })
@@ -1340,10 +1436,15 @@ mod tests {
 
 /// A session's driven nets as the host last set them, and its build, for the
 /// debug panel.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct SessionInfo {
     pub session: String,
     pub port: String,
+    /// The debug build's folder, as open_debug got it.
+    pub build_folder: String,
+    /// True while program_board writes the board: reads and writes wait
+    /// until it's done, and the session then reconnects.
+    pub paused: bool,
     /// Why the session has no link to its debugger; omitted when it has
     /// one.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1351,7 +1452,8 @@ pub struct SessionInfo {
     pub build_id: String,
     pub board: String,
     pub top_module: String,
-    /// True when the driven state was just read back from the board;
+    /// True when the driven state was just read back from the board (and
+    /// the board runs the session's build);
     /// false when it couldn't be, and it is what the host last wrote.
     pub verified: bool,
     pub drive: Vec<OutputState>,
@@ -1364,7 +1466,7 @@ pub struct SessionInfo {
     pub panel: Option<crate::debug::config::PanelSettings>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct OutputState {
     pub name: String,
     pub net: String,
@@ -1398,6 +1500,8 @@ pub fn info(id: &str) -> Result<SessionInfo, ToolError> {
             verified,
             session: id.to_string(),
             port: s.port_name.clone(),
+            build_folder: s.folder.clone(),
+            paused: s.paused,
             link_problem: s.link_problem.clone(),
             build_id: s.map.build_id.clone(),
             board: s.map.board.clone(),
@@ -1440,6 +1544,83 @@ pub fn info(id: &str) -> Result<SessionInfo, ToolError> {
                 .collect(),
         })
     })
+}
+
+// --- debug_state ------------------------------------------------------------
+
+pub struct DebugState;
+
+impl EngineTool for DebugState {
+    const NAME: &'static str = "debug_state";
+    const DESCRIPTION: &'static str = "Says which debug sessions are open, each with its port, \
+        build folder, whether it has a link to its debugger (link_problem says why not) and \
+        whether program_board has paused it. With session, also that session's full state, as \
+        the debug panel shows it: its board and top module, its nets, and each driven net's \
+        state read back from the board (verified false when it couldn't be read). For a host \
+        or an AI agent that finds sessions open, such as after a restart of its own, or that \
+        shares one with the debug panel.";
+    const READ_ONLY: bool = true;
+    type Input = DebugStateInput;
+    type Output = DebugStateOutput;
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DebugStateInput {
+    /// A session, from open_debug, for its full state. Omitted means only
+    /// the list of sessions.
+    #[serde(default)]
+    pub session: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct DebugStateOutput {
+    /// Every open debug session, in the order they were opened.
+    pub sessions: Vec<SessionSummary>,
+    /// The full state of the session asked for; omitted without session.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<SessionInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SessionSummary {
+    pub session: String,
+    /// Its serial port; empty when it has none yet.
+    pub port: String,
+    /// The debug build's folder.
+    pub build_folder: String,
+    /// Why it has no link to its debugger; omitted when it has one (as
+    /// far as the session knows: debug_state with session checks).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_problem: Option<String>,
+    /// True while program_board writes the board.
+    pub paused: bool,
+}
+
+pub fn state(input: DebugStateInput) -> Result<DebugStateOutput, ToolError> {
+    let state = match &input.session {
+        Some(id) => Some(info(id)?),
+        None => None,
+    };
+    let all = sessions().lock().unwrap_or_else(|e| e.into_inner());
+    let mut sessions: Vec<SessionSummary> = all
+        .iter()
+        .map(|(id, s)| SessionSummary {
+            session: id.clone(),
+            port: s.port_name.clone(),
+            build_folder: s.folder.clone(),
+            link_problem: s.link_problem.clone(),
+            paused: s.paused,
+        })
+        .collect();
+    // IDs are debug1, debug2, ...: by their number, the order of opening.
+    sessions.sort_by_key(|x| {
+        x.session
+            .trim_start_matches("debug")
+            .parse::<u32>()
+            .unwrap_or(0)
+    });
+    Ok(DebugStateOutput { sessions, state })
 }
 
 /// The open sessions' IDs.

@@ -2,6 +2,7 @@
 //! design, and the session tools talk to it on the board.
 
 pub mod build;
+pub mod check;
 pub mod config;
 pub mod lock;
 pub(crate) mod pads;

@@ -577,8 +577,8 @@ struct Link {
 /// (Q6: version 1 can't share the UART), naming every such port, with the
 /// choose_debug_uart action and the ports in data.ports, so a host can ask
 /// for another UART, each port's pin in data.pins, and the UART's pins in
-/// data.tx and data.rx. None when
-/// no port is on them.
+/// data.tx and data.rx, and each port's role on the UART (TX or RX) in
+/// data.roles. None when no port is on them.
 fn uart_conflict(pins: &BTreeMap<String, String>, tx: &str, rx: &str) -> Option<ToolError> {
     let mut on: Vec<(&String, &String)> = pins
         .iter()
@@ -597,6 +597,10 @@ fn uart_conflict(pins: &BTreeMap<String, String>, tx: &str, rx: &str) -> Option<
         .collect();
     let ports: Vec<&String> = on.iter().map(|(port, _)| *port).collect();
     let port_pins: BTreeMap<&String, &String> = on.iter().copied().collect();
+    let roles: BTreeMap<&String, &str> = on
+        .iter()
+        .map(|(port, pin)| (*port, if pin.as_str() == tx { "TX" } else { "RX" }))
+        .collect();
     let message = format!(
         "The debugger's UART pins are already used by the design: {}. Remove them from the design, or choose another UART for the debugger.",
         join_and(&placed),
@@ -609,6 +613,7 @@ fn uart_conflict(pins: &BTreeMap<String, String>, tx: &str, rx: &str) -> Option<
             )
             .with_data("ports", ports)
             .with_data("pins", port_pins)
+            .with_data("roles", roles)
             .with_data("tx", tx)
             .with_data("rx", rx),
     )
@@ -2104,6 +2109,10 @@ mod tests {
         assert_eq!(
             data["pins"],
             serde_json::json!({"uart_rx": "62", "uart_tx": "61"})
+        );
+        assert_eq!(
+            data["roles"],
+            serde_json::json!({"uart_rx": "RX", "uart_tx": "TX"})
         );
         assert_eq!(
             (data["tx"].as_str(), data["rx"].as_str()),

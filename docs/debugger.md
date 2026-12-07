@@ -91,7 +91,7 @@ planned and shape today's choices; Later rows only constrain them.
 | R9 | A name that doesn't exist or was optimized away is a design error at build time. | Must |
 | R10 | The debugger's resource use is reported apart from the design's: in the debug build's result (`debug.debugger`) and as a line of its live output, so a host's build log shows it. No build report of its own (the user's decision, 2026-12-05). | Must |
 | R11 | Nets in other clock domains than the debugger's are read safely (synchronized), and the map says which are. | Later |
-| R12 | When the design already uses the UART pins, the build refuses with a clear error, or the configuration picks other pins. The error names every port on those pins and asks for another UART (the `choose_debug_uart` action, the ports in `data.ports`, their pins in `data.pins`, the UART's pins in `data.tx` and `data.rx`), so a host can ask the user for one, such as a USB serial adapter's pins. | Milestone 7 |
+| R12 | When the design already uses the UART pins, the build refuses with a clear error, or the configuration picks other pins. The error names every port on those pins and asks for another UART (the `choose_debug_uart` action, the ports in `data.ports`, their pins in `data.pins`, their roles in `data.roles`, the UART's pins in `data.tx` and `data.rx`), so a host can ask the user for one, such as a USB serial adapter's pins. | Milestone 7 |
 | R13 | Works for every family the engine builds (iCE40, ECP5, Gowin, Xilinx 7), with no per-family code in the debugger. Debug builds are tested on a board of each toolchain (`tests/build.rs`, `a_debug_build_works_on_every_family`, 2026-12-05: iCESugar-Pro, Tang Nano 9K, Arty A7-35T, next to the iCE40 tests); on hardware with the hardware tests. | Milestone 7 |
 | R14 | Capture (the planned next phase): record listed signals on the board, such as into block RAM from a trigger condition, and send them up to the host as a waveform. The first version's file, debugger and protocol leave room for it. | Next phase |
 | R15 | Other uplinks: JTAG, SPI, USB through a soft USB core. | Later |
@@ -556,11 +556,13 @@ debug map. All are soft-agent extension tools in the engine's style
 | --- | --- | --- |
 | `build` with `debug_file` | Builds with a debug file: inserts the debugger, then the usual synthesis, place and route, packing | `build`'s fields, plus `debug_file`; writes `debug_map.json` and reports the debugger's resources apart (`debug`) |
 | `list_nets` | Lists the design's nets a debug file can name, for a host's net picker (Q15) | The design's fields, as for `build`; returns each net's path, width and kind, and `can_watch`, `can_drive` and `why_not` (why a net can't be watched or driven) |
-| `open_debug` | Opens a session on a board's debugger, from a build folder and the board's `device` (its ID from `list_devices`, as for `open_serial`), a serial port, or both | Without a port, opens the port of the device's UART the uplink names, as `list_devices` picks a device's `serial_port` (since 2026-12-02); a port is needed when the uplink is on pins. Reads the debugger's build ID first and refuses a mismatch (R8); with `device`, finds the port again after an unplug, even under another name |
-| `read_debug` | Reads named nets, in one snapshot | Values as numbers and as bit strings, with widths, and `time_ms`, when the snapshot was read in milliseconds since `open_debug` by the host's clock (since 2026-12-02; no cycle counter) |
+| `open_debug` | Opens a session on a board's debugger, from a build folder and the board's `device` (its ID from `list_devices`, as for `open_serial`), a serial port, or both | Without a port, opens the port of the device's UART the uplink names, as `list_devices` picks a device's `serial_port` (since 2026-12-02); when the uplink is on pins, it guesses a USB serial adapter's port (`port_guessed`), the first USB serial port that isn't an FPGA board's and isn't in a session already. Reads the debugger's build ID first and refuses a mismatch (R8); with `device`, finds the port again after an unplug, even under another name |
+| `read_debug` | Reads named nets, watched or driven, in one snapshot | Values as numbers and as bit strings, with widths, and `time_ms`, when the snapshot was read in milliseconds since `open_debug` by the host's clock (since 2026-12-02; no cycle counter) |
 | `write_debug` | Writes a named net (holding it until release), releases an override back to the design, or pulses a one-bit net (inverts it for one debugger clock cycle, then leaves it as it was) | Refuses names that aren't in drive, and pulses on nets wider than one bit. Returns the net's state as `read_debug` gives values (`driven`, and while driven `value`, `hex`, `bits`), `pulsed` for a pulse, and `time_ms` (since 2026-12-02) |
 | `set_debug_port` | Moves a session to another serial port (since 2026-12-04) | Links on the new port as `open_debug` does; on failure the session has no link (`link_problem`) until another port links. `open_debug` with `allow_no_link` opens a session that has none yet, such as on a USB serial adapter's port that a host guessed |
 | `close_debug` | Ends the session | |
+| `debug_state` | Lists the open sessions, or gives one session's state (since 2026-12-06) | Each session's ID, port, build folder, link, `link_problem` and whether it's paused for programming |
+| `check_debug_file` | Checks a debug file's text (since 2026-12-06) | Stateless: returns its problem, and a cleaned copy with comments kept, what was removed and the cleaned copy's own problem, if any |
 | `open_debug_panel` | Opens an interactive panel for a session in the browser | A Port menu, the system's serial ports, moves the session to another (as `set_debug_port`), and a session without a link says why there; then Drive first, then Watch, a live strip chart of the watched values that a click on the status badge pauses, with each net's name, bits, trace and value, whose format (hex, decimal or binary) a right-click on it chooses; each driven net has value and release controls (0, 1 and Pulse buttons for one bit; a pulse the board took flashes the row's state) |
 
 - **The port is shared.** The debugger owns the UART while a session is open,
@@ -1051,8 +1053,10 @@ see the cost to-do under To do before porting.
   session (Host side, Programming). The plain engine and
   other programs don't see the lock; in the engine, `program_board` would
   check it itself.
-  `read_debug` reads watched nets only; to read a driven net, list it in `watch`
-  as well.
+  `read_debug` reads watched and driven nets (since 2026-12-06): a driven
+  net's entry gives the value the debugger drives, read back from the
+  board, and `driven`; to see the design's own value, watch the net too
+  (a name both watched and driven reads the watched net).
 - **Batches:** the host sends each operation's frames in one write, up to
   48 bytes (the receive buffer holds 64), and then reads the replies in
   order, so an operation pays the USB serial chip's round trip once: a

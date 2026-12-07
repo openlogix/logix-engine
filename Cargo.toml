@@ -40,6 +40,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std", "io-
 tokio-util = "0.7"
 tempfile = "3"
 toml = "0.9"
+toml_edit = "0.25.17"
 
 # Windows: a Job Object per tool, so Stop ends its whole process tree.
 [target.'cfg(windows)'.dependencies]

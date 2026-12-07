@@ -8446,7 +8446,7 @@
   },
   {
     "name": "open_debug",
-    "description": "Opens a debug session with the Logix debugger on a board, for a build made by build with debug_file and programmed with program_board (https://www.openlogix.org/logix-engine/debugger/). Give the build folder (its debug_map.json names the nets) and device, the board's id from list_devices: the engine opens the serial port of the board's UART that the debug file's uplink names, and the result says which. Give port instead, or too, for another port, such as a USB serial adapter's when the uplink is on header pins. With device, the session finds the port again when the board is plugged back in, even under another name. Checks that the board runs that very build, by its build ID, and refuses another. Opening releases every override, so the design runs on its own. The debugger owns the port while the session is open: the engine's serial sessions on it are paused until it closes, and don't open another. program_board on the board pauses the session, which reconnects after and checks the build again. Results' time_ms count milliseconds from the opening, by this computer's clock.",
+    "description": "Opens a debug session with the Logix debugger on a board, for a build made by build with debug_file and programmed with program_board (https://www.openlogix.org/logix-engine/debugger/). Give the build folder (its debug_map.json names the nets) and device, the board's id from list_devices: the engine opens the serial port of the board's UART that the debug file's uplink names, and the result says which. When the uplink is on pins, such as a USB serial adapter's on a header, the engine picks the adapter's port (port_guessed). Give port instead, or too, for another port. With device, the session finds the port again when the board is plugged back in, even under another name. Checks that the board runs that very build, by its build ID, and refuses another. Opening releases every override, so the design runs on its own. The debugger owns the port while the session is open: the engine's serial sessions on it are paused until it closes, and don't open another. program_board on the board pauses the session, which reconnects after and checks the build again. Results' time_ms count milliseconds from the opening, by this computer's clock.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "DebugOpenInput",
@@ -8457,7 +8457,7 @@
           "type": "string"
         },
         "port": {
-          "description": "The serial port, such as /dev/cu.usbmodem1102 or COM5. Omitted means\nthe port of device's UART that the debug file's uplink names;\nrequired without device, or when the uplink is on pins (a USB\nserial adapter's port).",
+          "description": "The serial port, such as /dev/cu.usbmodem1102 or COM5. Omitted means\nthe port of device's UART that the debug file's uplink names; when\nthe uplink is on pins (a USB serial adapter's), the first USB serial\nport that isn't a listed board's (list_devices' other_serial_ports)\nor another debug session's, with or without device, and\nport_guessed says so. An empty port, with allow_no_link, opens the\nsession with no port yet, for set_debug_port or the debug panel's\nport menu to give.",
           "type": [
             "string",
             "null"
@@ -8473,7 +8473,7 @@
           "default": null
         },
         "allow_no_link": {
-          "description": "Open the session even when the port can't be opened or the debugger\nof this build doesn't answer on it, such as a USB serial adapter's\nport not known yet: the session then has no link, link_problem says\nwhy, and reads and writes are refused until set_debug_port (or the\ndebug panel's port menu) links it. Defaults to false: such a port is\nan error.",
+          "description": "Open the session even when there's no port, the port can't be\nopened, or the debugger of this build doesn't answer on it (another\nbuild on the board, say), such as a USB serial adapter's port not\nknown yet: the session then has no link, link_problem says why, and\nreads and writes are refused until set_debug_port (or the debug\npanel's port menu) links it. Defaults to false: each of those is an\nerror.",
           "type": "boolean",
           "default": false
         }
@@ -8495,6 +8495,10 @@
         "port": {
           "description": "The serial port the session opened: the request's, or the one the\nengine picked for device.",
           "type": "string"
+        },
+        "port_guessed": {
+          "description": "True when the engine guessed port as a USB serial adapter's, for an\nuplink on pins (see port in the request): a host may let the user\ncheck it. Omitted otherwise.",
+          "type": "boolean"
         },
         "device": {
           "description": "The device given, whose port the session follows.",
@@ -8539,6 +8543,7 @@
       "required": [
         "session",
         "port",
+        "port_guessed",
         "build_id",
         "drive",
         "watch",
@@ -8635,7 +8640,7 @@
   },
   {
     "name": "read_debug",
-    "description": "Reads nets of the running design through a debug session, all in one snapshot taken in a single clock cycle. Give the watched names to read (from open_debug), or none for all. Each value comes as bits (most significant first), as hex and, up to 53 bits, as a number. time_ms is when the snapshot was read, in milliseconds since open_debug by this computer's clock (within a few milliseconds: the serial link's delay).",
+    "description": "Reads nets of the running design through a debug session, all in one snapshot taken in a single clock cycle. Give the watched names to read (from open_debug), or none for all: driven nets can be named too, and come after the watched ones, with driven saying whether the debugger drives them now, read back from the board. Each value comes as bits (most significant first), as hex and, up to 53 bits, as a number. time_ms is when the snapshot was read, in milliseconds since open_debug by this computer's clock (within a few milliseconds: the serial link's delay).",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "DebugReadInput",
@@ -8646,7 +8651,7 @@
           "type": "string"
         },
         "names": {
-          "description": "The watched nets to read, by name. Omitted means all.",
+          "description": "The nets to read, by name: watched nets, and driven nets, whose\nstate the board reports back (a name both watched and driven reads\nthe watched one). Omitted means every watched net, then every\ndriven net.",
           "type": [
             "array",
             "null"
@@ -8712,6 +8717,13 @@
             "bits": {
               "description": "The bits, most significant first.",
               "type": "string"
+            },
+            "driven": {
+              "description": "Only for a driven net: true while the debugger drives it, with the\nvalue above; false while the design runs it, and the value is the\none the debugger holds for it, not the net's (watch the net to see\nit). Read back from the board. Omitted for a watched net.",
+              "type": [
+                "boolean",
+                "null"
+              ]
             }
           },
           "required": [
@@ -8910,6 +8922,390 @@
     },
     "annotations": {
       "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "debug_state",
+    "description": "Says which debug sessions are open, each with its port, build folder, whether it has a link to its debugger (link_problem says why not) and whether program_board has paused it. With session, also that session's full state, as the debug panel shows it: its board and top module, its nets, and each driven net's state read back from the board (verified false when it couldn't be read). For a host or an AI agent that finds sessions open, such as after a restart of its own, or that shares one with the debug panel.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "DebugStateInput",
+      "type": "object",
+      "properties": {
+        "session": {
+          "description": "A session, from open_debug, for its full state. Omitted means only\nthe list of sessions.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "DebugStateOutput",
+      "type": "object",
+      "properties": {
+        "sessions": {
+          "description": "Every open debug session, in the order they were opened.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SessionSummary"
+          }
+        },
+        "state": {
+          "description": "The full state of the session asked for; omitted without session.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "sessions"
+      ],
+      "$defs": {
+        "SessionSummary": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "type": "string"
+            },
+            "port": {
+              "description": "Its serial port; empty when it has none yet.",
+              "type": "string"
+            },
+            "build_folder": {
+              "description": "The debug build's folder.",
+              "type": "string"
+            },
+            "link_problem": {
+              "description": "Why it has no link to its debugger; omitted when it has one (as\nfar as the session knows: debug_state with session checks).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "paused": {
+              "description": "True while program_board writes the board.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "session",
+            "port",
+            "build_folder",
+            "paused"
+          ]
+        },
+        "SessionInfo": {
+          "description": "A session's driven nets as the host last set them, and its build, for the\ndebug panel.",
+          "type": "object",
+          "properties": {
+            "session": {
+              "type": "string"
+            },
+            "port": {
+              "type": "string"
+            },
+            "build_folder": {
+              "description": "The debug build's folder, as open_debug got it.",
+              "type": "string"
+            },
+            "paused": {
+              "description": "True while program_board writes the board: reads and writes wait\nuntil it's done, and the session then reconnects.",
+              "type": "boolean"
+            },
+            "link_problem": {
+              "description": "Why the session has no link to its debugger; omitted when it has\none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "build_id": {
+              "type": "string"
+            },
+            "board": {
+              "type": "string"
+            },
+            "top_module": {
+              "type": "string"
+            },
+            "verified": {
+              "description": "True when the driven state was just read back from the board (and\nthe board runs the session's build);\nfalse when it couldn't be, and it is what the host last wrote.",
+              "type": "boolean"
+            },
+            "drive": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OutputState"
+              }
+            },
+            "watch": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NetInfo"
+              }
+            },
+            "test_point": {
+              "description": "The test points, nets wired to FPGA pins; omitted when none.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/MapTestPoint"
+              }
+            },
+            "panel": {
+              "description": "The debug file's panel settings, when it has them.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PanelSettings"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "session",
+            "port",
+            "build_folder",
+            "paused",
+            "build_id",
+            "board",
+            "top_module",
+            "verified",
+            "drive",
+            "watch",
+            "test_point"
+          ]
+        },
+        "OutputState": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "net": {
+              "type": "string"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "driven": {
+              "description": "True while the debugger drives it.",
+              "type": "boolean"
+            },
+            "hex": {
+              "description": "The value the debugger holds for it, in hex and as bits (most\nsignificant first); read back from the board when `verified`.",
+              "type": "string"
+            },
+            "bits": {
+              "type": "string"
+            },
+            "format": {
+              "description": "The debug file's format for showing it, if any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "color": {
+              "description": "The debug file's color for its row, if any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "net",
+            "width",
+            "driven",
+            "hex",
+            "bits"
+          ]
+        },
+        "NetInfo": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "net": {
+              "type": "string"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "format": {
+              "description": "The debug file's format for showing it, if any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "color": {
+              "description": "The debug file's color for its row, if any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "net",
+            "width"
+          ]
+        },
+        "MapTestPoint": {
+          "description": "A net routed to board pins.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "The host's name for it.",
+              "type": "string"
+            },
+            "net": {
+              "description": "The net, or a combined bus's list, as for watched nets.",
+              "type": "string"
+            },
+            "members": {
+              "description": "A combined bus's members, most significant first.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pins": {
+              "description": "Its FPGA pins, one per bit, the most significant bit's first; an\nempty one for a bit left off the pins.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "io_standard": {
+              "description": "The pins' I/O standard, if any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "net",
+            "width",
+            "pins"
+          ]
+        },
+        "PanelSettings": {
+          "description": "The debug panel's settings: how often it reads the board and how much\nof the chart it shows. Each is optional; the panel picks the nearest\nrate and span it offers.",
+          "type": "object",
+          "properties": {
+            "refresh_ms": {
+              "description": "How often the panel reads the board, in milliseconds between reads.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            },
+            "window_s": {
+              "description": "How much of the chart the panel shows, in seconds.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "check_debug_file",
+    "description": "Checks a debug file's text (debug.toml, schemas/logix-debug-v1.json) without a design or a board: problem says why a debug build would refuse it, as build with debug_file would. When it holds settings the engine refuses (unknown keys, values of the wrong kind, entries without a net, a test point without a pin, the reserved trigger, count and capture), cleaned is the text with them taken out, its comments and layout kept, removed says what was taken out, for people, and cleaned_problem what is still wrong (such as no clock). For hosts that edit the file, so they never hand a build one it can't read. Checks that need the design (do the nets exist, are they on the clock) come with the build.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "CheckDebugFileInput",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The debug file's text.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ]
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "CheckDebugFileOutput",
+      "type": "object",
+      "properties": {
+        "problem": {
+          "description": "Why a debug build would refuse the text, in one line; omitted when\nit's fine.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cleaned": {
+          "description": "The text with what the engine refuses taken out, comments and\nlayout kept; a list of inline tables (watch = [{ net = \"a\" }])\nbecomes [[watch]] entries. Omitted when nothing was taken out, or\nwhen the text isn't TOML.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "removed": {
+          "description": "What cleaned took out, for people, such as \"the unknown setting\n`colour` of [[watch]] main.led\".",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cleaned_problem": {
+          "description": "Why a debug build would still refuse cleaned; omitted when it's\nfine, or when there's no cleaned.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "removed"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
     }

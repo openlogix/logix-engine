@@ -221,6 +221,8 @@ pub fn all_definitions() -> Vec<Tool> {
         definition::<crate::debug::session::DebugWrite>(),
         definition::<crate::debug::session::DebugSetPort>(),
         definition::<crate::debug::session::DebugClose>(),
+        definition::<crate::debug::session::DebugState>(),
+        definition::<crate::debug::check::CheckDebugFile>(),
         definition::<crate::debug::panel::DebugPanel>(),
     ]
 }
@@ -298,7 +300,7 @@ pub async fn call(
 ) -> Option<CallToolResult> {
     use crate::debug::panel::DebugPanel;
     use crate::debug::session::{
-        self as debug, DebugClose, DebugOpen, DebugRead, DebugSetPort, DebugWrite,
+        self as debug, DebugClose, DebugOpen, DebugRead, DebugSetPort, DebugState, DebugWrite,
     };
     use build::Build;
     use check_updates::CheckUpdates;
@@ -617,6 +619,18 @@ pub async fn call(
                 Ok(input) => blocking(move || debug::set_port(input)).await,
                 Err(e) => Err(e),
             },
+        ),
+        DebugState::NAME => to_call_result(
+            display,
+            match parse_input::<DebugState>(arguments) {
+                Ok(input) => blocking(move || debug::state(input)).await,
+                Err(e) => Err(e),
+            },
+        ),
+        crate::debug::check::CheckDebugFile::NAME => to_call_result(
+            display,
+            parse_input::<crate::debug::check::CheckDebugFile>(arguments)
+                .and_then(crate::debug::check::check),
         ),
         DebugClose::NAME => to_call_result(
             display,

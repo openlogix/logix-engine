@@ -32,9 +32,11 @@ In version 1, the debugger can't share its UART with the design: a design that u
 3. **Write the debug file** (next section), in the source folder: `debug_file` is a path relative to it.
 4. **Build the debug build:** `build` with `debug_file`, into a build folder of its own, such as `_build_debug`, so the normal build stays as it is. Its result's `debug` says what the debugger takes (`debugger.report`).
 5. **Program it:** `program_board` with that build folder and the device.
-6. **Open a session:** `open_debug` with the build folder and the device (`device`, from `list_devices`). With the board's UART, the engine finds the port. With a USB serial adapter, give its `port` (one of the device's `other_serial_ports`, or ask). The session checks that the board runs this build.
-7. **Read and drive:** `read_debug` reads every watched net in one snapshot; `write_debug` drives a net (`value`), gives it back to the design (`release`), or, for a one-bit net, pulses it for one clock cycle (`pulse`).
+6. **Open a session:** `open_debug` with the build folder and the device (`device`, from `list_devices`). With the board's UART, the engine finds the port. With a USB serial adapter (the uplink on pins), the engine guesses its port, the first of `list_devices`' `other_serial_ports` not in a session already, and says so (`port_guessed`): pass `allow_no_link`, and if the session has no link, ask the person which port it is and move the session there with `set_debug_port`. With no adapter connected, `allow_no_link` opens a session with no port yet (an empty `port`), waiting for `set_debug_port`. The session checks that the board runs this build.
+7. **Read and drive:** `read_debug` reads every watched net, then every driven one, in one snapshot (a driven net's entry gives the value the debugger drives and `driven`, whether it drives it now); `write_debug` drives a net (`value`), gives it back to the design (`release`), or, for a one-bit net, pulses it for one clock cycle (`pulse`).
 8. **Close it:** `close_debug`, always, when done or when something fails. It releases every driven net and frees the serial port.
+
+`debug_state` lists the open sessions and gives one's state (its port, link and driven nets), such as after the agent restarts or when the person uses the panel too. `check_debug_file` checks a debug file's text before a build and offers a cleaned copy, comments kept.
 
 The person can watch along: `open_debug_panel` opens a live panel in the browser for the same session, with a chart of the watched nets and controls for the driven ones. Offer it when the person is at the screen; skip it otherwise.
 
@@ -106,6 +108,6 @@ When the agent works alone, such as in a script or a long task ([Scripting](scri
 - The build fails with `fix_debug_file`: fix the setting that `data.setting` names (the uplink, the clock, the nets or the test points). Ask when the fix needs a choice, such as another clock.
 - The build fails because the design and the debugger don't fit: watch fewer or narrower nets, or ask.
 - `open_debug` says the board runs another build: build the debug build again and program it. If it happens again, ask whether another program or person is using the board.
-- The session has no link (`link_problem`), such as when another program has the serial port (a terminal or a Serial Monitor outside the engine): ask the person to close it; the session tries the port again by itself.
+- The session has no link (`link_problem`), such as when another program has the serial port (a terminal or a Serial Monitor outside the engine): ask the person to close it; the next read or write tries the port again (at most once a second). With the wrong port, or none, use `set_debug_port`.
 - Before driving anything that acts outside the FPGA, and before adding test points.
 - When the bug points to the board, not the design: a pin that reads stuck, wiring, power.

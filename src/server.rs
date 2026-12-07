@@ -61,10 +61,11 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     To watch or drive a design's nets while it runs on the board: list_nets lists them; \
     write a debug file (debug.toml) naming the clock, the uplink (such as the board's UART) \
     and the nets to watch and drive; build with debug_file, then program_board; open_debug \
-    with the board's device (an uplink on header pins needs a USB serial adapter's port: \
-    set_debug_port changes it); read_debug and write_debug read and drive the nets, \
-    open_debug_panel shows them to the person at the screen, and close_debug ends the \
-    session, as https://github.com/openlogix/logix-engine/blob/main/docs/tool-api.md#debugging-a-design-on-the-board \
+    with the board's device (for an uplink on header pins it guesses a USB serial \
+    adapter's port, port_guessed: set_debug_port changes it); read_debug and write_debug \
+    read and drive the nets, open_debug_panel shows them to the person at the screen, \
+    debug_state lists open sessions, check_debug_file checks a debug file, and close_debug \
+    ends the session, as https://github.com/openlogix/logix-engine/blob/main/docs/tool-api.md#debugging-a-design-on-the-board \
     says, with the debug file's format in https://github.com/openlogix/logix-engine/blob/main/docs/debugger.md. \
     Before debugging, read the guide for AI agents (what to watch first, how to narrow a bug \
     down, when to ask the person), https://github.com/openlogix/logix-engine/blob/main/docs/debugging-with-ai.md. \
