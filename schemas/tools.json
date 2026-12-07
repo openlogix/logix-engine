@@ -9250,7 +9250,7 @@
   },
   {
     "name": "check_debug_file",
-    "description": "Checks a debug file's text (debug.toml, schemas/logix-debug-v1.json) without a design or a board: problem says why a debug build would refuse it, as build with debug_file would. When it holds settings the engine refuses (unknown keys, values of the wrong kind, entries without a net, a test point of a net list without pins, the reserved trigger, count and capture), cleaned is the text with them taken out, its comments and layout kept, removed says what was taken out, for people, and cleaned_problem what is still wrong (such as no clock). For hosts that edit the file, so they never hand a build one it can't read. Checks that need the design (do the nets exist, are they on the clock) come with the build.",
+    "description": "Checks a debug file's text (debug.toml, schemas/logix-debug-v1.json) without a design or a board: problem says why a debug build would refuse it, as build with debug_file would. When it holds lines that aren't TOML, or settings the engine refuses (unknown keys, values of the wrong kind, entries without a net, a test point of a net list without pins, the reserved trigger, count and capture), cleaned is the text with them taken out (a line that isn't TOML whole, the rest kept), its comments and layout kept, removed says what was taken out, for people, and cleaned_problem what is still wrong (such as no clock). For hosts that edit the file, so they never hand a build one it can't read. Checks that need the design (do the nets exist, are they on the clock) come with the build.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "CheckDebugFileInput",
@@ -9279,14 +9279,14 @@
           ]
         },
         "cleaned": {
-          "description": "The text with what the engine refuses taken out, comments and\nlayout kept; a list of inline tables (watch = [{ net = \"a\" }])\nbecomes [[watch]] entries. Omitted when nothing was taken out, or\nwhen the text isn't TOML.",
+          "description": "The text with what the engine refuses taken out, comments and\nlayout kept; a list of inline tables (watch = [{ net = \"a\" }])\nbecomes [[watch]] entries; a line that isn't TOML is taken out\nwhole, and the lines that still read are kept. Omitted when\nnothing was taken out, or when no line of the text reads as TOML.",
           "type": [
             "string",
             "null"
           ]
         },
         "removed": {
-          "description": "What cleaned took out, for people, such as \"the unknown setting\n`colour` of [[watch]] main.led\".",
+          "description": "What cleaned took out, for people, such as \"the unknown setting\n`colour` of [[watch]] main.led\" or \"line 3, `clock =`, which isn't\nvalid TOML\".",
           "type": "array",
           "items": {
             "type": "string"

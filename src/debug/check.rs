@@ -18,10 +18,10 @@ impl EngineTool for CheckDebugFile {
     const NAME: &'static str = "check_debug_file";
     const DESCRIPTION: &'static str = "Checks a debug file's text (debug.toml, \
         schemas/logix-debug-v1.json) without a design or a board: problem says why a debug \
-        build would refuse it, as build with debug_file would. When it holds settings the \
-        engine refuses (unknown keys, values of the wrong kind, entries without a net, a \
+        build would refuse it, as build with debug_file would. When it holds lines that \
+        aren't TOML, or settings the engine refuses (unknown keys, values of the wrong kind, entries without a net, a \
         test point of a net list without pins, the reserved trigger, count and capture), cleaned is the \
-        text with them taken out, its comments and layout kept, removed says what was taken \
+        text with them taken out (a line that isn't TOML whole, the rest kept), its comments and layout kept, removed says what was taken \
         out, for people, and cleaned_problem what is still wrong (such as no clock). For \
         hosts that edit the file, so they never hand a build one it can't read. Checks that \
         need the design (do the nets exist, are they on the clock) come with the build.";
@@ -45,12 +45,14 @@ pub struct CheckDebugFileOutput {
     pub problem: Option<String>,
     /// The text with what the engine refuses taken out, comments and
     /// layout kept; a list of inline tables (watch = [{ net = "a" }])
-    /// becomes [[watch]] entries. Omitted when nothing was taken out, or
-    /// when the text isn't TOML.
+    /// becomes [[watch]] entries; a line that isn't TOML is taken out
+    /// whole, and the lines that still read are kept. Omitted when
+    /// nothing was taken out, or when no line of the text reads as TOML.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cleaned: Option<String>,
     /// What cleaned took out, for people, such as "the unknown setting
-    /// `colour` of [[watch]] main.led".
+    /// `colour` of [[watch]] main.led" or "line 3, `clock =`, which isn't
+    /// valid TOML".
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub removed: Vec<String>,
     /// Why a debug build would still refuse cleaned; omitted when it's
@@ -70,10 +72,14 @@ pub fn check(input: CheckDebugFileInput) -> Result<CheckDebugFileOutput, ToolErr
     if out.problem.is_none() {
         return Ok(out);
     }
-    let Ok(mut doc) = input.text.parse::<DocumentMut>() else {
-        return Ok(out);
+    let (mut doc, mut removed) = match input.text.parse::<DocumentMut>() {
+        Ok(doc) => (doc, Vec::new()),
+        Err(_) => match salvage(&input.text) {
+            Some(found) => found,
+            None => return Ok(out),
+        },
     };
-    let removed = clean(&mut doc);
+    removed.extend(clean(&mut doc));
     if !removed.is_empty() {
         let text = doc.to_string();
         out.cleaned_problem = config::parse(&text).err();
@@ -81,6 +87,54 @@ pub fn check(input: CheckDebugFileInput) -> Result<CheckDebugFileOutput, ToolErr
         out.removed = removed;
     }
     Ok(out)
+}
+
+/// The most lines salvage takes out before it gives up on a text.
+const SALVAGE_LINES: usize = 20;
+
+/// Text that isn't TOML, as a document of the lines that still read: takes
+/// out the line each parse error is on, one at a time, until the rest
+/// parses, and says which lines it took (their numbers in the text given).
+/// None when that takes more than SALVAGE_LINES lines, or leaves nothing.
+fn salvage(text: &str) -> Option<(DocumentMut, Vec<String>)> {
+    let ends_with_newline = text.ends_with('\n');
+    let body = text.strip_suffix('\n').unwrap_or(text);
+    let mut lines: Vec<(usize, &str)> = body.split('\n').enumerate().collect();
+    let mut removed = Vec::new();
+    for _ in 0..SALVAGE_LINES {
+        let mut joined = lines.iter().map(|(_, l)| *l).collect::<Vec<_>>().join("\n");
+        if ends_with_newline {
+            joined.push('\n');
+        }
+        let err = match joined.parse::<DocumentMut>() {
+            Ok(doc) => return (!removed.is_empty()).then_some((doc, removed)),
+            Err(err) => err,
+        };
+        // The line the error starts on; past the end, the last line.
+        let at = err
+            .span()
+            .map_or(joined.len(), |s| s.start)
+            .min(joined.len());
+        let line = joined[..at]
+            .matches('\n')
+            .count()
+            .min(lines.len().checked_sub(1)?);
+        let (number, bad) = lines.remove(line);
+        let shown: String = bad.trim().chars().take(40).collect();
+        let more = if bad.trim().chars().count() > 40 {
+            "…"
+        } else {
+            ""
+        };
+        removed.push(format!(
+            "line {}, `{shown}{more}`, which isn't valid TOML",
+            number + 1
+        ));
+        if lines.is_empty() {
+            return None;
+        }
+    }
+    None
 }
 
 /// The keys logix-debug-v1.json allows, by place.
@@ -284,10 +338,56 @@ mod tests {
     }
 
     #[test]
-    fn text_that_isnt_toml_has_a_problem_and_no_cleaned_copy() {
+    fn text_with_nothing_readable_has_a_problem_and_no_cleaned_copy() {
         let out = run("clock = ");
         assert!(out.problem.is_some());
         assert!(out.cleaned.is_none());
+        let out = run("[[watch\n");
+        assert!(out.cleaned.is_none());
+    }
+
+    #[test]
+    fn lines_that_arent_toml_are_taken_out_and_the_rest_kept() {
+        let out = run(
+            "# my file\nclock =\nuplink = { kind = \"uart\" }\n\n[[watch]]\nnet = \"main.led\"\nformat = \"hex\n\n[[watch]]\nnet = \"main.count\"\n",
+        );
+        assert!(out.problem.is_some());
+        let cleaned = out.cleaned.unwrap();
+        assert_eq!(
+            cleaned,
+            "# my file\nuplink = { kind = \"uart\" }\n\n[[watch]]\nnet = \"main.led\"\n\n[[watch]]\nnet = \"main.count\"\n"
+        );
+        assert_eq!(
+            out.removed,
+            [
+                "line 2, `clock =`, which isn't valid TOML",
+                "line 7, `format = \"hex`, which isn't valid TOML",
+            ]
+        );
+        // What only the user can fix: the clock.
+        assert!(
+            out.cleaned_problem
+                .as_deref()
+                .unwrap_or("")
+                .contains("clock"),
+            "{:?}",
+            out.cleaned_problem
+        );
+    }
+
+    #[test]
+    fn salvaged_text_is_cleaned_too() {
+        let out = run(
+            "clock = \"clk\"\nuplink = { kind = \"uart\" }\ncolour = \nshade = 1\n\n[[watch]]\nnet = \"a.b\"\n",
+        );
+        assert_eq!(
+            out.removed,
+            [
+                "line 3, `colour =`, which isn't valid TOML",
+                "the unknown setting `shade`",
+            ]
+        );
+        assert!(out.cleaned_problem.is_none(), "{:?}", out.cleaned_problem);
     }
 
     #[test]
