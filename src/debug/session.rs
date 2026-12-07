@@ -188,9 +188,7 @@ fn transact_many(s: &mut Session, frames: &[Frame]) -> Result<Vec<Vec<u8>>, Tool
     }
     if s.port.is_none() {
         follow_device(s)?;
-        let port = serialport::new(&s.port_name, s.map.baud)
-            .timeout(Duration::from_millis(20))
-            .open()
+        let port = crate::serial::open(&s.port_name, s.map.baud, Duration::from_millis(20))
             .map_err(|e| {
                 ToolError::setup(format!(
                     "The board on {} isn't there ({e}). Plug it back in: the session reconnects at the next read or write.",
@@ -485,9 +483,7 @@ fn connect(s: &mut Session) -> Result<(), ToolError> {
                  debug_panel.py, or call close_debug in the program that opened it.",
             )
         })?;
-        let port = serialport::new(&name, s.map.baud)
-            .timeout(Duration::from_millis(20))
-            .open()
+        let port = crate::serial::open(&name, s.map.baud, Duration::from_millis(20))
             .map_err(|e| {
                 ToolError::setup(format!(
                     "Can't open {name}: {e}. If another program has it, close it: the debugger tries again."

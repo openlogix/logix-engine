@@ -476,7 +476,102 @@ impl Session {
 }
 
 fn open_port(name: &str, baud: u32) -> serialport::Result<Box<dyn serialport::SerialPort>> {
-    serialport::new(name, baud).timeout(READ_SLICE).open()
+    open(name, baud, READ_SLICE)
+}
+
+/// Opens a serial port, for the engine's serial sessions and its debug
+/// sessions alike, and asks a USB serial bridge to pass on what it receives
+/// at once. FTDI chips otherwise hold a few received bytes for up to their
+/// latency timer, 16 ms by default, which made each of the debugger's round
+/// trips take 16 ms on FTDI boards against 2 ms on the iCESugar's iCELink
+/// (measured on macOS, 2026-12-06); with 1 ms they take 2 ms too. macOS
+/// (Apple's FTDI driver, IOSSDATALAT) and Linux (ftdi_sio, the low-latency
+/// flag, which any user may set) set the chip's timer to 1 ms, and the chip
+/// keeps it until it's unplugged. Other bridges ignore it, and a failure
+/// is only logged. On Windows, FTDI's driver keeps the timer in the
+/// registry, which only an admin can change: 16 ms stays (the user's
+/// decision, 2026-12-06).
+pub fn open(
+    name: &str,
+    baud: u32,
+    timeout: Duration,
+) -> serialport::Result<Box<dyn serialport::SerialPort>> {
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        let port = serialport::new(name, baud).timeout(timeout).open_native()?;
+        if let Err(e) = low_latency(port.as_raw_fd()) {
+            log::debug!("{name}: couldn't ask for low latency: {e}");
+        }
+        Ok(Box::new(port))
+    }
+    #[cfg(not(unix))]
+    serialport::new(name, baud).timeout(timeout).open()
+}
+
+/// The latency timer of Apple's FTDI driver: IOSSDATALAT,
+/// _IOW('T', 0, unsigned long) in IOKit/serial/ioss.h. The driver takes the
+/// value as the chip's timer in milliseconds (1000 gave 232 ms: its low
+/// byte).
+#[cfg(target_os = "macos")]
+fn low_latency(fd: std::os::fd::RawFd) -> std::io::Result<()> {
+    const IOSSDATALAT: libc::c_ulong = 0x8008_5400;
+    let ms: libc::c_ulong = 1;
+    // SAFETY: fd is an open serial port, and the ioctl reads one c_ulong.
+    if unsafe { libc::ioctl(fd, IOSSDATALAT, &ms) } == -1 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// ftdi_sio sets the chip's latency timer to 1 ms while the port has
+/// ASYNC_LOW_LATENCY, a flag any user may set (setserial's low_latency).
+#[cfg(target_os = "linux")]
+fn low_latency(fd: std::os::fd::RawFd) -> std::io::Result<()> {
+    /// struct serial_struct, from linux/serial.h.
+    #[repr(C)]
+    struct SerialStruct {
+        type_: libc::c_int,
+        line: libc::c_int,
+        port: libc::c_uint,
+        irq: libc::c_int,
+        flags: libc::c_int,
+        xmit_fifo_size: libc::c_int,
+        custom_divisor: libc::c_int,
+        baud_base: libc::c_int,
+        close_delay: libc::c_ushort,
+        io_type: libc::c_char,
+        reserved_char: [libc::c_char; 1],
+        hub6: libc::c_int,
+        closing_wait: libc::c_ushort,
+        closing_wait2: libc::c_ushort,
+        iomem_base: *mut libc::c_uchar,
+        iomem_reg_shift: libc::c_ushort,
+        port_high: libc::c_uint,
+        iomap_base: libc::c_ulong,
+    }
+    const ASYNC_LOW_LATENCY: libc::c_int = 1 << 13;
+    // SAFETY: an all-zero serial_struct is valid (a null pointer included),
+    // and both ioctls take a pointer to one.
+    unsafe {
+        let mut ss: SerialStruct = std::mem::zeroed();
+        if libc::ioctl(fd, libc::TIOCGSERIAL, &mut ss) == -1 {
+            return Err(std::io::Error::last_os_error());
+        }
+        if ss.flags & ASYNC_LOW_LATENCY != 0 {
+            return Ok(());
+        }
+        ss.flags |= ASYNC_LOW_LATENCY;
+        if libc::ioctl(fd, libc::TIOCSSERIAL, &ss) == -1 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
+fn low_latency(_fd: std::os::fd::RawFd) -> std::io::Result<()> {
+    Ok(())
 }
 
 /// The reader: moves what arrives into the inbox, closes the port while

@@ -1066,7 +1066,7 @@ see the cost to-do under To do before porting.
 
   | Board (USB serial chip) | `read_debug` | `write_debug` | Panel refresh |
   | --- | --- | --- | --- |
-  | Alhambra II (FTDI, 16 ms latency timer) | 16 ms, 62/s (48 ms before batches) | 32 ms (64 ms) | 34 ms (about 100 ms) |
+  | Alhambra II (FTDI, 16 ms latency timer; 4 ms with 1 ms, below) | 16 ms, 62/s (48 ms before batches) | 32 ms (64 ms) | 34 ms (about 100 ms) |
   | iCESugar v1.5 (its DAPLink's USB serial) | 4 ms, 249/s | 6 ms | 9 ms |
   | Alhambra II at 1,000,000 baud | 16 ms, 63/s | 32 ms | 34 ms |
   | iCESugar v1.5 at 1,000,000 baud | 1.0 ms, about 1,000/s | 2 ms | 4 ms |
@@ -1090,8 +1090,18 @@ see the cost to-do under To do before porting.
   accepts).
 
   The FTDI chip holds received bytes up to its latency timer, 16 ms by
-  default; lowering it would speed the Alhambra up further, but macOS gives
-  no simple way to.
+  default. Since 2026-12-06 Logix Engine sets it to 1 ms on every serial
+  port it opens (debug sessions and the Serial Monitor), on macOS (the
+  `IOSSDATALAT` ioctl, which the chip keeps until it's unplugged) and on
+  Linux (`ASYNC_LOW_LATENCY`, which ftdi_sio turns into a 1 ms timer); other
+  bridges accept and ignore it, and a failure is only logged. Measured on
+  macOS at 115200 baud: the Alhambra II's `read_debug` went from 16 ms to
+  4 ms (2 ms for a raw round trip), the iCESugar v1.5's stayed at 4 ms. On
+  Windows the FTDI driver keeps the timer in the registry, which needs
+  administrator rights, so it stays at 16 ms there (the user's decision,
+  2026-12-06); FTDI's own settings (Device Manager, the port's Advanced
+  properties) can lower it by hand. serialport's Windows reads wait for
+  bytes as they arrive, so Windows adds no polling delay of its own.
 - **Build ID:** a hash of the generated design, the debug map and the
   debugger's own Verilog, so a board with an older debugger is refused.
 - **Limits:** a READ reply is at most 255 bytes, so a build takes at most
