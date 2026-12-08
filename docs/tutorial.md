@@ -444,7 +444,51 @@ Put the rainbow in its own module with a speed parameter, give it its own testbe
 > If the board does something you didn't expect, say what you see, such as
 > "the LED is green when it should be red", and let the agent find out why.
 
-## 11. Ask questions
+## 11. Look inside with the debugger
+
+A simulation shows every signal, but only what the testbench models. To see
+what the design does on the board itself, the agent can add the Logix
+debugger: a small piece of logic, added to a debug build only, that reads
+chosen signals while the design runs and lets you set some of them. It talks
+to your computer over the board's USB serial port, on the same cable, and
+your sources don't change.
+
+**AI prompt:**
+
+```text
+Debug the design on the board: watch the rainbow's color and brightness as it runs, and let me take over its speed. Open the debug panel so I can see it.
+```
+
+The agent lists the design's signals, writes a debug file naming the ones
+to watch and drive, builds a debug build in its own folder (`_build_debug`),
+programs the board and opens a session. The debug panel opens in your
+browser: a chart of the watched signals as the LED fades, and a field for
+each signal you drive.
+
+Try it:
+
+- **Set the speed** in the panel, such as twice what it is, and watch the
+  LED and the chart change at once, with no new build.
+- **Ask the agent** what it sees: "What's the brightness now? Read it twice,
+  a second apart."
+- **Let the agent drive it:** "Stop the rainbow by setting its speed to 0,
+  then give the speed back to the design."
+
+When you're done:
+
+**AI prompt:**
+
+```text
+Close the debug session and program the board with the normal build.
+```
+
+> [!TIP]
+> When the board does something the testbench says it shouldn't, say so and
+> ask the agent to find out with the debugger. It follows
+> [Debugging with an AI agent](debugging-with-ai.md): watch a few signals,
+> narrow the bug down, then fix the design and suggest a test that catches it.
+
+## 12. Ask questions
 
 The agent knows your design and the engine's reports, so ask about either:
 
@@ -472,7 +516,7 @@ Explain main.v line by line, as if I'm new to Verilog.
 Why did you choose that counter width? What would happen with a 20-bit counter?
 ```
 
-## 12. When things go wrong
+## 13. When things go wrong
 
 The engine reports problems as data, with their file and line, so the agent
 can fix them:
@@ -506,7 +550,7 @@ Program the board with the design.
 The agent reports that the board isn't connected, and what to check.
 Connect it again and ask again.
 
-## 13. Keep going
+## 14. Keep going
 
 Some ideas, each one prompt:
 
