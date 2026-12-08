@@ -98,13 +98,13 @@
         }
       ]
     },
-    "unclassified": {
+    "other": {
       "type": "unclassified",
-      "pins": ["9", "10", "11", "12", "13", "14", "15", "16", "17"],
+      "pins": ["11", "12", "13", "14", "15", "16", "17"],
       "source": {"kind": "schematic", "ref": "github.com/wuxx/icesugar schematic/iCESugar-v1.5.pdf"},
       "ai_hints": [
         "SPI flash, a W25Q64 (8 MB): CS 16, SCK 15, FPGA out 14, FPGA in 17, WP 12, HOLD 13.",
-        "Micro-USB port data: D+ on 10, D- on 9; 11 drives the 1.5k pull-up on D+."
+        "Micro-USB data D+ 10, D- 9 (both on pmod1); 11 drives the 1.5k pull-up on D+."
       ]
     }
   }
