@@ -47,7 +47,7 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     run there and simulate's waveform ends with it. test stops each testbench at its first \
     failure, while simulate runs to the end and opens the viewer at the first failure. End \
     with $finish, and call $dumpvars(0, <testbench module>) but never $dumpfile, as \
-    https://github.com/openlogix/logix-engine/blob/main/docs/tool-api.md#writing-testbenches \
+    https://www.openlogix.org/logix-engine/tool-api/#writing-testbenches \
     says. To show a build's resource use to people, prefer \
     build's report and report_summary text, and each resource's display_percent, over \
     numbers of your own: display_percent is \"0%\" only when none is used and \"100%\" only \
@@ -65,15 +65,15 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     adapter's port, port_guessed: set_debug_port changes it); read_debug and write_debug \
     read and drive the nets, open_debug_panel shows them to the person at the screen, \
     debug_state lists open sessions, check_debug_file checks a debug file, and close_debug \
-    ends the session, as https://github.com/openlogix/logix-engine/blob/main/docs/tool-api.md#debugging-a-design-on-the-board \
-    says, with the debug file's format in https://github.com/openlogix/logix-engine/blob/main/docs/debugger.md. \
+    ends the session, as https://www.openlogix.org/logix-engine/tool-api/#debugging-a-design-on-the-board \
+    says, with the debug file's format in https://www.openlogix.org/logix-engine/debugger/. \
     Before debugging, read the guide for AI agents (what to watch first, how to narrow a bug \
-    down, when to ask the person), https://github.com/openlogix/logix-engine/blob/main/docs/debugging-with-ai.md. \
+    down, when to ask the person), https://www.openlogix.org/logix-engine/debugging-with-ai/. \
     The engine needs no project file. If your session \
     has no other requirements and the project has no layout of its own, a suggested default \
     project model is: one folder with logix.json (board, board_variant, top_module), \
     main.v, a pinout constraint file, <name>_tb.v testbenches and a _build build folder, as \
-    https://github.com/openlogix/logix-engine/blob/main/docs/tool-api.md#default-project-model \
+    https://www.openlogix.org/logix-engine/tool-api/#default-project-model \
     describes. A project that already has a layout of its own, such as a frontend's, keeps it: \
     follow its rules, which its AGENTS.md or CLAUDE.md may give, and don't add logix.json. Open \
     Logix frontends, such as IDEs, may have their own project model; for those, read \
@@ -82,8 +82,8 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     ~/.logix/<host>/engine-program and its engine folder (--engine-folder, where it \
     downloads the FPGA tools and keeps its logs) in ~/.logix/<host>/engine-data, such as \
     ~/.logix/antigravity/engine-data; never share one engine folder between hosts. Full reference, including how to launch the engine and \
-    write your own client: tool API https://github.com/openlogix/logix-engine/blob/main/docs/tool-api.md, \
-    command line https://github.com/openlogix/logix-engine/blob/main/docs/command-line.md.";
+    write your own client: tool API https://www.openlogix.org/logix-engine/tool-api/, \
+    command line https://www.openlogix.org/logix-engine/command-line/.";
 
 impl ServerHandler for EngineServer {
     fn get_info(&self) -> ServerConfig {
@@ -172,10 +172,11 @@ impl ServerHandler for EngineServer {
 mod tests {
     use super::INSTRUCTIONS;
 
-    /// Every docs link in the instructions points to a file, and heading, in this repo's docs.
+    /// Every docs link in the instructions points to a page, and heading, of this repo's docs site
+    /// (built from `docs/` by MkDocs: `docs/<page>.md` is served at `<prefix><page>/`).
     #[test]
     fn instructions_link_to_existing_docs() {
-        let prefix = "https://github.com/openlogix/logix-engine/blob/main/";
+        let prefix = "https://www.openlogix.org/logix-engine/";
         let links: Vec<&str> = INSTRUCTIONS
             .split_whitespace()
             .filter_map(|word| word.trim_end_matches([',', '.']).strip_prefix(prefix))
@@ -183,22 +184,26 @@ mod tests {
         assert_eq!(
             links,
             [
-                "docs/tool-api.md#writing-testbenches",
-                "docs/tool-api.md#debugging-a-design-on-the-board",
-                "docs/debugger.md",
-                "docs/debugging-with-ai.md",
-                "docs/tool-api.md#default-project-model",
-                "docs/tool-api.md",
-                "docs/command-line.md"
+                "tool-api/#writing-testbenches",
+                "tool-api/#debugging-a-design-on-the-board",
+                "debugger/",
+                "debugging-with-ai/",
+                "tool-api/#default-project-model",
+                "tool-api/",
+                "command-line/"
             ]
         );
         for link in links {
-            let (file, anchor) = link.split_once('#').unwrap_or((link, ""));
-            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
+            let (page, anchor) = link.split_once('#').unwrap_or((link, ""));
+            let page = page
+                .strip_suffix('/')
+                .expect("a docs site page ends with /");
+            let file = format!("docs/{page}.md");
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(&file);
             let text =
                 std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("{file} doesn't exist"));
             if !anchor.is_empty() {
-                // GitHub's anchor for a heading: lowercase, spaces to dashes.
+                // MkDocs' anchor for a heading: lowercase, spaces to dashes.
                 let found = text.lines().any(|line| {
                     line.strip_prefix("## ")
                         .is_some_and(|h| h.to_lowercase().replace(' ', "-") == anchor)
