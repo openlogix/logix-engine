@@ -866,8 +866,8 @@ pub const CONNECTIONS: &[StandardValue] = &[
     ),
     (
         "bootloader",
-        "USB bootloader",
-        "The board's own USB port, with the board in its bootloader mode.",
+        "DFU bootloader",
+        "The board's own USB port, through a USB DFU bootloader or firmware on the board.",
     ),
     (
         "ft2232h",

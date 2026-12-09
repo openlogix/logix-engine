@@ -354,7 +354,7 @@ mod tests {
             dfu.variant.selector,
             catalog::Selector::new("bootloader", "flash")
         );
-        assert_eq!(dfu.name, "ButterStick r1.0 (USB bootloader, Flash)");
+        assert_eq!(dfu.name, "ButterStick r1.0 (DFU bootloader, Flash)");
         let cable = catalog_board("butterstick-r10-2g-85k", &pick("ft232h", "ram")).unwrap();
         assert_eq!(cable.variant.programmer, "openfpgaloader");
         assert_eq!(cable.variant.usb.pid, "6014");

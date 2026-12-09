@@ -125,7 +125,7 @@ pub fn plan(board: &str, c: &Variant) -> Option<String> {
     let connection = Some(c.selector.connection.as_str());
     let through = match connection {
         Some("usb") => " through its USB port".to_string(),
-        Some("bootloader") => " through its USB bootloader".to_string(),
+        Some("bootloader") => " through its DFU bootloader".to_string(),
         Some("unspecified") | None => " through USB".to_string(),
         Some(other) => {
             let label = catalog::CONNECTIONS
@@ -615,7 +615,7 @@ mod tests {
         let stick = &c.boards["butterstick-r10-2g-85k"].variants;
         assert_eq!(
             plan("butterstick r1.0", &stick[0]).unwrap(),
-            "Programming the flash of the butterstick r1.0 through its USB bootloader."
+            "Programming the flash of the butterstick r1.0 through its DFU bootloader."
         );
         assert_eq!(
             plan("butterstick r1.0", &stick[2]).unwrap(),
