@@ -134,6 +134,12 @@ pub fn usb_ports() -> Vec<(DeviceKey, DevicePort)> {
     let Ok(ports) = serialport::available_ports() else {
         return Vec::new();
     };
+    // Only macOS numbers a CDC port by its data interface.
+    let cdc = if cfg!(target_os = "macos") {
+        crate::devices::cdc_interfaces()
+    } else {
+        Vec::new()
+    };
     ports
         .into_iter()
         .filter_map(|p| match p.port_type {
@@ -145,7 +151,15 @@ pub fn usb_ports() -> Vec<(DeviceKey, DevicePort)> {
                 },
                 DevicePort {
                     port: macos_callout(p.port_name),
-                    interface: u.interface,
+                    interface: control_interface(
+                        &cdc,
+                        u.vid,
+                        u.pid,
+                        u.location
+                            .as_ref()
+                            .map(|l| (l.bus_id().parse().ok(), l.port_chain())),
+                        u.interface,
+                    ),
                     role: None,
                     location: u.location.as_ref().map(|l| PortLocation {
                         bus: l.bus_id().parse().ok(),
@@ -165,6 +179,36 @@ pub fn usb_ports() -> Vec<(DeviceKey, DevicePort)> {
             _ => None,
         })
         .collect()
+}
+
+/// A port's USB interface as Linux and Windows number it: for a CDC
+/// serial port that macOS lists under its data interface, the function's
+/// control interface, from its device's descriptors (`cdc`, found by its
+/// USB location, else by its USB IDs when only one device has them). Any
+/// other interface as it is.
+fn control_interface(
+    cdc: &[crate::devices::CdcInterfaces],
+    vid: u16,
+    pid: u16,
+    location: Option<(Option<u8>, &[u8])>,
+    interface: Option<u8>,
+) -> Option<u8> {
+    let i = interface?;
+    let same_ids = || cdc.iter().filter(|c| c.vid == vid && c.pid == pid);
+    let device = match location {
+        Some((bus, ports)) => {
+            same_ids().find(|c| c.ports == ports && bus.is_none_or(|b| b == c.bus))
+        }
+        None => match same_ids().collect::<Vec<_>>().as_slice() {
+            [only] => Some(*only),
+            _ => None,
+        },
+    };
+    Some(
+        device
+            .and_then(|c| c.data_to_control.iter().find(|(d, _)| *d == i))
+            .map_or(i, |(_, control)| *control),
+    )
 }
 
 /// On macOS, the callout device (/dev/cu.*), which opens without waiting
@@ -967,6 +1011,47 @@ fn open_error(name: &str, e: &serialport::Error) -> ToolError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cdc_ports_get_their_control_interface() {
+        let cdc = vec![crate::devices::CdcInterfaces {
+            vid: 0x1209,
+            pid: 0xb1c0,
+            bus: 1,
+            ports: vec![2, 3],
+            data_to_control: vec![(1, 0), (3, 2)],
+        }];
+        let at = Some((Some(1), &[2u8, 3][..]));
+        assert_eq!(
+            control_interface(&cdc, 0x1209, 0xb1c0, at, Some(1)),
+            Some(0)
+        );
+        assert_eq!(
+            control_interface(&cdc, 0x1209, 0xb1c0, at, Some(3)),
+            Some(2)
+        );
+        // Already a control interface (Linux, Windows): unchanged.
+        assert_eq!(
+            control_interface(&cdc, 0x1209, 0xb1c0, at, Some(2)),
+            Some(2)
+        );
+        // Without a location, by its IDs alone.
+        assert_eq!(
+            control_interface(&cdc, 0x1209, 0xb1c0, None, Some(3)),
+            Some(2)
+        );
+        // Another place, other IDs, no interface: unchanged.
+        let elsewhere = Some((Some(1), &[4u8][..]));
+        assert_eq!(
+            control_interface(&cdc, 0x1209, 0xb1c0, elsewhere, Some(3)),
+            Some(3)
+        );
+        assert_eq!(
+            control_interface(&cdc, 0x0403, 0x6010, at, Some(1)),
+            Some(1)
+        );
+        assert_eq!(control_interface(&cdc, 0x1209, 0xb1c0, at, None), None);
+    }
     use crate::devices::tests::device;
 
     fn key(vid: u16, pid: u16, serial: Option<&str>) -> DeviceKey {

@@ -499,6 +499,82 @@ pub fn same_ids(device: &Device, filter: &UsbFilter) -> bool {
         }
 }
 
+/// A connected device's CDC serial functions (USB serial ports like a
+/// Raspberry Pi Pico's, class 2), as pairs of their data interface and
+/// their control interface: where its USB location and IDs say it is.
+pub struct CdcInterfaces {
+    pub vid: u16,
+    pub pid: u16,
+    pub bus: u8,
+    pub ports: Vec<u8>,
+    pub data_to_control: Vec<(u8, u8)>,
+}
+
+/// The connected devices with CDC serial functions, from the descriptors
+/// the system already has. Empty when the USB devices can't be listed.
+///
+/// macOS's serial port list gives a CDC port the number of its data
+/// interface, where Linux and Windows give its control interface (the
+/// function's first): a board's usb_interface is the control interface,
+/// and crate::serial::usb_ports maps macOS's numbers to it with these.
+pub fn cdc_interfaces() -> Vec<CdcInterfaces> {
+    use rusb::UsbContext;
+    let Ok(list) = rusb::Context::new().and_then(|c| c.devices()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for d in list.iter() {
+        let (Ok(desc), Ok(config)) = (
+            d.device_descriptor(),
+            d.active_config_descriptor()
+                .or_else(|_| d.config_descriptor(0)),
+        ) else {
+            continue;
+        };
+        let interfaces: Vec<(u8, u8, Vec<u8>)> = config
+            .interfaces()
+            .flat_map(|i| i.descriptors())
+            .map(|x| (x.interface_number(), x.class_code(), x.extra().to_vec()))
+            .collect();
+        let data_to_control = cdc_data_to_control(&interfaces);
+        if !data_to_control.is_empty() {
+            out.push(CdcInterfaces {
+                vid: desc.vendor_id(),
+                pid: desc.product_id(),
+                bus: d.bus_number(),
+                ports: d.port_numbers().unwrap_or_default(),
+                data_to_control,
+            });
+        }
+    }
+    out
+}
+
+/// The CDC functions among a configuration's interfaces (number, class,
+/// the class descriptors after it), as (data interface, control
+/// interface) pairs: from each communications interface's (class 2) Union
+/// functional descriptor (type 0x24, subtype 6), which names its control
+/// interface and the interfaces under it.
+pub fn cdc_data_to_control(interfaces: &[(u8, u8, Vec<u8>)]) -> Vec<(u8, u8)> {
+    let mut out = Vec::new();
+    for (_, _, extra) in interfaces.iter().filter(|(_, c, _)| *c == 2) {
+        let mut rest = extra.as_slice();
+        while let [len, ..] = rest {
+            let len = usize::from(*len);
+            if len < 2 || len > rest.len() {
+                break;
+            }
+            let (one, tail) = rest.split_at(len);
+            if len >= 5 && one[1] == 0x24 && one[2] == 0x06 {
+                let control = one[3];
+                out.extend(one[4..].iter().map(|&sub| (sub, control)));
+            }
+            rest = tail;
+        }
+    }
+    out
+}
+
 /// The device's bcdDevice, exactly as reported. rusb only offers it decoded
 /// as a decimal version, which loses values that aren't decimal digits,
 /// such as 0a00.
@@ -650,6 +726,27 @@ pub fn find(devices: &[Device], id: &str, board_name: &str) -> Result<Device, To
 #[cfg(test)]
 pub mod tests {
     use super::*;
+
+    #[test]
+    fn cdc_data_interfaces_map_to_their_control_interface() {
+        // Two CDC functions (0+1, 2+3), then a DFU interface (4): each
+        // control interface's class descriptors, its Union one last.
+        let header = [5, 0x24, 0x00, 0x10, 0x01];
+        let union = |c: u8, d: u8| vec![5, 0x24, 0x06, c, d];
+        let control =
+            |c: u8, d: u8| [header.to_vec(), vec![4, 0x24, 0x02, 0x02], union(c, d)].concat();
+        let interfaces = vec![
+            (0, 2, control(0, 1)),
+            (1, 0x0a, vec![]),
+            (2, 2, control(2, 3)),
+            (3, 0x0a, vec![]),
+            (4, 0xfe, vec![9, 0x21, 0x0b, 0, 0, 0, 0x10, 0x1a, 0x01]),
+        ];
+        assert_eq!(cdc_data_to_control(&interfaces), vec![(1, 0), (3, 2)]);
+        // A truncated descriptor ends the scan without a panic.
+        assert!(cdc_data_to_control(&[(0, 2, vec![9, 0x24, 0x06, 0])]).is_empty());
+        assert!(cdc_data_to_control(&[(0, 2, vec![0, 0x24])]).is_empty());
+    }
 
     #[test]
     fn labels_for_people() {
