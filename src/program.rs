@@ -9,17 +9,6 @@ use crate::catalog::{self, FpgaDefinition, Toolchain, Variant};
 use crate::devices::{self, Device};
 use crate::errors::{ActionCode, Category, ToolError};
 
-/// The executable in the toolchain package for each programmer ID.
-pub fn programmer_executable(programmer: &str) -> Option<&'static str> {
-    match programmer {
-        "openfpgaloader" => Some("openFPGALoader"),
-        "iceprog" => Some("iceprog"),
-        "dfu-util" => Some("dfu-util"),
-        "icesprog" => Some("icesprog"),
-        _ => None,
-    }
-}
-
 /// Whether a programming command tells the programmer which device to open:
 /// by bus and device number, by USB port path, or by a serial number that no other connected
 /// device with the same USB IDs has.
@@ -126,16 +115,6 @@ fn fill(word: &str, device: &Device) -> Result<String, ToolError> {
 /// The program and arguments to run: the variant's programmer with its
 /// expanded template, or a custom command whose first word is a program in
 /// the toolchain package or an absolute path.
-/// The programmer's own flag for printing more, used with verbose.
-pub fn verbose_flag(programmer: &str) -> Option<&'static str> {
-    match programmer {
-        "openfpgaloader" => Some("--verbose"),
-        "iceprog" => Some("-v"),
-        "dfu-util" => Some("-v"),
-        _ => None,
-    }
-}
-
 /// How the board will be programmed, as the engine says before it starts,
 /// such as "Programming the RAM of the butterstick r1.0 through the FT232H
 /// adapter.". `board` is the board's name (its description, without the
@@ -199,15 +178,16 @@ pub fn command(
 ) -> Result<(PathBuf, Vec<OsString>), ToolError> {
     match custom {
         None => {
-            let exe = programmer_executable(&variant.programmer).ok_or_else(|| {
+            let p = crate::programmers::find(&variant.programmer).ok_or_else(|| {
                 ToolError::request(format!("Unknown programmer {:?}.", variant.programmer))
             })?;
             let mut args = Vec::new();
-            if verbose && let Some(flag) = verbose_flag(&variant.programmer) {
+            if verbose && let Some(flag) = p.verbose_flag {
                 args.push(OsString::from(flag));
             }
-            args.extend(expand(&variant.args, device, bitstream)?);
-            Ok((crate::commands::program_in(bin_dir, exe), args))
+            let file = p.bitstream_file(bitstream)?;
+            args.extend(expand(&variant.args, device, &file)?);
+            Ok((crate::commands::program_in(bin_dir, p.executable), args))
         }
         Some(cmd) => {
             let mut words = expand(cmd, device, bitstream)?;
@@ -606,6 +586,17 @@ mod tests {
         let (prog, args) = command(v, None, &d, Path::new("/b/hardware.bin"), bin, false).unwrap();
         assert_eq!(prog, crate::commands::program_in(bin, "iceprog"));
         assert_eq!(args.len(), 3); // -d d:1/9 /b/hardware.bin
+        // dfu-util gets a copy with a DFU suffix, next to the bitstream.
+        let tmp = tempfile::tempdir().unwrap();
+        let bitstream = tmp.path().join("hardware.bin");
+        std::fs::write(&bitstream, b"bits").unwrap();
+        let v = &c.boards["icebreaker-bitsy1"].variants[0];
+        let (prog, args) = command(v, None, &d, &bitstream, bin, false).unwrap();
+        assert_eq!(prog, crate::commands::program_in(bin, "dfu-util"));
+        let dfu = tmp.path().join(crate::programmers::DFU_FILE);
+        assert!(args.contains(&dfu.clone().into_os_string()), "{args:?}");
+        assert!(!args.contains(&bitstream.into_os_string()));
+        assert_eq!(std::fs::read(&dfu).unwrap().len(), 4 + 16);
     }
 
     #[test]

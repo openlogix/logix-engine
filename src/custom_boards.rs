@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::board::{CustomBoard, CustomBoards};
-use crate::catalog::{self, PROGRAMMERS, STANDARD_DIMENSIONS, Variant};
+use crate::catalog::{self, STANDARD_DIMENSIONS, Variant};
 use crate::errors::{Diagnostic, Severity, ToolError};
 use crate::json_pos::{Position, PositionIndex, segment};
 
@@ -452,13 +452,13 @@ fn board_problems(
                 format!("Another variant has the same selector ({}).", v.selector),
             );
         }
-        if !PROGRAMMERS.contains(&v.programmer.as_str()) {
+        if crate::programmers::find(&v.programmer).is_none() {
             add(
                 vf("programmer"),
                 format!(
                     "Unknown programmer {:?}. Known: {}.",
                     v.programmer,
-                    PROGRAMMERS.join(", ")
+                    crate::programmers::known()
                 ),
             );
         }

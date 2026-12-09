@@ -56,6 +56,7 @@ pub const OUTPUTS: &[&str] = &[
     "hardware.fs",
     "synth.log",
     "pnr.log",
+    crate::programmers::DFU_FILE,
 ];
 
 /// The bitstream's file name in the build folder.

@@ -165,9 +165,6 @@ pub fn read_folder(folder: &Path) -> Result<Catalog, String> {
         .map_err(|e| format!("the board catalog in {} is invalid: {e}", folder.display()))
 }
 
-/// The programmers the engine can run, by catalog ID.
-pub const PROGRAMMERS: &[&str] = &["openfpgaloader", "iceprog", "dfu-util", "icesprog"];
-
 /// The variables a programming variant's argument template may use.
 pub const TEMPLATE_VARIABLES: &[&str] = &[
     "VID",
@@ -800,11 +797,11 @@ pub fn check_template(args: &str) -> Result<(), String> {
 impl Variant {
     /// Checks the programming fields.
     pub fn validate_programming(&self) -> Result<(), String> {
-        if !PROGRAMMERS.contains(&self.programmer.as_str()) {
+        if crate::programmers::find(&self.programmer).is_none() {
             return Err(format!(
                 "unknown programmer {:?}. Known: {}",
                 self.programmer,
-                PROGRAMMERS.join(", ")
+                crate::programmers::known()
             ));
         }
         check_template(&self.args)?;
@@ -1407,8 +1404,12 @@ mod tests {
         descriptions.sort();
         descriptions.dedup();
         assert_eq!(descriptions.len(), c.boards.len());
-        for p in PROGRAMMERS {
-            assert!(variants().any(|v| v.programmer == *p), "no board uses {p}");
+        for p in crate::programmers::PROGRAMMERS {
+            assert!(
+                variants().any(|v| v.programmer == p.id),
+                "no board uses {}",
+                p.id
+            );
         }
         // Boards with a choice: connections and memories. Sizes are separate
         // boards, since the pins may differ.

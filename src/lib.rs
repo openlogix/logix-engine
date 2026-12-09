@@ -28,6 +28,7 @@ pub mod output_rules;
 pub mod packages;
 pub mod paths;
 pub mod program;
+pub mod programmers;
 pub mod progress;
 pub mod resources;
 pub mod runner;

@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
+# The CRC of the DFU suffix dfu-util expects on a bitstream.
+crc32fast = "1"
 # Canonical paths without Windows' \\?\ prefix, which tools can't use.
 dunce = "1"
 flate2 = "1"
