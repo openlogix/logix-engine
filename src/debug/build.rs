@@ -1232,7 +1232,7 @@ async fn prepass(
     }
     let _ = write!(
         script,
-        "opt_clean; write_verilog -noattr {v}; select {top}; write_json -selected {post}",
+        "opt_clean; write_verilog -noattr -noparallelcase {v}; select {top}; write_json -selected {post}",
         v = q(&gen_dir.join("design_debug.v")),
         top = input.top_module,
         post = q(&gen_dir.join("post.json"))

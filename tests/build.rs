@@ -1832,6 +1832,59 @@ async fn a_debug_build_works_on_every_family() {
     }
 }
 
+/// A design with a case statement, which yosys turns into a $pmux.
+const DEBUG_CASE: &str = r#"module main(input CLK, output LED0);
+  reg [23:0] count = 0;
+  always @(posedge CLK) count <= count + 1;
+  reg [1:0] step = 0;
+  reg blink = 0;
+  always @(posedge CLK)
+    case (step)
+      2'd0: begin blink <= count[23]; step <= 2'd1; end
+      2'd1: begin blink <= count[22]; step <= 2'd2; end
+      2'd2: begin blink <= count[21]; step <= 2'd0; end
+      default: step <= 2'd0;
+    endcase
+  assign LED0 = blink;
+endmodule
+"#;
+
+/// A debug build of a design with a case statement gives no warnings: the
+/// design the debugger writes for synthesis has no legacy parallel_case
+/// comment, which yosys warns about.
+#[tokio::test]
+async fn a_debug_build_of_a_case_statement_has_no_warnings() {
+    let state = engine().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = dunce::canonicalize(tmp.path()).unwrap();
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/designs/blinky-ecp5");
+    std::fs::copy(from.join("main.lpf"), src.join("main.lpf")).unwrap();
+    std::fs::write(src.join("main.v"), DEBUG_CASE).unwrap();
+    std::fs::write(
+        src.join("debug.toml"),
+        "clock = \"CLK\"\nuplink = { kind = \"uart\", resource = \"uart\", baud = 115200 }\n\n[[watch]]\nnet = \"main.step\"\n",
+    )
+    .unwrap();
+    let out = build_it(
+        &state,
+        &src,
+        json!({
+            "board": "icesugar-pro",
+            "constraint_file": "main.lpf",
+            "debug_file": "debug.toml",
+            "build_folder": src.join("_build_debug"),
+        }),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the debug build failed: {e:?}"));
+    assert!(out.debug.is_some());
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+}
+
 /// A design whose logic runs on an internal clock, half the board's.
 const HALF_CLOCK: &str = r#"module main(input CLK, output LED0, output LED1);
   reg half = 0;
