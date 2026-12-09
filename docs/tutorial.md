@@ -9,7 +9,7 @@ language.
 
 The steps work with any AI agent that can use MCP servers. They show two:
 [Google Antigravity](https://antigravity.google/), which you can use for
-free with a Google account, and
+free with a Google account, as its desktop app or its CLI, and
 [Claude Code](https://claude.com/claude-code). Where the agents differ, a
 step has a tab for each: choose yours once, and every tab follows.
 
@@ -32,19 +32,26 @@ Logix Engine is part of the [Open Logix](https://www.openlogix.org) project.
 
 - **A computer:** a Mac with Apple Silicon (M1 or later), or a 64-bit (x64) PC
   with Windows 10 or 11, or with Linux (such as Ubuntu 22.04 or later).
-- **An AI agent** that runs in a terminal (on Windows, in PowerShell):
+- **An AI agent:**
 
-    === "Antigravity"
+    === "Antigravity CLI"
 
-        The Antigravity CLI, installed and signed in with your Google
+        The Antigravity CLI, in a terminal (on Windows, in PowerShell), installed and signed in with your Google
         account (the free plan works), so that `agy` starts it. If it isn't
         installed yet, follow
         [Antigravity's instructions](https://antigravity.google/docs/getting-started/).
 
+    === "Antigravity app"
+
+        The Antigravity desktop app, installed and signed in with your
+        Google account (the free plan works). If it isn't installed yet,
+        follow
+        [Antigravity's instructions](https://antigravity.google/docs/getting-started/).
+
     === "Claude Code"
 
-        Claude Code, installed and signed in to your Claude account, so that
-        `claude` starts it. If it isn't installed yet, follow the official
+        Claude Code, in a terminal (on Windows, in PowerShell), installed
+        and signed in to your Claude account, so that `claude` starts it. If it isn't installed yet, follow the official
         [Claude Code installation instructions](https://code.claude.com/docs/en/setup).
 
 - **An FPGA board (optional):** one of the [supported boards](https://www.openlogix.org/logix-catalog/boards/)
@@ -108,13 +115,19 @@ in the tabs below (macOS, Windows or Linux): every tab on the page follows.
 
 Then start your agent there:
 
-=== "Antigravity"
+=== "Antigravity CLI"
 
     **Terminal command:**
 
     ```sh
     agy
     ```
+
+=== "Antigravity app"
+
+    In the app's sidebar, click **New Project**, then **Add Folder**, choose
+    the `logix-tutorial` folder in your home folder, and click **Create**.
+    If it asks for a mode, choose **Local mode**.
 
 === "Claude Code"
 
@@ -142,17 +155,20 @@ runs, and connects it to itself. It asks before each command it runs and
 each file it changes: read what it says, and approve. It ends by asking you
 to restart it.
 
-Restart the agent, so it connects to the engine. Leave it:
+Restart the agent, so it connects to the engine, and check that it's
+connected:
 
-**AI prompt:**
+=== "Antigravity CLI"
 
-```text
-/exit
-```
+    Leave it:
 
-Then start it again in the same folder:
+    **AI prompt:**
 
-=== "Antigravity"
+    ```text
+    /exit
+    ```
+
+    Then start it again in the same folder:
 
     **Terminal command:**
 
@@ -160,7 +176,32 @@ Then start it again in the same folder:
     agy
     ```
 
+    Check that it's connected:
+
+    **AI prompt:**
+
+    ```text
+    /mcp
+    ```
+
+=== "Antigravity app"
+
+    In the sidebar, open **Customizations**, then **Installed**: under
+    **MCP Servers**, `logix-engine` has a green dot. If it has none, click
+    **More actions** (⋮) next to it and choose **Restart**. If it isn't
+    listed, quit the app and open it again.
+
 === "Claude Code"
+
+    Leave it:
+
+    **AI prompt:**
+
+    ```text
+    /exit
+    ```
+
+    Then start it again in the same folder:
 
     **Terminal command:**
 
@@ -168,13 +209,13 @@ Then start it again in the same folder:
     claude
     ```
 
-Check that it's connected:
+    Check that it's connected:
 
-**AI prompt:**
+    **AI prompt:**
 
-```text
-/mcp
-```
+    ```text
+    /mcp
+    ```
 
 The list shows `logix-engine` as connected. If you'd rather install the
 engine yourself, or the agent gets stuck, follow
@@ -198,11 +239,18 @@ The agent asks for your permission before it uses the engine's tools and
 before it writes files in your folder. Let it use the engine's tools without
 asking, so the rest of the tutorial flows:
 
-=== "Antigravity"
+=== "Antigravity CLI"
 
     Press `y` to allow each tool call. To stop Antigravity asking about the
     engine's tools, type `/permissions` and add an allow rule for
     `mcp(logix-engine/*)`.
+
+=== "Antigravity app"
+
+    Click **Allow** on the card the app shows for each of the engine's tool
+    calls. A permission preset that allows MCP tools stops the cards
+    (Settings, **General**, **Global Permissions**, **Permission Preset**),
+    but it allows web access too, so you may prefer to allow each call.
 
 === "Claude Code"
 
@@ -566,10 +614,15 @@ Start each new design in its own folder, and start your agent there.
 - Build files: ask the agent to clean the build folder, or delete `_build/`.
 - To disconnect the engine from your agent:
 
-    === "Antigravity"
+    === "Antigravity CLI"
 
         Delete the `logix-engine` entry from `.gemini/config/mcp_config.json`
         in your home folder.
+
+    === "Antigravity app"
+
+        In **Customizations**, **Installed**, **MCP Servers**, click
+        **More actions** (⋮) next to `logix-engine` and choose **Delete**.
 
     === "Claude Code"
 
@@ -601,7 +654,7 @@ engine goes: `antigravity` for Antigravity, `claude-code` for Claude Code
     [releases page](https://github.com/openlogix/logix-engine/releases) are
     development builds.
 
-    === "Antigravity"
+    === "Antigravity CLI"
 
         Take steps 1 to 3 with `antigravity` in place of `claude-code`, so
         the engine goes into `.logix/antigravity/engine-program`. In place
@@ -657,12 +710,23 @@ engine goes: `antigravity` for Antigravity, `claude-code` for Claude Code
 
             Your home folder is `/home/` and your user name.
 
+    === "Antigravity app"
+
+        Take the steps of the **Antigravity CLI** tab above, with one change:
+        write the `logix-engine` entry in the app's MCP config file, whose
+        path **Copy Config File Path** gives (in **Customizations**,
+        **Installed**, the **MCP Servers** header). It's in `.gemini` in
+        your home folder. Agent: if you aren't sure which file the app
+        reads, ask the user to copy its path for you.
+
     === "Claude Code"
 
         Take all the steps as they are.
 
-2. **Restart the agent**, so it connects to the engine: `/exit`, then start
-    it again in the project folder.
+2. **Restart the agent**, so it connects to the engine: in the Antigravity
+    app, **Restart** `logix-engine` in **Customizations**, **Installed**,
+    **MCP Servers** (or quit the app and open it again); in a CLI, `/exit`,
+    then start it again in the project folder.
 
 The engine keeps the FPGA tools it downloads, and its logs, in its engine
 folder, `engine-data` in the agent's folder, such as
