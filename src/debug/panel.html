@@ -272,6 +272,12 @@
   const token = params.get("t") || "";
   let session = params.get("session") || "";
   let built = "";      // the session and build the tables were made for
+  // Each section's number of nets, by its element's id, from the last build.
+  const sectionNets = { "section-drive": 0, "section-watch": 0, "section-test-point": 0 };
+  // Whether the user folded a section, as this browser remembers it.
+  function folded(id) {
+    try { return localStorage.getItem(`logix-debug-panel.${id}`) === "closed"; } catch { return false; }
+  }
   let busy = false;
   let timer = null;
   let paused = false;
@@ -730,6 +736,11 @@
     $("count-drive").textContent = count(info.drive.length);
     $("count-watch").textContent = count(info.watch.length);
     $("count-test-point").textContent = count((info.test_point || []).length);
+    // A section with no nets opens folded; one with nets as it was left.
+    sectionNets["section-drive"] = info.drive.length;
+    sectionNets["section-watch"] = info.watch.length;
+    sectionNets["section-test-point"] = (info.test_point || []).length;
+    for (const [id, n] of Object.entries(sectionNets)) $(id).open = n > 0 && !folded(id);
   }
 
   // Dragging a drive row by its name.
@@ -1028,13 +1039,15 @@
   };
 
   $("session").onchange = (e) => { session = e.target.value; built = ""; refresh(true); };
-  // Each section's folded state, remembered in this browser.
-  for (const id of ["section-drive", "section-watch", "section-test-point"]) {
+  // Each section's folded state, remembered in this browser, for when it
+  // has nets: an empty one opens folded (build), and unfolding or folding
+  // it isn't remembered.
+  for (const id of Object.keys(sectionNets)) {
     const el = $(id);
-    const key = `logix-debug-panel.${id}`;
-    try { if (localStorage.getItem(key) === "closed") el.open = false; } catch { /* open */ }
+    el.open = !folded(id);
     el.addEventListener("toggle", () => {
-      try { localStorage.setItem(key, el.open ? "open" : "closed"); } catch { /* not kept */ }
+      if (!sectionNets[id]) return;
+      try { localStorage.setItem(`logix-debug-panel.${id}`, el.open ? "open" : "closed"); } catch { /* not kept */ }
     });
   }
 
