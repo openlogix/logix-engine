@@ -37,7 +37,7 @@ pub struct Source {
 static LOADED: RwLock<Option<(&'static Catalog, Source)>> = RwLock::new(None);
 
 /// The loaded catalog, or an empty one before the first load. Tools that
-/// need boards load it first (`crate::state::EngineState::ensure_catalog`).
+/// need boards load it first (`crate::state::EngineState::ensure_packages`).
 /// Unit tests read the repo's catalog/ copy.
 pub fn get() -> &'static Catalog {
     if let Some((c, _)) = *LOADED.read().unwrap_or_else(|e| e.into_inner()) {

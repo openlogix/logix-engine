@@ -151,7 +151,7 @@ pub async fn run(
     for f in &input.source_files {
         engine_build::check_source_file(&src, "source_files", f)?;
     }
-    state.ensure_catalog(call).await?;
+    state.ensure_packages(call).await?;
     let custom = crate::custom_boards::load(input.custom_boards_folder.as_deref())?;
     let board = crate::board::resolve(&input.board, &input.board_variant, &custom)?;
     let toolchain = board.fpga.family.toolchain();

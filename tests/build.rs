@@ -2110,3 +2110,27 @@ async fn a_debug_build_routes_test_points_to_pins() {
     assert_eq!(map["test_point"][1]["name"], "half");
     assert_eq!(map["test_point"][0]["pins"], json!(["", "42"]));
 }
+
+/// get_catalog's families name the library files of the pinned core's
+/// yosys, all there: one for iCE40, two for every other family.
+#[tokio::test]
+async fn families_name_the_pinned_cores_library_files() {
+    use logix_engine::tools::get_catalog::{self, GetCatalogInput};
+    let state = engine().await;
+    let input: GetCatalogInput =
+        serde_json::from_value(serde_json::json!({"families": {"fetch": true}})).unwrap();
+    let out = get_catalog::run(&state, input).unwrap();
+    assert_eq!(out.families.len(), 8);
+    for (id, family) in &out.families {
+        let want = if id == "ice40" { 1 } else { 2 };
+        assert_eq!(family.libraries.len(), want, "{id}: {:?}", family.libraries);
+        for library in &family.libraries {
+            let path = Path::new(&library.path);
+            assert!(path.is_absolute() && path.is_file(), "{id}: {path:?}");
+            let text = std::fs::read_to_string(path).unwrap();
+            assert!(text.contains("module "), "{id}: {path:?}");
+        }
+    }
+    let ice40 = std::fs::read_to_string(&out.families["ice40"].libraries[0].path).unwrap();
+    assert!(ice40.contains("module SB_RGBA_DRV"));
+}

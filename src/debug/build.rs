@@ -205,7 +205,7 @@ pub async fn run(
         .and_then(|c| in_top(c, &input.top_module))
         .map_err(|e| file_error(&input.debug_file, &e))?;
 
-    state.ensure_catalog(call).await?;
+    state.ensure_packages(call).await?;
     let custom = crate::custom_boards::load(input.custom_boards_folder.as_deref())?;
     let board = crate::board::resolve(&input.board, &input.board_variant, &custom)?;
     let toolchain = board.fpga.family.toolchain();

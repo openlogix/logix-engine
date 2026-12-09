@@ -94,7 +94,7 @@ fn requires_pins(v: &Value, out: &mut BTreeSet<String>) {
 #[tokio::test]
 async fn every_fpga_and_board_pin() {
     let state = engine().await;
-    state.ensure_catalog(&call()).await.unwrap();
+    state.ensure_packages(&call()).await.unwrap();
     let catalog = logix_engine::catalog::get();
     let core = state.packages.core_dir().unwrap();
     let mut problems = vec![];
@@ -142,7 +142,7 @@ async fn every_fpga_and_board_pin() {
 async fn unclassified_is_every_pin_no_other_resource_lists() {
     use logix_engine::resources::Resource;
     let state = engine().await;
-    state.ensure_catalog(&call()).await.unwrap();
+    state.ensure_packages(&call()).await.unwrap();
     let catalog = logix_engine::catalog::get();
     let core = state.packages.core_dir().unwrap();
     let mut problems = vec![];

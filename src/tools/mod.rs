@@ -169,24 +169,30 @@ pub fn definition<T: EngineTool>() -> Tool {
 }
 
 /// All tools, in the order `tools/list` returns them.
-/// The tools that read boards, so they load the catalog first
-/// (`EngineState::ensure_catalog`). Every tool whose input names a board is
-/// here (a test checks it): simulate and test were missing, so a client
-/// whose first call was one of them got "isn't a board in the catalog",
-/// found 2026-11-21 (Logix IDE always loads the board list first).
-const READS_BOARDS: [&str; 12] = [
-    get_catalog::GetCatalog::NAME,
-    compare_boards::CompareBoards::NAME,
-    build::Build::NAME,
-    lint::Lint::NAME,
-    test::Test::NAME,
-    simulate::Simulate::NAME,
-    diagram::Diagram::NAME,
-    list_devices::ListDevices::NAME,
-    program_board::ProgramBoard::NAME,
-    install_driver::InstallDriver::NAME,
-    uninstall_driver::UninstallDriver::NAME,
-    list_nets::ListNets::NAME,
+/// The tools that use no packages: every other tool makes sure all the
+/// packages are ready, and loads the catalog, before it runs
+/// (`EngineState::ensure_packages`; the user's decision, 2026-12-09: one
+/// rule for every tool, in place of each tool getting only what it used).
+/// download_packages and check_updates get the packages themselves (they
+/// may use the network even with automatic download off). A test checks
+/// that no tool naming a board is here.
+const NO_PACKAGES: [&str; 16] = [
+    get_engine_info::GetEngineInfo::NAME,
+    clean_build::CleanBuild::NAME,
+    clean_logs::CleanLogs::NAME,
+    close_viewers::CloseViewers::NAME,
+    serial::OpenSerial::NAME,
+    serial::ReadSerial::NAME,
+    serial::WriteSerial::NAME,
+    serial::CloseSerial::NAME,
+    crate::debug::session::DebugOpen::NAME,
+    crate::debug::session::DebugRead::NAME,
+    crate::debug::session::DebugWrite::NAME,
+    crate::debug::session::DebugSetPort::NAME,
+    crate::debug::session::DebugClose::NAME,
+    crate::debug::panel::DebugPanel::NAME,
+    download_packages::DownloadPackages::NAME,
+    check_updates::CheckUpdates::NAME,
 ];
 
 pub fn all_definitions() -> Vec<Tool> {
@@ -342,44 +348,12 @@ pub async fn call(
     };
     let call = &named;
     let display = &*display;
-    // Every tool that may use packages reads the remote config first when
-    // there's none in use yet (a first start). It never switches to newer
-    // releases: only check_updates (and download_packages) do, so a host
-    // knows what every call runs on. Best effort: a tool that needs a
-    // package and has none to use gets the error from needing_download; one
-    // that doesn't, such as get_catalog with a local catalog folder, works
-    // anyway. download_packages and check_updates read it themselves (they
-    // may use the network even with automatic download off), and
-    // get_engine_info, clean_build, clean_logs, the serial tools and the
-    // debug session tools use no packages.
-    if ![
-        GetEngineInfo::NAME,
-        CleanBuild::NAME,
-        OpenWaveform::NAME,
-        CleanLogs::NAME,
-        CloseViewers::NAME,
-        OpenSerial::NAME,
-        ReadSerial::NAME,
-        WriteSerial::NAME,
-        CloseSerial::NAME,
-        DebugOpen::NAME,
-        DebugRead::NAME,
-        DebugWrite::NAME,
-        DebugSetPort::NAME,
-        DebugClose::NAME,
-        DebugPanel::NAME,
-        DownloadPackages::NAME,
-        CheckUpdates::NAME,
-    ]
-    .contains(&name)
+    // Every tool that uses packages gets them all first, and the catalog
+    // loaded. It never switches to newer releases: only check_updates (and
+    // download_packages) do, so a host knows what every call runs on.
+    if !NO_PACKAGES.contains(&name)
         && all_definitions().iter().any(|t| t.name == name)
-        && let Err(e) = state.packages.load_if_empty().await
-    {
-        log::info!("Before {name}: {}", e.message);
-    }
-    // The tools that read boards load the catalog first.
-    if READS_BOARDS.contains(&name)
-        && let Err(e) = state.ensure_catalog(call).await
+        && let Err(e) = state.ensure_packages(call).await
     {
         return Some(to_call_result::<()>(display, with_commands(Err(e), call)));
     }
@@ -653,7 +627,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_tool_that_names_a_board_loads_the_catalog_first() {
+    fn every_tool_that_names_a_board_gets_the_packages_first() {
         for tool in all_definitions() {
             let props = tool
                 .input_schema
@@ -662,10 +636,13 @@ mod tests {
             let names_board =
                 props.is_some_and(|p| p.contains_key("board") || p.contains_key("from_board"));
             if names_board {
-                assert!(READS_BOARDS.contains(&&*tool.name), "{}", tool.name);
+                assert!(!NO_PACKAGES.contains(&&*tool.name), "{}", tool.name);
             }
         }
-        assert!(READS_BOARDS.contains(&get_catalog::GetCatalog::NAME));
+        assert!(!NO_PACKAGES.contains(&get_catalog::GetCatalog::NAME));
+        for name in NO_PACKAGES {
+            assert!(all_definitions().iter().any(|t| t.name == name), "{name}");
+        }
     }
 
     #[test]

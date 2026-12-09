@@ -130,27 +130,31 @@ pub struct EngineState {
 }
 
 impl EngineState {
-    /// Makes sure the board catalog is loaded: the logix-catalog release the
-    /// remote config names, downloaded first when needed and auto-download
-    /// is on.
-    /// A catalog folder from LOGIX_DEV_CATALOG_FOLDER, loaded at
-    /// startup, stays.
-    pub async fn ensure_catalog(
+    /// Makes sure every package the remote config names is ready, then
+    /// loads the board catalog: the one rule for every tool that uses
+    /// packages (the user's decision, 2026-12-09), so a tool never finds
+    /// one package without the other (get_catalog's families name files in
+    /// logix-core). Downloads what's missing or broken when auto-download is
+    /// on; never switches releases (only check_updates does). Packages from
+    /// local folders (LOGIX_DEV_*_FOLDER) stay as they are.
+    pub async fn ensure_packages(
         &self,
         call: &crate::tools::Call,
     ) -> Result<(), crate::errors::ToolError> {
         use crate::packages::CATALOG;
-        if crate::catalog::source().is_some_and(|s| s.local) {
-            return Ok(());
-        }
-        let needed = self.packages.needing_download(&[CATALOG]).await?;
-        let spec = self.packages.spec(CATALOG)?;
+        let names = self.packages.package_names();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let needed = self.packages.needing_download(&names).await?;
         if !needed.is_empty() {
-            let phases = crate::progress::Phases::new(call.progress.clone(), 1);
+            let phases = crate::progress::Phases::new(call.progress.clone(), needed.len());
             self.packages
                 .ensure(&needed, self.auto_download, &phases, &call.cancel)
                 .await?;
         }
+        if crate::catalog::source().is_some_and(|s| s.local) {
+            return Ok(());
+        }
+        let spec = self.packages.spec(CATALOG)?;
         let folder = self.packages.package_dir(&spec);
         crate::catalog::load(&folder, &spec.version, false).map_err(|e| {
             crate::packages::mark_damaged(&folder);

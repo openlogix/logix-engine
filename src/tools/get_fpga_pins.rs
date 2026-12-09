@@ -49,7 +49,7 @@ pub async fn run(
     input: GetFpgaPinsInput,
     call: &Call,
 ) -> Result<GetFpgaPinsOutput, ToolError> {
-    state.ensure_catalog(call).await?;
+    state.ensure_packages(call).await?;
     let fpga = crate::catalog::get()
         .fpgas
         .get(&input.fpga_id)

@@ -1,6 +1,7 @@
 //! The get_catalog tool (docs/tool-api.md, Tables 14 and 15).
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -22,7 +23,7 @@ impl EngineTool for GetCatalog {
         boards, and {\"boards\": {\"fetch\": true, \"ids\": [\"icesugar-1-5\"]}} only the listed \
         ones. Boards include those of the request's custom_boards_folder, marked custom, a custom board \
         replacing the catalog board with its ID. The families section gives each FPGA family's name for people, the \
-        extension of its pin constraint files, their comment marker and the toolchain that builds it. Board descriptions are the boards' names for \
+        extension of its pin constraint files, their comment marker, the toolchain that builds it and its libraries: the toolchain's read-only Verilog files of the FPGA's primitives (cells), with their ports and parameters. Board descriptions are the boards' names for \
         people; resources come with words for people (type_label, pins_text, notes_text), \
         drive requirements with a text, and FPGAs with a label.";
     const READ_ONLY: bool = true;
@@ -87,6 +88,23 @@ pub struct FamilyInfo {
     /// The toolchain that builds the family's FPGAs: ice40, ecp5, gowin or
     /// openxc7. For logs and diagnostics; show people the family.
     pub toolchain: catalog::Toolchain,
+    /// The toolchain's own library files for the family, as absolute paths:
+    /// the Verilog of the FPGA's primitives (cells), with their ports,
+    /// parameters and, where the toolchain has one, a simulation model, for
+    /// reading when a design instantiates one. Read only: they belong to the
+    /// engine's packages, so never change them, and their paths change when
+    /// the engine switches packages. Empty when the FPGA tools aren't there.
+    pub libraries: Vec<Library>,
+}
+
+/// One of a toolchain's library files.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Library {
+    /// The file, as an absolute path.
+    pub path: String,
+    /// What it holds.
+    pub description: String,
 }
 
 /// Selects entries from one catalog section.
@@ -272,11 +290,16 @@ fn select<T: Clone>(
     Ok(out)
 }
 
-pub fn run(_state: &EngineState, input: GetCatalogInput) -> Result<GetCatalogOutput, ToolError> {
-    answer(input)
+pub fn run(state: &EngineState, input: GetCatalogInput) -> Result<GetCatalogOutput, ToolError> {
+    let yosys = state
+        .packages
+        .component_dir(crate::build::TOOLCHAIN)
+        .ok()
+        .map(|d| d.join("share").join("yosys"));
+    answer(input, yosys.as_deref())
 }
 
-fn answer(input: GetCatalogInput) -> Result<GetCatalogOutput, ToolError> {
+fn answer(input: GetCatalogInput, yosys: Option<&Path>) -> Result<GetCatalogOutput, ToolError> {
     let custom = crate::custom_boards::load(input.custom_boards_folder.as_deref())?;
     let known: BTreeMap<String, CatalogBoard> = crate::board::known_boards(&custom)
         .iter()
@@ -293,12 +316,58 @@ fn answer(input: GetCatalogInput) -> Result<GetCatalogOutput, ToolError> {
                 .collect(),
             input.fpgas,
         )?,
-        families: select("families", &families(), input.families)?,
+        families: select("families", &families(yosys), input.families)?,
     })
 }
 
+/// The library files yosys, which synthesizes every family, has for a
+/// family, relative to its `share/yosys` folder, with what each holds.
+fn library_files(family: catalog::Family) -> Vec<(String, &'static str)> {
+    use catalog::Family;
+    const SIM: &str = "Simulation models of the primitives, with their ports and parameters.";
+    const BB: &str = "The other primitives, as black boxes: their ports and parameters.";
+    match family {
+        Family::Ice40 => vec![(
+            "ice40/cells_sim.v".into(),
+            "The primitives, with their ports, parameters and simulation models.",
+        )],
+        Family::Ecp5 => vec![
+            (
+                "ecp5/cells_sim.v".into(),
+                "Simulation models of the basic primitives, with their ports and parameters \
+                 (it includes the .vh files next to it).",
+            ),
+            ("ecp5/cells_bb.v".into(), BB),
+        ],
+        Family::Gw1n | Family::Gw2a | Family::Gw5a => vec![
+            ("gowin/cells_sim.v".into(), SIM),
+            (format!("gowin/cells_xtra_{}.v", family.id()), BB),
+        ],
+        Family::Artix7 | Family::Spartan7 | Family::Zynq7000 => vec![
+            ("xilinx/cells_sim.v".into(), SIM),
+            ("xilinx/cells_xtra.v".into(), BB),
+        ],
+    }
+}
+
+/// A family's library files in the yosys folder given, those that exist.
+fn libraries(family: catalog::Family, yosys: Option<&Path>) -> Vec<Library> {
+    let Some(yosys) = yosys else {
+        return vec![];
+    };
+    library_files(family)
+        .into_iter()
+        .map(|(file, description)| (yosys.join(file), description))
+        .filter(|(path, _)| path.is_file())
+        .map(|(path, description)| Library {
+            path: path.to_string_lossy().into_owned(),
+            description: description.into(),
+        })
+        .collect()
+}
+
 /// Every family the engine supports, by ID.
-fn families() -> BTreeMap<String, FamilyInfo> {
+fn families(yosys: Option<&Path>) -> BTreeMap<String, FamilyInfo> {
     catalog::Family::ALL
         .iter()
         .enumerate()
@@ -312,6 +381,7 @@ fn families() -> BTreeMap<String, FamilyInfo> {
                     constraint_comment: a.toolchain().constraint_comment().to_string(),
                     order: i as u32,
                     toolchain: a.toolchain(),
+                    libraries: libraries(*a, yosys),
                 },
             )
         })
@@ -328,7 +398,7 @@ mod tests {
     fn custom_boards_join_the_boards() {
         let ask = |v: serde_json::Value| {
             let input: GetCatalogInput = serde_json::from_value(v).unwrap();
-            answer(input)
+            answer(input, None)
         };
         let mine = json!({
             "name": "My board",
@@ -381,7 +451,7 @@ mod tests {
             "fpgas": {"fetch": true, "ids": ["ice40up5k-sg48"]}
         }))
         .unwrap();
-        let out = serde_json::to_value(answer(input).unwrap()).unwrap();
+        let out = serde_json::to_value(answer(input, None).unwrap()).unwrap();
         let r = &out["boards"]["icesugar-1-5"]["resources"];
         let words = |name: &str| {
             (
@@ -495,8 +565,42 @@ mod tests {
     }
 
     #[test]
+    fn families_list_the_library_files_that_exist() {
+        let tmp = tempfile::tempdir().unwrap();
+        let yosys = tmp.path();
+        for dir in ["ice40", "gowin"] {
+            std::fs::create_dir(yosys.join(dir)).unwrap();
+        }
+        for file in [
+            "ice40/cells_sim.v",
+            "gowin/cells_sim.v",
+            "gowin/cells_xtra_gw2a.v",
+        ] {
+            std::fs::write(yosys.join(file), "").unwrap();
+        }
+        let all = families(Some(yosys));
+        let paths = |id: &str| -> Vec<String> {
+            all[id].libraries.iter().map(|l| l.path.clone()).collect()
+        };
+        let at = |f: &str| yosys.join(f).to_string_lossy().into_owned();
+        assert_eq!(paths("ice40"), [at("ice40/cells_sim.v")]);
+        assert_eq!(
+            paths("gw2a"),
+            [at("gowin/cells_sim.v"), at("gowin/cells_xtra_gw2a.v")]
+        );
+        assert_eq!(
+            paths("gw1n"),
+            [at("gowin/cells_sim.v")],
+            "only files that exist"
+        );
+        assert!(paths("ecp5").is_empty());
+        assert!(all["ice40"].libraries[0].description.len() > 20);
+        assert!(families(None).values().all(|f| f.libraries.is_empty()));
+    }
+
+    #[test]
     fn families_have_labels_pin_file_extensions_and_toolchains() {
-        let all = families();
+        let all = families(None);
         let q: CatalogQuery = serde_json::from_value(serde_json::json!({"fetch": true})).unwrap();
         let out = select("families", &all, Some(q)).unwrap();
         assert!(

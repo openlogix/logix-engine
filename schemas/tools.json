@@ -942,7 +942,7 @@
   },
   {
     "name": "get_catalog",
-    "description": "Returns board and FPGA definitions from the engine's read-only catalog. Use it to find a board's catalog ID, such as icesugar-1-5, to pass as the board of other tools, or to see a board's FPGA and how it is programmed. Each section is returned only when asked for: {\"boards\": {\"fetch\": true}} returns all boards, and {\"boards\": {\"fetch\": true, \"ids\": [\"icesugar-1-5\"]}} only the listed ones. Boards include those of the request's custom_boards_folder, marked custom, a custom board replacing the catalog board with its ID. The families section gives each FPGA family's name for people, the extension of its pin constraint files, their comment marker and the toolchain that builds it. Board descriptions are the boards' names for people; resources come with words for people (type_label, pins_text, notes_text), drive requirements with a text, and FPGAs with a label.",
+    "description": "Returns board and FPGA definitions from the engine's read-only catalog. Use it to find a board's catalog ID, such as icesugar-1-5, to pass as the board of other tools, or to see a board's FPGA and how it is programmed. Each section is returned only when asked for: {\"boards\": {\"fetch\": true}} returns all boards, and {\"boards\": {\"fetch\": true, \"ids\": [\"icesugar-1-5\"]}} only the listed ones. Boards include those of the request's custom_boards_folder, marked custom, a custom board replacing the catalog board with its ID. The families section gives each FPGA family's name for people, the extension of its pin constraint files, their comment marker, the toolchain that builds it and its libraries: the toolchain's read-only Verilog files of the FPGA's primitives (cells), with their ports and parameters. Board descriptions are the boards' names for people; resources come with words for people (type_label, pins_text, notes_text), drive requirements with a text, and FPGAs with a label.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "GetCatalogInput",
@@ -2677,6 +2677,13 @@
             "toolchain": {
               "description": "The toolchain that builds the family's FPGAs: ice40, ecp5, gowin or\nopenxc7. For logs and diagnostics; show people the family.",
               "$ref": "#/$defs/Toolchain"
+            },
+            "libraries": {
+              "description": "The toolchain's own library files for the family, as absolute paths:\nthe Verilog of the FPGA's primitives (cells), with their ports,\nparameters and, where the toolchain has one, a simulation model, for\nreading when a design instantiates one. Read only: they belong to the\nengine's packages, so never change them, and their paths change when\nthe engine switches packages. Empty when the FPGA tools aren't there.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Library"
+              }
             }
           },
           "additionalProperties": false,
@@ -2686,7 +2693,8 @@
             "constraint_extension",
             "constraint_comment",
             "order",
-            "toolchain"
+            "toolchain",
+            "libraries"
           ]
         },
         "Toolchain": {
@@ -2712,6 +2720,25 @@
               "type": "string",
               "const": "openxc7"
             }
+          ]
+        },
+        "Library": {
+          "description": "One of a toolchain's library files.",
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "The file, as an absolute path.",
+              "type": "string"
+            },
+            "description": {
+              "description": "What it holds.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "description"
           ]
         }
       }
