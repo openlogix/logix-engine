@@ -39,14 +39,14 @@ env:
   COMPAT_SINCE: "2026-11-24"
 
 jobs:
-  # The old releases (the prod releases of the newest version folder, from
-  # COMPAT_SINCE on) and the channels (one per config file, as in the test
-  # workflow).
+  # The old releases (the prod releases of every version folder, from
+  # COMPAT_SINCE on) and their channels (one per config file in the folders
+  # they read: a new version folder has none until its first promotion).
   plan:
     runs-on: ubuntu-latest
     outputs:
       releases: ${{ steps.releases.outputs.releases }}
-      channels: ${{ steps.channels.outputs.channels }}
+      channels: ${{ steps.releases.outputs.channels }}
     steps:
       - name: Check out the code
         uses: actions/checkout@v7
@@ -57,12 +57,6 @@ jobs:
         with:
           product: logix-engine
           since: ${{ env.COMPAT_SINCE }}
-
-      - name: List the channels
-        id: channels
-        uses: openlogix/.github/actions/list-config-channels@main
-        with:
-          product: logix-engine
 
   test-compat:
     name: test-compat (${{ matrix.release }}, ${{ matrix.os }}, ${{ matrix.channel }})
