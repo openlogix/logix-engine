@@ -46,9 +46,12 @@ fn the_catalog_follows_logix_catalogs_schema() {
         serde_json::from_value::<logix_engine::board::CustomBoard>(file)
             .unwrap_or_else(|e| panic!("{id}: {e}"));
     }
-    // The schema catches a typo the engine also refuses.
+    // The schema catches a typo the engine also reports.
     let mut bad: serde_json::Value = serde_json::from_str(&board_files[0].1).unwrap();
     bad["nmae"] = "typo".into();
     assert!(validator.iter_errors(&bad).next().is_some());
-    assert!(serde_json::from_value::<logix_engine::board::CustomBoard>(bad).is_err());
+    // The engine ignores unknown fields, and reports them in custom boards.
+    let schema = logix_engine::unknown_fields::schema_of::<logix_engine::board::CustomBoard>();
+    let unknown = logix_engine::unknown_fields::find(&schema, &bad);
+    assert!(unknown.contains(&"/nmae".to_string()), "{unknown:?}");
 }

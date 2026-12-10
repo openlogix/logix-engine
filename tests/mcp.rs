@@ -27,6 +27,11 @@ async fn start(engine_folder: &Path, extra: &[&str]) -> RunningService<RoleClien
         .arg(engine_folder)
         .args(extra)
         .env_remove(logix_engine::packages::DEV_CORE_VAR)
+        // This checkout's config files, as the other tests read them.
+        .env(
+            logix_engine::packages::remote_config::DEV_REMOTE_CONFIG_VAR,
+            logix_engine::packages::remote_config::repo_file_source().location,
+        )
         .env(
             logix_engine::catalog::DEV_CATALOG_VAR,
             logix_engine::catalog::test_copy_folder(),
@@ -146,7 +151,9 @@ async fn get_engine_info_reports_the_launch_settings() {
         out["remote_config"],
         json!({
             "config_version": logix_engine::packages::remote_config::CONFIG_VERSION,
-            "source": logix_engine::packages::remote_config::default_url(),
+            // The tests' sessions read this checkout's config files.
+            "source": logix_engine::packages::remote_config::repo_file_source().location,
+            "is_override": true,
         })
     );
 

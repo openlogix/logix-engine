@@ -169,6 +169,23 @@ fn parse_board(text: &str, id: &str) -> (Option<CustomBoard>, Vec<Found>) {
             problem,
         ));
     }
+    // Unknown fields, which the board types read without an error (a newer
+    // catalog may add fields): in a custom board, most likely a typo.
+    static SCHEMA: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+    let schema = SCHEMA.get_or_init(crate::unknown_fields::schema_of::<CustomBoard>);
+    for path in crate::unknown_fields::find(schema, &root) {
+        // Known fields the schema leaves out: $schema, and dimensions,
+        // which get_catalog returns and the engine derives again.
+        if path == format!("/{}", segment(catalog::SCHEMA_KEY)) || path == "/dimensions" {
+            continue;
+        }
+        let key = path.rsplit('/').next().unwrap_or_default();
+        let key = key.replace("~1", "/").replace("~0", "~");
+        found.push(Found::at(
+            doc.index.key(&path),
+            format!("Unknown field {key:?}."),
+        ));
+    }
     let variants_value = root.get("variants").and_then(|v| v.as_array());
     let board = doc.read_board("");
     if let Err(e) = &board {
@@ -598,8 +615,9 @@ mod tests {
         assert_eq!((d[0].0, d[0].1), (Some(1), Some(1)), "{d:?}");
         assert!(d[0].2.starts_with("Expected a board"), "{d:?}");
         let d = diags(&GOOD.replace("\"tested\"", "\"testd\""));
-        assert_eq!(d[0].0, Some(8), "{d:?}");
-        assert_eq!(d[0].2, "Unknown field \"testd\".");
+        let unknown = d.iter().find(|d| d.2.starts_with("Unknown")).unwrap();
+        assert_eq!(unknown.0, Some(8), "{d:?}");
+        assert_eq!(unknown.2, "Unknown field \"testd\".");
         let d = diags(
             &GOOD
                 .replace("ice40up5k-sg48", "nope")
@@ -617,7 +635,10 @@ mod tests {
         );
         // The old field, description, is an unknown field.
         let d = diags(&GOOD.replace("\"name\"", "\"description\""));
-        assert_eq!(d[0].2, "Unknown field \"description\".");
+        assert!(
+            d.iter().any(|d| d.2 == "Unknown field \"description\"."),
+            "{d:?}"
+        );
         // So is base: a board file is always a whole board.
         let d = diags(&GOOD.replacen('{', "{\"base\": \"icesugar-1-5\",", 1));
         assert_eq!(d[0].2, "Unknown field \"base\".", "{d:?}");

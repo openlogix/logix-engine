@@ -180,7 +180,6 @@ pub const TEMPLATE_VARIABLES: &[&str] = &[
 /// different names are unrelated, even when their hardware is identical, as
 /// are the sizes of a board sold with several FPGA sizes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct BoardDefinition {
     /// The board's name for people, such as "iCESugar v1.5".
     pub name: String,
@@ -227,7 +226,6 @@ pub struct BoardDefinition {
 
 /// One kind of choice, such as the memory to program.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Dimension {
     /// The dimension's ID, used in variants, such as
     /// connection or memory.
@@ -242,7 +240,6 @@ pub struct Dimension {
 
 /// One value of a dimension, such as RAM.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct DimensionValue {
     /// The value's ID, such as ram.
     #[schemars(pattern(r"^[a-z0-9-]+$"))]
@@ -261,7 +258,6 @@ pub struct DimensionValue {
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
-#[serde(deny_unknown_fields)]
 pub struct Selector {
     /// How the computer reaches the board: usb, bootloader, ft2232h,
     /// ft232h, cmsis-dap, usb-blaster or unspecified (see the dimensions).
@@ -347,7 +343,6 @@ impl std::fmt::Display for Selector {
 /// One way to program a board: its selector (its connection and memory),
 /// and how to program the board that way.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Variant {
     /// The variant's value of each standard dimension, such as
     /// {"connection": "usb", "memory": "flash"}: what board_variant gives
@@ -380,7 +375,6 @@ pub struct Variant {
 
 /// Which USB devices are this board.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct UsbFilter {
     /// USB vendor ID, four lowercase hex digits, such as 0403.
     #[schemars(pattern(r"^[0-9a-f]{4}$"))]
@@ -410,7 +404,6 @@ pub struct UsbFilter {
 
 /// An FPGA: its family, part and toolchain parameters.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct FpgaDefinition {
     /// The FPGA family, the name on the chip: ice40, ecp5, gw1n, gw2a,
     /// gw5a, artix7, spartan7 or zynq7000.
@@ -1000,6 +993,29 @@ impl BoardDefinition {
     }
 }
 
+/// Logs the fields of a catalog entry this engine doesn't know, which it
+/// ignores: a newer catalog release may add fields (Logix Catalog only
+/// adds), and older engines keep reading it.
+fn log_unknown_fields(what: &str, schema: &serde_json::Value, value: &serde_json::Value) {
+    let unknown = crate::unknown_fields::find(schema, value);
+    if !unknown.is_empty() {
+        log::info!(
+            "{what}: ignored fields this engine doesn't know: {}",
+            unknown.join(", ")
+        );
+    }
+}
+
+fn board_schema() -> &'static serde_json::Value {
+    static SCHEMA: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+    SCHEMA.get_or_init(crate::unknown_fields::schema_of::<BoardDefinition>)
+}
+
+fn fpga_schema() -> &'static serde_json::Value {
+    static SCHEMA: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+    SCHEMA.get_or_init(crate::unknown_fields::schema_of::<FpgaDefinition>)
+}
+
 impl Catalog {
     /// The catalog from its files: each board's file by ID (its file name
     /// without .json), with its `$schema`, and each `fpgas/<family>.json`
@@ -1018,8 +1034,10 @@ impl Catalog {
             if let Some(problem) = schema_problem(&schema) {
                 return Err(format!("boards/{id}.json: {problem}"));
             }
-            let mut b: BoardDefinition = serde_json::from_value(serde_json::Value::Object(map))
-                .map_err(|e| format!("boards/{id}.json: {e}"))?;
+            let map = serde_json::Value::Object(map);
+            log_unknown_fields(&format!("boards/{id}.json"), board_schema(), &map);
+            let mut b: BoardDefinition =
+                serde_json::from_value(map).map_err(|e| format!("boards/{id}.json: {e}"))?;
             b.dimensions = derive_dimensions(&b.variants);
             boards.insert(id.to_string(), b);
         }
@@ -1046,8 +1064,10 @@ impl Catalog {
                     ));
                 }
                 fields.insert("family".into(), serde_json::Value::from(family.id()));
-                let f: FpgaDefinition = serde_json::from_value(serde_json::Value::Object(fields))
-                    .map_err(|e| format!("{file}: {id}: {e}"))?;
+                let fields = serde_json::Value::Object(fields);
+                log_unknown_fields(&format!("{file}: {id}"), fpga_schema(), &fields);
+                let f: FpgaDefinition =
+                    serde_json::from_value(fields).map_err(|e| format!("{file}: {id}: {e}"))?;
                 if fpgas.insert(id.clone(), f).is_some() {
                     return Err(format!("{file}: {id}: in another FPGA file too"));
                 }
@@ -1912,6 +1932,12 @@ mod tests {
                 .unwrap_err()
                 .contains("no $schema")
         );
+        // A newer catalog's fields, which this engine doesn't know, are
+        // ignored, so older engines keep reading newer catalogs.
+        let newer = ok
+            .replace(r#""name": "X""#, r#""name": "X", "weight_g": 20"#)
+            .replace(r#""tested": true"#, r#""tested": true, "speed": "fast""#);
+        assert!(Catalog::parse(&[("x", &newer)], fpgas).is_ok());
         let other =
             board("\"$schema\": \"https://www.openlogix.org/schemas/logix-boards-v1.json\", ");
         assert!(

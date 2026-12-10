@@ -24,7 +24,6 @@ pub type CustomBoards = BTreeMap<String, CustomBoard>;
 /// the catalog's, which has every FPGA the toolchain supports, so a custom
 /// board adds a board and its programming, never an FPGA.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct CustomBoard {
     /// The file's schema address, for editors (checked when given, not
     /// kept).
@@ -406,12 +405,15 @@ mod tests {
         assert_eq!(b.fpga_id.as_deref(), Some("ice40up5k-sg48"));
         let list = boards([("mine", by_id)]);
         // Only catalog FPGAs: a full FPGA definition isn't a field.
-        assert!(
-            serde_json::from_value::<CustomBoard>(json!({
-                "name": "X", "fpga_id": "ice40up5k-sg48", "variants": [],
-                "fpga": {"architecture": "ice40"}
-            }))
-            .is_err()
+        assert_eq!(
+            crate::unknown_fields::find(
+                &crate::unknown_fields::schema_of::<CustomBoard>(),
+                &json!({
+                    "name": "X", "fpga_id": "ice40up5k-sg48", "variants": [],
+                    "fpga": {"architecture": "ice40"}
+                })
+            ),
+            ["/fpga"]
         );
         // The list doesn't change catalog boards it doesn't name.
         assert_eq!(

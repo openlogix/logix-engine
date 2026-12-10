@@ -1191,7 +1191,6 @@
               "minItems": 1
             }
           },
-          "additionalProperties": false,
           "required": [
             "id",
             "label",
@@ -1219,7 +1218,6 @@
               ]
             }
           },
-          "additionalProperties": false,
           "required": [
             "id",
             "label"
@@ -1279,7 +1277,6 @@
               "type": "string"
             }
           },
-          "additionalProperties": false,
           "required": [
             "connection",
             "memory"
@@ -1295,66 +1292,11 @@
                 "type": {
                   "type": "string",
                   "const": "drive"
-                },
-                "name": {
-                  "description": "The port name, a Verilog identifier, unique on the board among\nresources and other drives, such as wifi_gpio0.",
-                  "type": "string"
-                },
-                "pins": {
-                  "description": "The FPGA pins, bit 0 first.",
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "minItems": 1
-                },
-                "level": {
-                  "description": "The level to drive the pins to: high or low.",
-                  "$ref": "#/$defs/ActiveLevel"
-                },
-                "io_standard": {
-                  "description": "The pins' I/O standard, when the FPGA family's pin files name one.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/IoStandard"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "why": {
-                  "description": "Why, for people, such as \"Keeps the ESP32 from resetting the board.\"",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "text": {
-                  "description": "What it asks, for people, such as \"Drive wifi_gpio0 (L2) high:\nKeeps the ESP32 from resetting the board.\" Only in results\n(get_catalog): in a board file it's a problem.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
                 }
               },
-              "additionalProperties": false,
+              "$ref": "#/$defs/Drive",
               "required": [
-                "type",
-                "name",
-                "pins",
-                "level"
+                "type"
               ]
             },
             {
@@ -1364,27 +1306,11 @@
                 "type": {
                   "type": "string",
                   "const": "setup"
-                },
-                "text": {
-                  "description": "What to do, for people, such as \"Short jumper JP2\".",
-                  "type": "string"
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
                 }
               },
-              "additionalProperties": false,
+              "$ref": "#/$defs/Setup",
               "required": [
-                "type",
-                "text"
+                "type"
               ]
             }
           ]
@@ -1428,7 +1354,6 @@
               ]
             }
           },
-          "additionalProperties": false,
           "required": [
             "kind"
           ]
@@ -1444,6 +1369,93 @@
             "user"
           ]
         },
+        "Drive": {
+          "description": "Pins a design must drive to a level: a design for the board (a board's\nrequirement) or one that uses the resource (a resource's) includes it.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "The port name, a Verilog identifier, unique on the board among\nresources and other drives, such as wifi_gpio0.",
+              "type": "string"
+            },
+            "pins": {
+              "description": "The FPGA pins, bit 0 first.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "level": {
+              "description": "The level to drive the pins to: high or low.",
+              "$ref": "#/$defs/ActiveLevel"
+            },
+            "io_standard": {
+              "description": "The pins' I/O standard, when the FPGA family's pin files name one.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/IoStandard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "why": {
+              "description": "Why, for people, such as \"Keeps the ESP32 from resetting the board.\"",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "source": {
+              "description": "Where the facts come from.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "text": {
+              "description": "What it asks, for people, such as \"Drive wifi_gpio0 (L2) high:\nKeeps the ESP32 from resetting the board.\" Only in results\n(get_catalog): in a board file it's a problem.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "pins",
+            "level"
+          ]
+        },
+        "Setup": {
+          "description": "Something a person must do to the hardware. Generated designs leave out\nwhat needs a setup, so they work on the board as shipped.",
+          "type": "object",
+          "properties": {
+            "text": {
+              "description": "What to do, for people, such as \"Short jumper JP2\".",
+              "type": "string"
+            },
+            "source": {
+              "description": "Where the facts come from.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "text"
+          ]
+        },
         "Resource": {
           "description": "What a board wires to FPGA pins, by type. The variants' order is the\norder of a board's resources (`in_type_order`).",
           "oneOf": [
@@ -1454,88 +1466,11 @@
                 "type": {
                   "type": "string",
                   "const": "clock"
-                },
-                "pin": {
-                  "description": "The FPGA pin, as the board's pin files name it, such as 35.",
-                  "type": "string"
-                },
-                "mhz": {
-                  "description": "The frequency in MHz, such as 12.",
-                  "type": "number"
-                },
-                "io_standard": {
-                  "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/IoStandard"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "requires": {
-                  "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/Requirement"
-                  }
-                },
-                "user_notes": {
-                  "description": "Warnings and missing information for users.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "type_label": {
-                  "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "pins_text": {
-                  "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "notes_text": {
-                  "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "ai_hints": {
-                  "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
                 }
               },
-              "additionalProperties": false,
+              "$ref": "#/$defs/Clock",
               "required": [
-                "type",
-                "pin",
-                "mhz"
+                "type"
               ]
             },
             {
@@ -1545,98 +1480,11 @@
                 "type": {
                   "type": "string",
                   "const": "leds"
-                },
-                "pins": {
-                  "description": "The FPGA pins, bit 0 first.",
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "minItems": 1
-                },
-                "active": {
-                  "description": "The level that turns them on: high or low. Left out when not\nknown.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/ActiveLevel"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "io_standard": {
-                  "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/IoStandard"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "requires": {
-                  "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/Requirement"
-                  }
-                },
-                "user_notes": {
-                  "description": "Warnings and missing information for users.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "type_label": {
-                  "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "pins_text": {
-                  "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "notes_text": {
-                  "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "ai_hints": {
-                  "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
                 }
               },
-              "additionalProperties": false,
+              "$ref": "#/$defs/PinsActive",
               "required": [
-                "type",
-                "pins"
+                "type"
               ]
             },
             {
@@ -1646,101 +1494,11 @@
                 "type": {
                   "type": "string",
                   "const": "rgb_led"
-                },
-                "red": {
-                  "type": "string"
-                },
-                "green": {
-                  "type": "string"
-                },
-                "blue": {
-                  "type": "string"
-                },
-                "active": {
-                  "description": "The level that turns a color on. Left out when not known.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/ActiveLevel"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "io_standard": {
-                  "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/IoStandard"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "requires": {
-                  "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/Requirement"
-                  }
-                },
-                "user_notes": {
-                  "description": "Warnings and missing information for users.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "type_label": {
-                  "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "pins_text": {
-                  "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "notes_text": {
-                  "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "ai_hints": {
-                  "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
                 }
               },
-              "additionalProperties": false,
+              "$ref": "#/$defs/RgbLed",
               "required": [
-                "type",
-                "red",
-                "green",
-                "blue"
+                "type"
               ]
             },
             {
@@ -1750,103 +1508,11 @@
                 "type": {
                   "type": "string",
                   "const": "led_matrix"
-                },
-                "leds": {
-                  "description": "A pin per LED.",
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "minItems": 1
-                },
-                "colors": {
-                  "description": "A pin per color, shared by the LEDs.",
-                  "$ref": "#/$defs/Colors"
-                },
-                "active": {
-                  "description": "The level that turns them on. Left out when not known.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/ActiveLevel"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "io_standard": {
-                  "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/IoStandard"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "requires": {
-                  "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/Requirement"
-                  }
-                },
-                "user_notes": {
-                  "description": "Warnings and missing information for users.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "type_label": {
-                  "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "pins_text": {
-                  "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "notes_text": {
-                  "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "ai_hints": {
-                  "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
                 }
               },
-              "additionalProperties": false,
+              "$ref": "#/$defs/LedMatrix",
               "required": [
-                "type",
-                "leds",
-                "colors"
+                "type"
               ]
             },
             {
@@ -1856,98 +1522,11 @@
                 "type": {
                   "type": "string",
                   "const": "buttons"
-                },
-                "pins": {
-                  "description": "The FPGA pins, bit 0 first.",
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "minItems": 1
-                },
-                "active": {
-                  "description": "The level that turns them on: high or low. Left out when not\nknown.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/ActiveLevel"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "io_standard": {
-                  "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/IoStandard"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "requires": {
-                  "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/Requirement"
-                  }
-                },
-                "user_notes": {
-                  "description": "Warnings and missing information for users.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "type_label": {
-                  "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "pins_text": {
-                  "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "notes_text": {
-                  "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "ai_hints": {
-                  "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
                 }
               },
-              "additionalProperties": false,
+              "$ref": "#/$defs/PinsActive",
               "required": [
-                "type",
-                "pins"
+                "type"
               ]
             },
             {
@@ -1957,98 +1536,11 @@
                 "type": {
                   "type": "string",
                   "const": "switches"
-                },
-                "pins": {
-                  "description": "The FPGA pins, bit 0 first.",
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "minItems": 1
-                },
-                "active": {
-                  "description": "The level that turns them on: high or low. Left out when not\nknown.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/ActiveLevel"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "io_standard": {
-                  "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/IoStandard"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "requires": {
-                  "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/Requirement"
-                  }
-                },
-                "user_notes": {
-                  "description": "Warnings and missing information for users.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "type_label": {
-                  "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "pins_text": {
-                  "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "notes_text": {
-                  "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "ai_hints": {
-                  "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
                 }
               },
-              "additionalProperties": false,
+              "$ref": "#/$defs/PinsActive",
               "required": [
-                "type",
-                "pins"
+                "type"
               ]
             },
             {
@@ -2058,107 +1550,11 @@
                 "type": {
                   "type": "string",
                   "const": "uart"
-                },
-                "tx": {
-                  "type": "string"
-                },
-                "rx": {
-                  "type": "string"
-                },
-                "rts": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "cts": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "usb_interface": {
-                  "description": "The USB interface that carries this serial port on the board's\nUSB device (the one its variants' usb filters match), such as 1\nfor an FTDI chip's second channel, whose first programs the\nboard: how list_devices finds the board's serial port when the\ndevice has several. Omitted when unknown.",
-                  "type": [
-                    "integer",
-                    "null"
-                  ],
-                  "maximum": 255,
-                  "minimum": 0
-                },
-                "io_standard": {
-                  "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/IoStandard"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "requires": {
-                  "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/Requirement"
-                  }
-                },
-                "user_notes": {
-                  "description": "Warnings and missing information for users.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "type_label": {
-                  "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "pins_text": {
-                  "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "notes_text": {
-                  "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "ai_hints": {
-                  "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
                 }
               },
-              "additionalProperties": false,
+              "$ref": "#/$defs/Uart",
               "required": [
-                "type",
-                "tx",
-                "rx"
+                "type"
               ]
             },
             {
@@ -2168,86 +1564,11 @@
                 "type": {
                   "type": "string",
                   "const": "pmod"
-                },
-                "pins": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "minItems": 1
-                },
-                "io_standard": {
-                  "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/IoStandard"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "requires": {
-                  "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/Requirement"
-                  }
-                },
-                "user_notes": {
-                  "description": "Warnings and missing information for users.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "type_label": {
-                  "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "pins_text": {
-                  "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "notes_text": {
-                  "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "ai_hints": {
-                  "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
                 }
               },
-              "additionalProperties": false,
+              "$ref": "#/$defs/Pins",
               "required": [
-                "type",
-                "pins"
+                "type"
               ]
             },
             {
@@ -2257,101 +1578,11 @@
                 "type": {
                   "type": "string",
                   "const": "header"
-                },
-                "positions": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "$ref": "#/$defs/Position"
-                  }
-                },
-                "grid": {
-                  "description": "The positions as arranged, as rows of IDs: seen from the\ncomponent side with the board edge nearest the header at the\nbottom, rows from that edge inward, left to right; null for a\ngap. Omitted when the IDs make it clear.",
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    }
-                  }
-                },
-                "io_standard": {
-                  "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/IoStandard"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "requires": {
-                  "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/Requirement"
-                  }
-                },
-                "user_notes": {
-                  "description": "Warnings and missing information for users.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "type_label": {
-                  "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "pins_text": {
-                  "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "notes_text": {
-                  "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "ai_hints": {
-                  "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
                 }
               },
-              "additionalProperties": false,
+              "$ref": "#/$defs/Header",
               "required": [
-                "type",
-                "positions"
+                "type"
               ]
             },
             {
@@ -2361,88 +1592,305 @@
                 "type": {
                   "type": "string",
                   "const": "unclassified"
-                },
-                "pins": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "minItems": 1
-                },
-                "io_standard": {
-                  "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/IoStandard"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "source": {
-                  "description": "Where the facts come from.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Source"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "requires": {
-                  "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/Requirement"
-                  }
-                },
-                "user_notes": {
-                  "description": "Warnings and missing information for users.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "type_label": {
-                  "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "pins_text": {
-                  "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "notes_text": {
-                  "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "ai_hints": {
-                  "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
                 }
               },
-              "additionalProperties": false,
+              "$ref": "#/$defs/Pins",
               "required": [
-                "type",
-                "pins"
+                "type"
               ]
             }
+          ]
+        },
+        "Clock": {
+          "description": "An oscillator wired to one FPGA pin.",
+          "type": "object",
+          "properties": {
+            "pin": {
+              "description": "The FPGA pin, as the board's pin files name it, such as 35.",
+              "type": "string"
+            },
+            "mhz": {
+              "description": "The frequency in MHz, such as 12.",
+              "type": "number"
+            },
+            "io_standard": {
+              "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/IoStandard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source": {
+              "description": "Where the facts come from.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "requires": {
+              "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Requirement"
+              }
+            },
+            "user_notes": {
+              "description": "Warnings and missing information for users.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type_label": {
+              "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pins_text": {
+              "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "notes_text": {
+              "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ai_hints": {
+              "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "pin",
+            "mhz"
+          ]
+        },
+        "PinsActive": {
+          "description": "One or more of a kind (LEDs, buttons, switches), a pin each, bit 0\nfirst.",
+          "type": "object",
+          "properties": {
+            "pins": {
+              "description": "The FPGA pins, bit 0 first.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "active": {
+              "description": "The level that turns them on: high or low. Left out when not\nknown.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActiveLevel"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ultra_bright": {
+              "description": "True when the LEDs are so bright at full drive that they're\nhard on the eyes: designs should dim them, such as with PWM at a\nlow duty. Only on LEDs; left out otherwise.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "io_standard": {
+              "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/IoStandard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source": {
+              "description": "Where the facts come from.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "requires": {
+              "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Requirement"
+              }
+            },
+            "user_notes": {
+              "description": "Warnings and missing information for users.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type_label": {
+              "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pins_text": {
+              "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "notes_text": {
+              "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ai_hints": {
+              "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "pins"
+          ]
+        },
+        "RgbLed": {
+          "description": "One RGB LED: a pin per color.",
+          "type": "object",
+          "properties": {
+            "red": {
+              "type": "string"
+            },
+            "green": {
+              "type": "string"
+            },
+            "blue": {
+              "type": "string"
+            },
+            "active": {
+              "description": "The level that turns a color on. Left out when not known.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActiveLevel"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ultra_bright": {
+              "description": "True when the LEDs are so bright at full drive that they're\nhard on the eyes: designs should dim them, such as with PWM at a\nlow duty. Only on LEDs; left out otherwise.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "io_standard": {
+              "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/IoStandard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source": {
+              "description": "Where the facts come from.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "requires": {
+              "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Requirement"
+              }
+            },
+            "user_notes": {
+              "description": "Warnings and missing information for users.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type_label": {
+              "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pins_text": {
+              "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "notes_text": {
+              "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ai_hints": {
+              "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "red",
+            "green",
+            "blue"
           ]
         },
         "Colors": {
@@ -2459,11 +1907,304 @@
               "type": "string"
             }
           },
-          "additionalProperties": false,
           "required": [
             "red",
             "green",
             "blue"
+          ]
+        },
+        "LedMatrix": {
+          "description": "RGB LEDs in a matrix: an LED lights when its pin and a color's pin\nare both active.",
+          "type": "object",
+          "properties": {
+            "leds": {
+              "description": "A pin per LED.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "colors": {
+              "description": "A pin per color, shared by the LEDs.",
+              "$ref": "#/$defs/Colors"
+            },
+            "active": {
+              "description": "The level that turns them on. Left out when not known.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActiveLevel"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ultra_bright": {
+              "description": "True when the LEDs are so bright at full drive that they're\nhard on the eyes: designs should dim them, such as with PWM at a\nlow duty. Only on LEDs; left out otherwise.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "io_standard": {
+              "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/IoStandard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source": {
+              "description": "Where the facts come from.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "requires": {
+              "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Requirement"
+              }
+            },
+            "user_notes": {
+              "description": "Warnings and missing information for users.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type_label": {
+              "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pins_text": {
+              "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "notes_text": {
+              "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ai_hints": {
+              "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "leds",
+            "colors"
+          ]
+        },
+        "Uart": {
+          "description": "A serial port as the FPGA sees it: tx is the FPGA's output.",
+          "type": "object",
+          "properties": {
+            "tx": {
+              "type": "string"
+            },
+            "rx": {
+              "type": "string"
+            },
+            "rts": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "cts": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "usb_interface": {
+              "description": "The USB interface that carries this serial port on the board's\nUSB device (the one its variants' usb filters match), such as 1\nfor an FTDI chip's second channel, whose first programs the\nboard: how list_devices finds the board's serial port when the\ndevice has several. Omitted when unknown.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "maximum": 255,
+              "minimum": 0
+            },
+            "io_standard": {
+              "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/IoStandard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source": {
+              "description": "Where the facts come from.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "requires": {
+              "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Requirement"
+              }
+            },
+            "user_notes": {
+              "description": "Warnings and missing information for users.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type_label": {
+              "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pins_text": {
+              "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "notes_text": {
+              "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ai_hints": {
+              "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "tx",
+            "rx"
+          ]
+        },
+        "Pins": {
+          "description": "A list of pins: for pmod, the 8 signal pins in header order (1 to 4,\nthen 7 to 10); for unclassified, every FPGA pin the board wires to\nsomething no other resource describes.",
+          "type": "object",
+          "properties": {
+            "pins": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "io_standard": {
+              "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/IoStandard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source": {
+              "description": "Where the facts come from.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "requires": {
+              "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Requirement"
+              }
+            },
+            "user_notes": {
+              "description": "Warnings and missing information for users.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type_label": {
+              "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pins_text": {
+              "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "notes_text": {
+              "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ai_hints": {
+              "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "pins"
           ]
         },
         "Position": {
@@ -2534,6 +2275,104 @@
               ],
               "additionalProperties": false
             }
+          ]
+        },
+        "Header": {
+          "description": "Any other header: what each position is wired to, by the position's\nID as the board or its schematic marks it, and optionally how the\npositions are arranged. Not a design port.",
+          "type": "object",
+          "properties": {
+            "positions": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/Position"
+              }
+            },
+            "grid": {
+              "description": "The positions as arranged, as rows of IDs: seen from the\ncomponent side with the board edge nearest the header at the\nbottom, rows from that edge inward, left to right; null for a\ngap. Omitted when the IDs make it clear.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "io_standard": {
+              "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/IoStandard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source": {
+              "description": "Where the facts come from.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "requires": {
+              "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Requirement"
+              }
+            },
+            "user_notes": {
+              "description": "Warnings and missing information for users.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type_label": {
+              "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pins_text": {
+              "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "notes_text": {
+              "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ai_hints": {
+              "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "positions"
           ]
         },
         "CatalogFpga": {
@@ -5238,7 +5077,6 @@
               "type": "string"
             }
           },
-          "additionalProperties": false,
           "required": [
             "connection",
             "memory"
@@ -6158,7 +5996,6 @@
               "type": "string"
             }
           },
-          "additionalProperties": false,
           "required": [
             "connection",
             "memory"
@@ -7140,7 +6977,6 @@
               "type": "string"
             }
           },
-          "additionalProperties": false,
           "required": [
             "connection",
             "memory"

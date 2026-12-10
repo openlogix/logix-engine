@@ -27,9 +27,12 @@
     },
     // 2026-11-22: the Soan-Papdi's status LEDs, slide switches, PROG
     // button and IO headers (logix-catalog#4).
+    // 2026-12-09: pinned to the last release without the ultra_bright
+    // field, which engines on 001 refuse (unknown fields were errors until
+    // config 002, which follows newest).
     "logix-catalog": {
       "repo": "openlogix/logix-catalog",
-      "release": "newest",
+      "release": "2026-12-10",
       "file": "logix-catalog-${YYYYMMDD}.tgz"
     }
   }

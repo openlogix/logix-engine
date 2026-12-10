@@ -1,0 +1,31 @@
+// What Logix Engine on config 002 uses on the dev channel: engine releases
+// assign.jsonc doesn't list (the daily pre-releases, and local builds).
+// prod-channel.jsonc comes with 002's first promotion. Change it only by
+// pull request, saying why in a comment.
+//
+// 2026-12-09: config 002, for Logix Catalog's ultra_bright field. Engines
+// from 002 on ignore catalog fields they don't know, so later catalogs can
+// add fields without a new config version; engines on 001 refuse unknown
+// fields, so they stay on catalogs without the field (001's files).
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-remote-config-v1.json",
+  // The newest engine pre-release on dev, as in 001's dev-channel.jsonc.
+  "latest": {
+    "repo": "openlogix/logix-engine",
+    "release": "2026-11-26",
+    "file": "logix-engine-${PLATFORM}-${YYYYMMDD}.tgz"
+  },
+  "dependencies": {
+    // Both packages follow the newest pre-release, as on 001's dev channel.
+    "logix-core": {
+      "repo": "openlogix/logix-core",
+      "release": "newest",
+      "file": "logix-core-${PLATFORM}-${YYYYMMDD}.tgz"
+    },
+    "logix-catalog": {
+      "repo": "openlogix/logix-catalog",
+      "release": "newest",
+      "file": "logix-catalog-${YYYYMMDD}.tgz"
+    }
+  }
+}

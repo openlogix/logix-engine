@@ -90,7 +90,6 @@ impl IoStandard {
 
 /// Where facts come from: a resource's or a requirement's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Source {
     /// hardware (tried on the board), schematic, maker (the maker's docs,
     /// pin files or examples), litex or amaranth (imported from their board
@@ -129,7 +128,6 @@ pub type Requires = Vec<Requirement>;
 /// Pins a design must drive to a level: a design for the board (a board's
 /// requirement) or one that uses the resource (a resource's) includes it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Drive {
     /// The port name, a Verilog identifier, unique on the board among
     /// resources and other drives, such as wifi_gpio0.
@@ -158,7 +156,6 @@ pub struct Drive {
 /// Something a person must do to the hardware. Generated designs leave out
 /// what needs a setup, so they work on the board as shipped.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Setup {
     /// What to do, for people, such as "Short jumper JP2".
     pub text: String,
@@ -214,7 +211,6 @@ macro_rules! resource_type {
     ($(#[$m:meta])* $name:ident { $($(#[$fm:meta])* $field:ident : $ty:ty),* $(,)? }) => {
         $(#[$m])*
         #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-        #[serde(deny_unknown_fields)]
         pub struct $name {
             $($(#[$fm])* pub $field: $ty,)*
             /// The pins' I/O standard, such as LVCMOS33, when known and
@@ -278,6 +274,11 @@ resource_type!(
         /// known.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         active: Option<ActiveLevel>,
+        /// True when the LEDs are so bright at full drive that they're
+        /// hard on the eyes: designs should dim them, such as with PWM at a
+        /// low duty. Only on LEDs; left out otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ultra_bright: Option<bool>,
     }
 );
 
@@ -290,12 +291,16 @@ resource_type!(
         /// The level that turns a color on. Left out when not known.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         active: Option<ActiveLevel>,
+        /// True when the LEDs are so bright at full drive that they're
+        /// hard on the eyes: designs should dim them, such as with PWM at a
+        /// low duty. Only on LEDs; left out otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ultra_bright: Option<bool>,
     }
 );
 
 /// A pin per color.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Colors {
     pub red: String,
     pub green: String,
@@ -314,6 +319,11 @@ resource_type!(
         /// The level that turns them on. Left out when not known.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         active: Option<ActiveLevel>,
+        /// True when the LEDs are so bright at full drive that they're
+        /// hard on the eyes: designs should dim them, such as with PWM at a
+        /// low duty. Only on LEDs; left out otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ultra_bright: Option<bool>,
     }
 );
 
@@ -579,6 +589,17 @@ impl Resource {
         }
     }
 
+    /// `ultra_bright`, on the types that have it (LEDs, and buttons and
+    /// switches, which share LEDs' fields but may not set it).
+    pub fn ultra_bright(&self) -> Option<bool> {
+        match self {
+            Resource::Leds(p) | Resource::Buttons(p) | Resource::Switches(p) => p.ultra_bright,
+            Resource::RgbLed(r) => r.ultra_bright,
+            Resource::LedMatrix(m) => m.ultra_bright,
+            _ => None,
+        }
+    }
+
     /// The notes for people: the clock's frequency, the active level, the
     /// I/O standard, what it needs and its user notes, as one text.
     fn notes_text(&self) -> String {
@@ -596,6 +617,9 @@ impl Resource {
         let mut parts: Vec<String> = Vec::new();
         parts.extend(mhz.map(|m| format!("{m} MHz")));
         parts.extend(active.map(|a| format!("Active {}", a.word())));
+        if self.ultra_bright() == Some(true) {
+            parts.push("Ultra bright".into());
+        }
         parts.extend(self.io_standard().map(IoStandard::name));
         parts.extend(
             self.requires()
@@ -837,6 +861,21 @@ pub fn problems(resources: &Resources, family: Option<Family>) -> Vec<(String, S
                 for (field, text) in header_problems(h) {
                     add(&field, text);
                 }
+            }
+            _ => {}
+        }
+        match (r, r.ultra_bright()) {
+            (Resource::Buttons(_) | Resource::Switches(_), Some(_)) => {
+                add(
+                    "ultra_bright",
+                    "Only LEDs are ultra bright: leave it out.".into(),
+                );
+            }
+            (_, Some(false)) => {
+                add(
+                    "ultra_bright",
+                    "Leave ultra_bright out instead of false.".into(),
+                );
             }
             _ => {}
         }
@@ -1101,16 +1140,20 @@ mod tests {
             4
         );
         assert_eq!(r["clk"].clock_mhz(), Some(12.5));
-        // Unknown types and fields are errors.
+        // Unknown fields are ignored (a newer catalog may add some:
+        // unknown_fields finds them); unknown types and bad values are
+        // errors.
+        let newer = serde_json::json!({"b": {"type": "leds", "pins": ["1"], "color": "red"}});
+        assert!(serde_json::from_value::<Resources>(newer).is_ok());
         for bad in [
             serde_json::json!({"b": {"type": "lamp", "pins": ["1"]}}),
-            serde_json::json!({"b": {"type": "leds", "pins": ["1"], "color": "red"}}),
             serde_json::json!({"b": {"type": "clock", "pin": "1"}}),
             serde_json::json!({"b": {"type": "clock", "pin": "1", "mhz": 1, "requires": [{"type": "wire"}]}}),
-            serde_json::json!({"b": {"type": "clock", "pin": "1", "mhz": 1, "requires": [{"type": "drive", "name": "x", "pins": ["2"]}]}}),
-            serde_json::json!({"b": {"type": "clock", "pin": "1", "mhz": 1, "requires": [{"type": "setup", "text": "x", "level": "high"}]}}),
         ] {
-            assert!(serde_json::from_value::<Resources>(bad).is_err());
+            assert!(
+                serde_json::from_value::<Resources>(bad.clone()).is_err(),
+                "{bad}"
+            );
         }
     }
 
@@ -1160,6 +1203,28 @@ mod tests {
                 ),
             ]
         );
+        // ultra_bright: only on LEDs, and only true.
+        let r = res(serde_json::json!({
+            "btn": {"type": "buttons", "pins": ["1"], "ultra_bright": true},
+            "led": {"type": "leds", "pins": ["2"], "ultra_bright": false},
+            "rgb": {"type": "rgb_led", "red": "3", "green": "4", "blue": "5", "ultra_bright": true}
+        }));
+        assert_eq!(
+            problems(&r, Some(Family::Ice40)),
+            [
+                t(
+                    "btn",
+                    "ultra_bright",
+                    "Only LEDs are ultra bright: leave it out."
+                ),
+                t(
+                    "led",
+                    "ultra_bright",
+                    "Leave ultra_bright out instead of false."
+                ),
+            ]
+        );
+        assert_eq!(r["rgb"].notes_text(), "Ultra bright");
         // Requirements: a resource's, then the board's, names unique across
         // resources and drives.
         let r = res(serde_json::json!({
