@@ -1091,6 +1091,9 @@ async fn without_a_config_to_use_it_is_a_setup_error() {
         c => format!("there's neither {c}-channel.jsonc nor prod-channel.jsonc"),
     };
     assert!(err.message.contains(&missing), "{}", err.message);
+    // A missing file isn't the network's fault.
+    let fix = err.action.as_ref().unwrap().description.clone();
+    assert!(!fix.contains("network"), "{fix}");
 }
 
 #[tokio::test]

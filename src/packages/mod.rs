@@ -471,7 +471,11 @@ impl PackageManager {
         if !due {
             return Ok(None);
         }
-        let no_config = |problem: String| {
+        // Only a network failure gets "check the network connection": a
+        // missing or bad file at an override is for its developer to fix, and
+        // one in the regular files for Open Logix (a missing assign.jsonc was
+        // once blamed on the network).
+        let no_config = |problem: remote_config::FetchError| {
             let what = if remote.source.is_override {
                 format!(
                     "the remote config from {}",
@@ -480,16 +484,27 @@ impl PackageManager {
             } else {
                 "the engine's remote config".to_string()
             };
-            ToolError::setup(format!("Can't read {what}: {problem}")).with_action(
-                ActionCode::DownloadPackages,
-                "Check the network connection, then retry.",
-            )
+            let fix = if problem.network {
+                "Check the network connection, then retry.".to_string()
+            } else if remote.source.is_override {
+                format!(
+                    "Check the folder {} names, then retry.",
+                    remote_config::DEV_REMOTE_CONFIG_VAR
+                )
+            } else {
+                "Retry later. If it keeps failing, report it to Logix Engine's issues.".to_string()
+            };
+            ToolError::setup(format!("Can't read {what}: {problem}"))
+                .with_action(ActionCode::DownloadPackages, fix)
         };
         if !remote.network && !asked {
             return if have {
                 Ok(None)
             } else {
-                Err(no_config("automatic download is turned off".into()))
+                Err(no_config(remote_config::FetchError {
+                    text: "automatic download is turned off".into(),
+                    network: true,
+                }))
             };
         }
         let read = async {
@@ -500,7 +515,7 @@ impl PackageManager {
             let set =
                 remote_config::resolve(&entries, &self.platform, &self.download_base, &client)
                     .await?;
-            Ok::<_, String>((set, read.channel))
+            Ok::<_, remote_config::FetchError>((set, read.channel))
         };
         match read.await {
             Ok(read) => Ok(Some(read)),

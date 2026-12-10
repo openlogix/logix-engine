@@ -386,31 +386,63 @@ pub fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-async fn get_text(client: &reqwest::Client, url: &str) -> Result<String, String> {
+/// Why a remote file couldn't be read: its text, and whether the network
+/// failed (no answer, or an error status from the server), as opposed to an
+/// answer that's wrong (a missing or bad file). Only a network failure is
+/// worth a "check the network connection".
+#[derive(Debug)]
+pub struct FetchError {
+    pub text: String,
+    pub network: bool,
+}
+
+impl From<String> for FetchError {
+    fn from(text: String) -> Self {
+        FetchError {
+            text,
+            network: false,
+        }
+    }
+}
+
+impl std::fmt::Display for FetchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+fn network_error(text: String) -> FetchError {
+    FetchError {
+        text,
+        network: true,
+    }
+}
+
+async fn get_text(client: &reqwest::Client, url: &str) -> Result<String, FetchError> {
     get_optional(client, url)
         .await?
-        .ok_or_else(|| format!("{url}: HTTP 404 Not Found"))
+        .ok_or_else(|| format!("{url}: HTTP 404 Not Found").into())
 }
 
 /// A URL's text; None for a 404 (a file that isn't there).
-async fn get_optional(client: &reqwest::Client, url: &str) -> Result<Option<String>, String> {
+async fn get_optional(client: &reqwest::Client, url: &str) -> Result<Option<String>, FetchError> {
     let response = client
         .get(url)
         .send()
         .await
-        .map_err(|e| format!("{url}: {e}"))?;
+        .map_err(|e| network_error(format!("{url}: {e}")))?;
     let status = response.status();
     if status == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
     if !status.is_success() {
-        return Err(format!("{url}: HTTP {status}"));
+        return Err(network_error(format!("{url}: HTTP {status}")));
     }
     response
         .text()
         .await
         .map(Some)
-        .map_err(|e| format!("{url}: {e}"))
+        .map_err(|e| network_error(format!("{url}: {e}")))
 }
 
 /// A version folder's file; None when it isn't there.
@@ -418,7 +450,7 @@ async fn read_file(
     source: &ConfigSource,
     name: &str,
     client: &reqwest::Client,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, FetchError> {
     let at = source.file(name);
     if source.is_url() {
         get_optional(client, &at).await
@@ -427,7 +459,7 @@ async fn read_file(
     } else {
         std::fs::read_to_string(&at)
             .map(Some)
-            .map_err(|e| format!("{at}: {e}"))
+            .map_err(|e| FetchError::from(format!("{at}: {e}")))
     }
 }
 
@@ -440,10 +472,12 @@ pub struct Read {
 /// Reads a version folder: `assign.jsonc`, then the channel's config file,
 /// or `prod-channel.jsonc` when the channel has none (a rule, not an error: dev uses
 /// what users get when it needs nothing else).
-pub async fn read(source: &ConfigSource, client: &reqwest::Client) -> Result<Read, String> {
+pub async fn read(source: &ConfigSource, client: &reqwest::Client) -> Result<Read, FetchError> {
     let channels_text = read_file(source, ASSIGN_FILE, client)
         .await?
-        .ok_or_else(|| format!("{}: there's no {ASSIGN_FILE}", source.location))?;
+        .ok_or_else(|| {
+            FetchError::from(format!("{}: there's no {ASSIGN_FILE}", source.location))
+        })?;
     let channels =
         parse_channels(&channels_text).map_err(|e| format!("{}: {e}", source.location))?;
     let mut channel = choose_channel(&channels, channel_variable()?.as_deref())?;
@@ -452,14 +486,14 @@ pub async fn read(source: &ConfigSource, client: &reqwest::Client) -> Result<Rea
         None if channel.name != "prod" => {
             channel.file = PROD_FILE.into();
             read_file(source, PROD_FILE, client).await?.ok_or_else(|| {
-                format!(
+                FetchError::from(format!(
                     "{}: there's neither {} nor {PROD_FILE}",
                     source.location,
                     channel_file(&channel.name)
-                )
+                ))
             })?
         }
-        None => return Err(format!("{}: there's no {PROD_FILE}", source.location)),
+        None => return Err(format!("{}: there's no {PROD_FILE}", source.location).into()),
     };
     Ok(Read { channel, text })
 }
@@ -572,7 +606,7 @@ pub async fn newer_release(
             is_override: source.is_override,
         };
         for name in &files {
-            if let Some(text) = read_file(&folder, name, client).await? {
+            if let Some(text) = read_file(&folder, name, client).await.map_err(|e| e.text)? {
                 return parse_latest(&text).map_err(|e| format!("{}: {e}", folder.file(name)));
             }
         }
@@ -608,7 +642,7 @@ pub async fn resolve(
     platform: &str,
     release_base: &str,
     client: &reqwest::Client,
-) -> Result<Manifest, String> {
+) -> Result<Manifest, FetchError> {
     let mut packages = Vec::new();
     // The catalog first: it's small, so boards can be listed while the
     // tools download.
@@ -951,6 +985,26 @@ mod tests {
         let index = r#"{"$schema": "https://www.openlogix.org/schemas/logix-config-index-v1.json", "versions": ["001", "002"]}"#;
         assert_eq!(parse_index(index).unwrap(), v(&["001", "002"]));
         assert!(parse_index(&index.replace("\"002\"", "\"2\"")).is_err());
+    }
+
+    // Only a failure to reach the server is the network's: a missing file
+    // is not (a missing assign.jsonc was once blamed on the network).
+    #[tokio::test]
+    async fn only_unreachable_servers_are_network_failures() {
+        let client = client().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let empty = ConfigSource {
+            location: tmp.path().display().to_string(),
+            is_override: true,
+        };
+        let e = read(&empty, &client).await.err().unwrap();
+        assert!(!e.network, "{e}");
+        assert!(e.text.contains("there's no assign.jsonc"), "{e}");
+        // Nothing listens on port 9 of this machine.
+        let e = get_text(&client, "http://127.0.0.1:9/assign.jsonc")
+            .await
+            .unwrap_err();
+        assert!(e.network, "{e}");
     }
 
     #[tokio::test]
