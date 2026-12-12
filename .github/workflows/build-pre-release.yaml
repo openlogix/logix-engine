@@ -118,7 +118,7 @@ jobs:
         run: |
           url="https://github.com/${REPO}/releases/download/${RELEASE_TAG}"
           cat > CONTENT.md <<EOF
-          Logix Engine is a single program, \`logix-engine\`, that an app or an AI agent starts and talks to over MCP. People using Logix IDE get it with the app: these steps are for using it on its own, such as with Claude Code. It's in development and not ready for general use yet.
+          Logix Engine is a single program, \`logix-engine\`, that an app or an AI agent starts and talks to over MCP. People using Logix IDE get it with the app: these steps are for using it on its own, such as with Claude Code.
 
           ## Install methods
 
