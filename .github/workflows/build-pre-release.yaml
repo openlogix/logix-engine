@@ -120,19 +120,17 @@ jobs:
           cat > CONTENT.md <<EOF
           Logix Engine is a single program, \`logix-engine\`, that an app or an AI agent starts and talks to over MCP. People using Logix IDE get it with the app: these steps are for using it on its own, such as with Claude Code. It's in development and not ready for general use yet.
 
-          ## Install
+          ## Install methods
 
           | Platform | Install method | Comments |
           | :--- | :--- | --- |
-          | macOS (Apple Silicon) | [Portable (.tgz)](#install-1) | For Macs with Apple Silicon (M1 and newer). |
-          | Windows (x64) | [Portable (.tgz)](#install-2) | For 64-bit Windows. |
-          | Linux (x64) | [Portable (.tgz)](#install-3) | For 64-bit Linux. |
-
-          <a id="install-1"></a>
+          | macOS (Apple Silicon) | Portable (.tgz) | For Macs with Apple Silicon (M1 and newer). |
+          | Windows (x64) | Portable (.tgz) | For 64-bit Windows. |
+          | Linux (x64) | Portable (.tgz) | For 64-bit Linux. |
 
           ---
 
-          ### macOS (Apple Silicon) - Portable
+          ### Install: macOS (Apple Silicon) - Portable
 
           1. Download [logix-engine-darwin-arm64-${PACKAGE_TAG}.tgz](${url}/logix-engine-darwin-arm64-${PACKAGE_TAG}.tgz) to your **Downloads** folder.
           2. In **Terminal**, clear the download flag and unpack it into \`.logix/claude-code/engine-program\` in your home folder. The engine isn't signed with an Apple Developer ID yet, and clearing the flag tells macOS to allow it:
@@ -153,11 +151,9 @@ jobs:
           EOF
           win="logix-engine-windows-x86-64-${PACKAGE_TAG}.tgz"
           cat >> CONTENT.md <<EOF
-          <a id="install-2"></a>
-
           ---
 
-          ### Windows (x64) - Portable
+          ### Install: Windows (x64) - Portable
 
           1. Download [$win](${url}/$win) to your **Downloads** folder.
           2. In **PowerShell**, unblock it and unpack it into \`.logix\\claude-code\\engine-program\` in your user folder. The engine isn't signed yet, and \`Unblock-File\` tells Windows the file is yours to run:
@@ -178,11 +174,9 @@ jobs:
           EOF
           lin="logix-engine-linux-x86-64-${PACKAGE_TAG}.tgz"
           cat >> CONTENT.md <<EOF
-          <a id="install-3"></a>
-
           ---
 
-          ### Linux (x64) - Portable
+          ### Install: Linux (x64) - Portable
 
           1. Download [$lin](${url}/$lin) to your **Downloads** folder.
           2. In a terminal, unpack it into \`.logix/claude-code/engine-program\` in your home folder:
@@ -199,10 +193,12 @@ jobs:
 
           You can then delete the downloaded file. On its first use, the engine downloads the FPGA tools it needs into its engine folder, \`~/.logix/claude-code/engine-data\`, which also holds its logs. To update, quit Claude Code, delete \`~/.logix/claude-code/engine-program\` and repeat steps 1 to 3. To uninstall, run \`claude mcp remove -s user logix-engine\` and delete \`~/.logix/claude-code\`. For another AI agent, take the same steps with its own folder in place of \`claude-code\`, such as \`antigravity\`, and add the engine the way that agent adds an MCP server.
           EOF
-          # The Install table links each platform's section by its anchor
-          # (install-1 to install-3; the user's format, 2026-12-12), and a
-          # line comes before, between and after the sections, so each is
-          # easy to find (the user's request, 2026-11-17).
+          # The Install methods table has no links to the sections: GitHub's
+          # release page doesn't follow them for people who aren't signed in
+          # (the user's decision, 2026-12-12). The sections follow the table's
+          # order, each titled "Install: <platform> - Portable", and a line
+          # comes before, between and after them, so each is easy to find (the
+          # user's request, 2026-11-17).
           printf '\n%s\n' "---" >> CONTENT.md
           cat -n CONTENT.md
 
