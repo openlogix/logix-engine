@@ -130,7 +130,7 @@ jobs:
 
           ---
 
-          ### Install: macOS (Apple Silicon) - Portable
+          ### Install: macOS (Apple Silicon)
 
           1. Download [logix-engine-darwin-arm64-${PACKAGE_TAG}.tgz](${url}/logix-engine-darwin-arm64-${PACKAGE_TAG}.tgz) to your **Downloads** folder.
           2. In **Terminal**, clear the download flag and unpack it into \`.logix/claude-code/engine-program\` in your home folder. The engine isn't signed with an Apple Developer ID yet, and clearing the flag tells macOS to allow it:
@@ -153,7 +153,7 @@ jobs:
           cat >> CONTENT.md <<EOF
           ---
 
-          ### Install: Windows (x64) - Portable
+          ### Install: Windows (x64)
 
           1. Download [$win](${url}/$win) to your **Downloads** folder.
           2. In **PowerShell**, unblock it and unpack it into \`.logix\\claude-code\\engine-program\` in your user folder. The engine isn't signed yet, and \`Unblock-File\` tells Windows the file is yours to run:
@@ -176,7 +176,7 @@ jobs:
           cat >> CONTENT.md <<EOF
           ---
 
-          ### Install: Linux (x64) - Portable
+          ### Install: Linux (x64)
 
           1. Download [$lin](${url}/$lin) to your **Downloads** folder.
           2. In a terminal, unpack it into \`.logix/claude-code/engine-program\` in your home folder:
@@ -196,9 +196,10 @@ jobs:
           # The Install methods table has no links to the sections: GitHub's
           # release page doesn't follow them for people who aren't signed in
           # (the user's decision, 2026-12-12). The sections follow the table's
-          # order, each titled "Install: <platform> - Portable", and a line
-          # comes before, between and after them, so each is easy to find (the
-          # user's request, 2026-11-17).
+          # order, each titled "Install: <platform>" (a platform with one
+          # install method doesn't name it; the user's request, 2026-12-12),
+          # and a line comes before, between and after them, so each is easy
+          # to find (the user's request, 2026-11-17).
           printf '\n%s\n' "---" >> CONTENT.md
           cat -n CONTENT.md
 
