@@ -10,21 +10,25 @@
 {
   "$schema": "https://www.openlogix.org/schemas/logix-remote-config-v1.json",
   // The newest engine pre-release on dev, as in 001's dev-channel.jsonc.
+  // 2026-12-12, the freeze before the next promotion: the engine candidate.
   "latest": {
     "repo": "openlogix/logix-engine",
-    "release": "2026-11-26",
+    "release": "2026-12-11",
     "file": "logix-engine-${PLATFORM}-${YYYYMMDD}.tgz"
   },
   "dependencies": {
-    // Both packages follow the newest pre-release, as on 001's dev channel.
+    // 2026-12-12, the freeze before the next promotion: both packages pinned
+    // to the candidates the promotion will put in prod-channel.jsonc, so the
+    // candidates are tested exactly as they'll ship. Back to newest after the
+    // promotion.
     "logix-core": {
       "repo": "openlogix/logix-core",
-      "release": "newest",
+      "release": "2026-12-11",
       "file": "logix-core-${PLATFORM}-${YYYYMMDD}.tgz"
     },
     "logix-catalog": {
       "repo": "openlogix/logix-catalog",
-      "release": "newest",
+      "release": "2026-12-11",
       "file": "logix-catalog-${YYYYMMDD}.tgz"
     }
   }
