@@ -649,7 +649,8 @@ the boards. The catalog has no field for a bridge without a `uart` resource.
   iCESugar Pro (iCELink, 25 MHz), Tang Nano 20K (BL616, 27 MHz). All at
   1,000,000 baud, the Alhambra II and both iCESugars at 115200 too.
 - **Catalog `uart`, slow** (1): Tang Nano 9K (BL702): only 9600 baud on
-  macOS. It should work at 9600, not tested.
+  macOS, until the engine set speeds through termios there (2026-12-13;
+  requirements.md, Open questions).
 - **A USB serial bridge to the FPGA, no catalog `uart` yet** (likely, from
   makers' documents): iCEBreaker, iCEstick, iCE40-HX8K breakout, Go Board,
   IceZUM Alhambra, EDU-CIAA-FPGA, Alchitry Cu, Au and Au+, Arty A7-100T,

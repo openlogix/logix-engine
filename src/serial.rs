@@ -544,6 +544,9 @@ pub fn open(
     {
         use std::os::fd::AsRawFd;
         let port = serialport::new(name, baud).timeout(timeout).open_native()?;
+        if let Err(e) = termios_speed(port.as_raw_fd(), baud) {
+            log::debug!("{name}: couldn't set {baud} baud through termios: {e}");
+        }
         if let Err(e) = low_latency(port.as_raw_fd()) {
             log::debug!("{name}: couldn't ask for low latency: {e}");
         }
@@ -551,6 +554,44 @@ pub fn open(
     }
     #[cfg(not(unix))]
     serialport::new(name, baud).timeout(timeout).open()
+}
+
+/// Sets a standard speed through termios on macOS, after serialport has
+/// set it with IOSSIOSPEED, which serialport always uses there. Some USB
+/// serial bridges ignore IOSSIOSPEED and keep the termios speed: the Tang
+/// Nano 9K's BL702, which emulates an FT2232D with Apple's FTDI driver,
+/// stayed at serialport's 9600 termios base whatever speed was asked
+/// (found 2026-12-12; Windows and Linux were fine). Speeds termios can't
+/// name (above 230400) keep IOSSIOSPEED alone. A failure is only logged.
+#[cfg(target_os = "macos")]
+fn termios_speed(fd: std::os::fd::RawFd, baud: u32) -> std::io::Result<()> {
+    const STANDARD: [u32; 18] = [
+        50, 75, 110, 134, 150, 200, 300, 600, 1200, 1800, 2400, 4800, 9600, 19200, 38400, 57600,
+        115200, 230400,
+    ];
+    if !STANDARD.contains(&baud) {
+        return Ok(());
+    }
+    // SAFETY: fd is an open serial port; termios is plain data that
+    // tcgetattr fills before it's read.
+    unsafe {
+        let mut t: libc::termios = std::mem::zeroed();
+        if libc::tcgetattr(fd, &mut t) == -1 {
+            return Err(std::io::Error::last_os_error());
+        }
+        // On macOS a speed_t is the speed itself (B115200 is 115200).
+        if libc::cfsetspeed(&mut t, libc::speed_t::from(baud)) == -1
+            || libc::tcsetattr(fd, libc::TCSANOW, &t) == -1
+        {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn termios_speed(_fd: std::os::fd::RawFd, _baud: u32) -> std::io::Result<()> {
+    Ok(())
 }
 
 /// The latency timer of Apple's FTDI driver: IOSSDATALAT,
