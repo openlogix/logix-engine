@@ -6,5 +6,8 @@
 // adding a release under prod promotes it (it must be stable first; then set
 // latest in prod-channel.jsonc of the newest config version too).
 {
-  "$schema": "https://www.openlogix.org/schemas/logix-assign-v1.json"
+  "$schema": "https://www.openlogix.org/schemas/logix-assign-v1.json",
+  // 2026-12-13, config 002's first promotion: the debugger (Milestone 7),
+  // with Logix IDE 2026-12-12.
+  "prod": ["2026-12-11"]
 }
