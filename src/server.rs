@@ -42,8 +42,11 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     data with a category (design, setup, request, tool, engine or cancelled), a message and, \
     when there is one, a suggested action. Before writing a design for a board, read the \
     board in get_catalog: its resources (clock, LEDs, buttons and their pins), what designs \
-    must drive (requires) and its ai_hints. To use an FPGA primitive (a cell, such as a PLL, \
-    a block RAM or an LED driver), read its ports and parameters in the library files \
+    must drive (requires) and its ai_hints. Before writing a block a Wizard makes, such as \
+    a PLL for another clock frequency, call get_wizards for the board: a Wizard's code fits \
+    the FPGA's limits, so use run_wizard (read the Wizard's ai_hints) rather than writing the \
+    cell by hand. To use another FPGA primitive (a cell, such as a block RAM or an LED \
+    driver), read its ports and parameters in the library files \
     get_catalog's families give for its family (libraries); they're read only, and never \
     look for them in the engine folder. In testbenches, report each failed check with $error, giving the expected and actual \
     values, and keep going; use $fatal only when going on makes no sense, since it stops the \

@@ -148,6 +148,9 @@ struct Definition {
     file: Option<String>,
     #[serde(default)]
     parameters: Vec<Parameter>,
+    /// Hints for AI agents using the Wizard, given unchanged.
+    #[serde(default)]
+    ai_hints: Vec<String>,
 }
 
 fn first_version() -> u32 {
@@ -183,6 +186,10 @@ impl Wizard {
     /// The version of its parameters, as wizard_code writes it.
     pub fn version(&self) -> u32 {
         self.def.version
+    }
+    /// Its hints for AI agents, as wizard.json gives them.
+    pub fn ai_hints(&self) -> &[String] {
+        &self.def.ai_hints
     }
     /// The fixed module's file name, for a Wizard without a script.
     pub fn fixed_file(&self) -> Option<&str> {
@@ -846,6 +853,19 @@ mod tests {
         assert!(check_value(&net, &"clk_pll".into()).is_ok());
         assert!(check_value(&net, &"2clk".into()).is_err());
         assert!(check_value(&net, &"clk pll".into()).is_err());
+    }
+
+    #[test]
+    fn reads_ai_hints() {
+        let base = serde_json::json!({
+            "name": "W", "description": "D.", "group": "g", "api": 1, "families": ["ice40"]
+        });
+        let d: Definition = serde_json::from_value(base.clone()).unwrap();
+        assert!(d.ai_hints.is_empty());
+        let mut with = base;
+        with["ai_hints"] = serde_json::json!(["Use it so."]);
+        let d: Definition = serde_json::from_value(with).unwrap();
+        assert_eq!(d.ai_hints, ["Use it so."]);
     }
 
     fn icesugar() -> ResolvedBoard {
