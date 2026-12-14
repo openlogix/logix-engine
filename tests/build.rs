@@ -2134,3 +2134,200 @@ async fn families_name_the_pinned_cores_library_files() {
     let ice40 = std::fs::read_to_string(&out.families["ice40"].libraries[0].path).unwrap();
     assert!(ice40.contains("module SB_RGBA_DRV"));
 }
+
+/// The constraint file's extension for an FPGA family.
+fn ext_for(family: &str) -> &'static str {
+    match family {
+        "ice40" => "pcf",
+        "ecp5" => "lpf",
+        "gw1n" | "gw2a" | "gw5a" => "cst",
+        _ => "xdc",
+    }
+}
+
+/// The constraint that puts `port` on `pin`, in the family's format, with
+/// the I/O standard where the toolchain needs one.
+fn wizard_test_constraint(family: &str, port: &str, pin: &str, io: Option<&str>) -> String {
+    match family {
+        "ice40" => format!("set_io {port} {pin}\n"),
+        "ecp5" => format!("LOCATE COMP \"{port}\" SITE \"{pin}\";\n"),
+        "gw1n" | "gw2a" | "gw5a" => format!("IO_LOC \"{port}\" {pin};\n"),
+        _ => format!(
+            "set_property PACKAGE_PIN {pin} [get_ports {port}]\nset_property IOSTANDARD {} [get_ports {port}]\n",
+            io.unwrap_or("LVCMOS33")
+        ),
+    }
+}
+
+/// The catalog's own Wizards (docs/wizards.md in Logix Catalog) build with
+/// the real tools: the PLL Wizard's code, with its defaults for the board
+/// (the board's clock in, 48 MHz out), clocking a counter that blinks a pin,
+/// on a board of each family it names and each PLL cell it writes. A custom
+/// board stands in for GW5A, which no catalog board has yet. Build only:
+/// hardware tests are separate.
+#[tokio::test]
+async fn the_pll_wizard_builds_on_every_family() {
+    use logix_engine::tools::{get_fpga_pins, run_wizard};
+    let state = engine().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(tmp.path()).unwrap();
+
+    // GW5A: a board for the Tang Primer 25K's FPGA, its 50 MHz clock on E2
+    // and the output on the first other plain I/O pin.
+    let gw5a_fpga = "gw5a-lv25mg121nc1-i0";
+    let pins = get_fpga_pins::run(
+        &state,
+        serde_json::from_value(json!({"fpga_id": gw5a_fpga})).unwrap(),
+        &call(),
+    )
+    .await
+    .unwrap();
+    let gw5a_out = pins
+        .pins
+        .iter()
+        .find(|p| {
+            p.pin != "E2"
+                && p.function
+                    .as_deref()
+                    .is_some_and(|f| f.starts_with("IO") && !f.contains('/'))
+        })
+        .expect("a plain I/O pin")
+        .pin
+        .clone();
+    let my_gw5a = json!({
+        "$schema": "https://www.openlogix.org/schemas/logix-board-v1.json",
+        "name": "GW5A test board",
+        "fpga_id": gw5a_fpga,
+        "variants": [{"selector": {"connection": "usb", "memory": "flash"},
+                      "programmer": "openfpgaloader", "args": "${BITSTREAM}",
+                      "usb": {"vid": "0403", "pid": "6010"}, "tested": false}],
+        "resources": {
+            "clk": {"type": "clock", "pin": "E2", "mhz": 50},
+            "led": {"type": "leds", "pins": [gw5a_out], "active": "high"}
+        }
+    });
+    let custom = boards_file(&root, "boards", &json!({"my-gw5a": my_gw5a}));
+
+    for (board, family) in [
+        ("icesugar-1-5", "ice40"), // SB_PLL40_PAD: its clock is on the PLL's pin
+        ("alhambra-ii", "ice40"),  // SB_PLL40_CORE
+        ("icesugar-pro", "ecp5"),  // EHXPLLL
+        ("sipeed-tang-nano-9k", "gw1n"), // rPLL
+        ("sipeed-tang-nano-4k", "gw1n"), // PLLVR
+        ("sipeed-tang-nano-1k", "gw1n"), // rPLL, GW1NZ
+        ("sipeed-tang-nano-20k", "gw2a"),
+        ("my-gw5a", "gw5a"), // PLLA
+        ("arty-a7-35t", "artix7"),
+        ("arty-s7-25", "spartan7"),
+        ("pynq-z1", "zynq7000"),
+    ] {
+        let def = if board == "my-gw5a" {
+            None
+        } else {
+            Some(serde_json::to_value(&logix_engine::catalog::get().boards[board]).unwrap())
+        };
+        let boards = match &def {
+            Some(_) => json!({}),
+            None => json!({"custom_boards_folder": custom}),
+        };
+        let mut input = json!({"wizard": "pll", "board": board});
+        input
+            .as_object_mut()
+            .unwrap()
+            .extend(boards.as_object().unwrap().clone());
+        let made = run_wizard::run(&state, serde_json::from_value(input).unwrap(), &call())
+            .await
+            .unwrap_or_else(|e| panic!("{board}: run_wizard failed: {e:?}"));
+        assert!(made.warnings.is_empty(), "{board}: {:?}", made.warnings);
+        let file = made.file.clone().expect("the PLL Wizard makes a file");
+        let inst = made.instantiation.clone().expect("and its instantiation");
+
+        // The board's clock, and its first LED (or PMOD pin) for the output.
+        let resources = match &def {
+            Some(d) => d["resources"].clone(),
+            None => my_gw5a["resources"].clone(),
+        };
+        let resources = resources.as_object().unwrap();
+        // The clock the Wizard chose, whose name is its input net: the
+        // values it was made with are JSON in the code's comment lines.
+        let values: Value = serde_json::from_str(
+            &made
+                .text
+                .lines()
+                .skip_while(|l| *l != "// {")
+                .scan(false, |done, l| {
+                    (!std::mem::replace(done, l == "// }")).then_some(l)
+                })
+                .map(|l| &l[3..])
+                .collect::<String>(),
+        )
+        .unwrap();
+        let clk_name = values["parameters"]["input_net"].as_str().unwrap();
+        let clk = &resources[clk_name];
+        let out = resources
+            .values()
+            .find(|r| r["type"] == "leds")
+            .or_else(|| resources.values().find(|r| r["type"] == "pmod"))
+            .unwrap();
+        let io = |r: &Value| r["io_standard"].as_str().map(str::to_string);
+        let mut constraints = wizard_test_constraint(
+            family,
+            clk_name,
+            clk["pin"].as_str().unwrap(),
+            io(clk).as_deref(),
+        );
+        if ext_for(family) == "xdc" {
+            // As in Logix IDE's examples: nextpnr-xilinx times a clock only
+            // from a create_clock, and carries it through the PLL.
+            let period = 1000.0 / clk["mhz"].as_f64().unwrap();
+            constraints += &format!("create_clock -period {period:.3} [get_ports {clk_name}]\n");
+        }
+        constraints = constraints
+            + &wizard_test_constraint(
+                family,
+                "led",
+                out["pins"][0].as_str().unwrap(),
+                io(out).as_deref(),
+            );
+        let ext = ext_for(family);
+
+        let src = root.join(board);
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join(&file), &made.text).unwrap();
+        std::fs::write(
+            src.join("main.v"),
+            format!(
+                "module main (\n    input  {clk_name},\n    output led\n);\n  wire clk_pll;\n{inst}\n  reg [23:0] count = 24'd0;\n  always @(posedge clk_pll) count <= count + 24'd1;\n  assign led = count[23];\nendmodule\n"
+            ),
+        )
+        .unwrap();
+        let pins_file = format!("main.{ext}");
+        std::fs::write(src.join(&pins_file), constraints).unwrap();
+        let mut args = json!({
+            "board": board,
+            "source_files": ["main.v", file],
+            "constraint_file": pins_file,
+        });
+        args.as_object_mut()
+            .unwrap()
+            .extend(boards.as_object().unwrap().clone());
+        let built = build_it(&state, &src, args)
+            .await
+            .unwrap_or_else(|e| panic!("{board}: the build failed: {e:?}\n{}\n{inst}", made.text));
+        assert!(
+            built.warnings.is_empty(),
+            "{board}: {:?}\n{}",
+            built.warnings,
+            made.text
+        );
+        // The PLL's output clocks the counter.
+        assert!(
+            built
+                .clocks_summary
+                .iter()
+                .any(|c| c.net.contains("clk_pll")),
+            "{board}: {:?}",
+            built.clocks_summary
+        );
+    }
+}
