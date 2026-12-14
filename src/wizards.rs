@@ -131,6 +131,10 @@ struct Definition {
     description: String,
     group: String,
     api: u32,
+    /// The Wizard context version it needs (CONTEXT_VERSION); 1 when the
+    /// file has none.
+    #[serde(default = "first_version")]
+    context: u32,
     /// The version of its parameters (wizard_code writes it into the
     /// code); 1 when the file has none.
     #[serde(default = "first_version")]
@@ -305,45 +309,135 @@ pub fn load(catalog: &Path) -> Result<Wizards, ToolError> {
     Ok(Wizards { groups, wizards })
 }
 
-/// The context a Wizard's script gets (Logix Catalog's docs/wizards.md):
-/// the board's family, FPGA and clocks. `pll_pads` are the package pins an
-/// iCE40's PLLs take their input from (fpga_pins::ice40_pll_pads); a clock
-/// on one gets `pll_pad: true`.
-pub fn context(board: &ResolvedBoard, pll_pads: &[String]) -> Value {
-    let fpga = &board.fpga;
-    let mut f = Map::new();
-    f.insert(
-        "id".into(),
-        board.fpga_id.clone().unwrap_or_default().into(),
-    );
-    f.insert("part_number".into(), fpga.part_number.clone().into());
-    f.insert("nextpnr_device".into(), fpga.nextpnr_device.clone().into());
-    if let Some(p) = &fpga.packer_device {
-        f.insert("packer_device".into(), p.clone().into());
+/// The version of the Wizard context this engine gives
+/// (schemas/logix-wizard-context-v1.json). Within a version the context
+/// only gains fields; a change that would break a Wizard makes a new one.
+pub const CONTEXT_VERSION: u32 = 1;
+
+/// The Wizard context's schema, as its `$schema` names it.
+pub const CONTEXT_SCHEMA_URL: &str =
+    "https://www.openlogix.org/schemas/logix-wizard-context-v1.json";
+
+/// The Wizard context: what the engine knows of the board a Wizard runs
+/// for, the same for every Wizard (Logix Catalog's docs/wizards.md). It
+/// depends only on the board and its variant; the user's choices are
+/// given to the script apart from it. Its schema is
+/// schemas/logix-wizard-context-v1.json, written from these types.
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(
+    title = "Logix Wizard context, version 1",
+    description = "What Logix Engine gives a Wizard's script about the board it runs for: the board, its FPGA and the FPGA's package pins. The same for every Wizard. Within version 1 it only gains fields: a Wizard that uses a field added after version 1's first release treats it as optional."
+)]
+pub struct WizardContext {
+    /// This schema's URL, which names the context's version.
+    #[serde(rename = "$schema")]
+    pub schema: String,
+    /// The board, a catalog board or a custom one, as the request chose it.
+    pub board: ContextBoard,
+    /// The board's FPGA.
+    pub fpga: ContextFpga,
+    /// The FPGA's package pins, as get_fpga_pins gives them: each pin's
+    /// name and, when known, what it is (FpgaPin's function).
+    pub fpga_pins: Vec<crate::fpga_pins::FpgaPin>,
+}
+
+/// The board in a Wizard context.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ContextBoard {
+    /// The board's ID, such as icesugar-1-5.
+    pub id: String,
+    /// The board's name for people, such as "iCESugar v1.5".
+    pub name: String,
+    /// The FPGA's catalog ID, such as ice40up5k-sg48.
+    pub fpga_id: String,
+    /// True for a board from the request's custom boards folder, omitted
+    /// for catalog boards.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub custom: bool,
+    /// The variant chosen: its value of each standard dimension, such as
+    /// {"connection": "usb", "memory": "flash"}.
+    pub variant: crate::catalog::Selector,
+    /// What every design for the board must do, as get_catalog gives it.
+    /// Omitted when nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: crate::resources::Requires,
+    /// What the board wires to FPGA pins, by port name, as get_catalog
+    /// gives it, such as {"clk": {"type": "clock", "pin": "35", "mhz": 12}}.
+    /// Omitted when none are known.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub resources: crate::resources::Resources,
+    /// The board's hints for AI agents, as get_catalog gives them. Omitted
+    /// when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_hints: Option<crate::resources::AiHints>,
+}
+
+/// The FPGA in a Wizard context: its catalog definition, as get_catalog
+/// gives it, with what the engine derives from it.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ContextFpga {
+    /// The FPGA's catalog ID, such as ice40up5k-sg48.
+    pub id: String,
+    #[serde(flatten)]
+    pub fpga: crate::catalog::FpgaDefinition,
+    /// The FPGA for people, such as "Lattice iCE40 ICE40UP5K-SG48 (5k)".
+    pub label: String,
+    /// The toolchain the engine builds the family with: ice40, ecp5, gowin
+    /// or openxc7.
+    pub toolchain: crate::catalog::Toolchain,
+}
+
+impl ContextFpga {
+    /// The context's FPGA for this catalog ID and definition.
+    pub fn new(id: &str, definition: &crate::catalog::FpgaDefinition) -> Self {
+        let fpga = crate::tools::get_catalog::CatalogFpga::from(definition);
+        ContextFpga {
+            id: id.to_string(),
+            toolchain: definition.family.toolchain(),
+            label: fpga.label,
+            fpga: fpga.fpga,
+        }
     }
-    let clocks: Vec<Value> = board
-        .resources
-        .iter()
-        .filter_map(|(name, r)| match r {
-            Resource::Clock(c) => {
-                let mut clock = serde_json::json!({ "name": name, "pin": c.pin, "mhz": c.mhz });
-                if pll_pads.contains(&c.pin) {
-                    clock["pll_pad"] = true.into();
-                }
-                Some(clock)
-            }
-            _ => None,
-        })
-        .collect();
-    serde_json::json!({
-        "family": fpga.family.id(),
-        "fpga": f,
-        "board": {
-            "id": board.board_id.clone().unwrap_or_default(),
-            "name": board.name,
-            "clocks": clocks,
+}
+
+/// The Wizard context for a board (`board::known_boards`) with its chosen
+/// variant, and the FPGA's package pins (`fpga_pins::read`).
+pub fn context(
+    board: &crate::board::KnownBoard<'_>,
+    variant: &crate::catalog::Variant,
+    fpga_pins: Vec<crate::fpga_pins::FpgaPin>,
+) -> Value {
+    let context = WizardContext {
+        schema: CONTEXT_SCHEMA_URL.to_string(),
+        board: ContextBoard {
+            id: board.id.to_string(),
+            name: board.description.to_string(),
+            fpga_id: board.fpga_id.to_string(),
+            custom: board.custom,
+            variant: variant.selector.clone(),
+            requires: board.requires.iter().map(|q| q.with_text()).collect(),
+            resources: board
+                .resources
+                .iter()
+                .map(|(name, r)| (name.clone(), r.with_texts()))
+                .collect(),
+            ai_hints: board.ai_hints.cloned(),
         },
-    })
+        fpga: ContextFpga::new(board.fpga_id, &board.fpga),
+        fpga_pins,
+    };
+    serde_json::to_value(context).expect("the Wizard context is JSON")
+}
+
+/// The context's schema, as written to schemas/logix-wizard-context-v1.json
+/// (by the context_schema_file_is_current test).
+#[cfg(test)]
+pub fn context_schema_json() -> String {
+    let mut schema = serde_json::to_value(schemars::schema_for!(WizardContext)).unwrap();
+    if let Some(o) = schema.as_object_mut() {
+        o.insert("$id".into(), CONTEXT_SCHEMA_URL.into());
+    }
+    serde_json::to_string_pretty(&schema).unwrap() + "\n"
 }
 
 /// A resource's type, as board files and `requires` name it, such as clock.
@@ -355,8 +449,15 @@ fn resource_type(r: &Resource) -> String {
 }
 
 /// Why the Wizard can't be used for this board, from wizard.json alone:
-/// the FPGA's family, or a resource type the board lacks.
+/// a Wizard context newer than this engine's, the FPGA's family, or a
+/// resource type the board lacks.
 pub fn declared_reason(wizard: &Wizard, board: &ResolvedBoard) -> Option<String> {
+    if wizard.def.context > CONTEXT_VERSION {
+        return Some(format!(
+            "The {} needs a newer Logix Engine (Wizard context version {}; this one gives version {CONTEXT_VERSION}).",
+            wizard.def.name, wizard.def.context
+        ));
+    }
     let family = board.fpga.family;
     if !wizard.def.families.iter().any(|f| f == family.id()) {
         return Some(format!(
@@ -748,8 +849,89 @@ mod tests {
     }
 
     fn icesugar() -> ResolvedBoard {
+        board("icesugar-1-5")
+    }
+
+    fn board(id: &str) -> ResolvedBoard {
         let custom = crate::custom_boards::load(None).unwrap();
-        crate::board::resolve("icesugar-1-5", &None, &custom).unwrap()
+        crate::board::resolve(id, &None, &custom).unwrap()
+    }
+
+    /// The pin function of an iCE40 pin that is a global buffer input and
+    /// the PLL's own input (fpga_pins).
+    fn pll_pad(pin: &str) -> crate::fpga_pins::FpgaPin {
+        crate::fpga_pins::FpgaPin {
+            pin: pin.to_string(),
+            function: Some("GBIN/PLL_PAD".to_string()),
+        }
+    }
+
+    /// A catalog board's Wizard context, in its default variant, with
+    /// these FPGA pins.
+    fn ctx(board: &ResolvedBoard, pins: Vec<crate::fpga_pins::FpgaPin>) -> Value {
+        let custom = crate::custom_boards::load(None).unwrap();
+        let known = crate::board::known_boards(&custom);
+        let id = board.board_id.as_deref().unwrap();
+        context(&known[id], &board.variant, pins)
+    }
+
+    /// The context's schema, to check contexts against.
+    fn context_validator() -> jsonschema::Validator {
+        let schema: Value = serde_json::from_str(&context_schema_json()).unwrap();
+        jsonschema::validator_for(&schema).unwrap()
+    }
+
+    /// schemas/logix-wizard-context-v1.json is the schema these types
+    /// make. With UPDATE_SCHEMA set (scripts/update-schemas.sh), writes it.
+    #[test]
+    fn context_schema_file_is_current() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("schemas/logix-wizard-context-v1.json");
+        let made = context_schema_json();
+        if std::env::var_os("UPDATE_SCHEMA").is_some() {
+            std::fs::write(&path, &made).unwrap();
+        }
+        let file = std::fs::read_to_string(&path).unwrap_or_default();
+        assert_eq!(
+            file.replace("\r\n", "\n"),
+            made,
+            "schemas/logix-wizard-context-v1.json is out of date: run scripts/update-schemas.sh"
+        );
+    }
+
+    /// Every catalog board's context fits the schema, and names it.
+    #[test]
+    fn every_board_context_fits_the_schema() {
+        let validator = context_validator();
+        let custom = crate::custom_boards::load(None).unwrap();
+        let known = crate::board::known_boards(&custom);
+        assert!(known.len() > 10);
+        for (id, b) in &known {
+            for variant in b.variants {
+                let c = context(b, variant, vec![pll_pad("1")]);
+                let errors: Vec<String> =
+                    validator.iter_errors(&c).map(|e| e.to_string()).collect();
+                assert!(errors.is_empty(), "{id}: {errors:?}");
+                assert_eq!(c["$schema"], CONTEXT_SCHEMA_URL);
+                assert_eq!(c["board"]["id"], *id);
+            }
+        }
+        let c = ctx(&icesugar(), vec![]);
+        assert_eq!(c["fpga"]["family"], "ice40");
+        assert_eq!(c["fpga"]["toolchain"], "ice40");
+        assert_eq!(c["board"]["resources"]["clk"]["mhz"].as_f64(), Some(12.0));
+    }
+
+    /// A Wizard that needs a newer context is unavailable, with the reason.
+    #[test]
+    fn newer_context_is_unavailable() {
+        let all = load(&crate::catalog::test_copy_folder()).unwrap();
+        let mut pll = all.get("pll").unwrap().clone();
+        assert_eq!(pll.def.context, 1);
+        pll.def.context = CONTEXT_VERSION + 1;
+        let ice = icesugar();
+        let reason = declared_reason(&pll, &ice).unwrap();
+        assert!(reason.contains("needs a newer Logix Engine"), "{reason}");
     }
 
     #[test]
@@ -758,9 +940,8 @@ mod tests {
         assert!(all.used_groups().iter().any(|g| g.id == "clocks"));
         let pll = all.get("pll").unwrap();
         let board = icesugar();
-        // Pin 35, the board's clock, is a PLL pad (fpga_pins::ice40_pll_pads).
-        let ctx = context(&board, &["35".to_string()]);
-        assert_eq!(ctx["board"]["clocks"][0]["pll_pad"], true);
+        // Pin 35, the board's clock, is the PLL's own pin (fpga_pins).
+        let ctx = ctx(&board, vec![pll_pad("35")]);
         let offer = offer(pll, &ctx, &board);
         assert_eq!(offer.reason, None);
         let input = offer
@@ -807,17 +988,17 @@ mod tests {
         let pll = all.get("pll").unwrap();
         let has = |o: &Offer| o.parameters.iter().any(|p| p.id == "pll_cell");
         let ice = icesugar();
-        assert!(has(&offer(pll, &context(&ice, &[]), &ice)));
-        let custom = crate::custom_boards::load(None).unwrap();
-        let ecp5 = crate::board::resolve("icesugar-pro", &None, &custom).unwrap();
-        let ctx = context(&ecp5, &[]);
+        assert!(has(&offer(pll, &ctx(&ice, vec![]), &ice)));
+        let ecp5 = board("icesugar-pro");
+        let ctx_ecp5 = ctx(&ecp5, vec![]);
+        let ctx = ctx_ecp5;
         assert!(!has(&offer(pll, &ctx, &ecp5)));
         let given = BTreeMap::from([("pll_cell".to_string(), serde_json::json!("pad"))]);
         let out = run(pll, &ctx, &ecp5, &given).unwrap();
         assert!(!out.text.contains("pll_cell"), "{}", out.text);
         // On the iCESugar, its clock is on the PLL's own pin, so the form
         // starts on SB_PLL40_PAD, and SB_PLL40_CORE can be chosen.
-        let ctx = context(&ice, &["35".to_string()]);
+        let ctx = self::ctx(&ice, vec![pll_pad("35")]);
         let start = offer(pll, &ctx, &ice);
         let cell = start
             .parameters
@@ -844,7 +1025,7 @@ mod tests {
             }
         }
         let ice = icesugar();
-        let ctx = context(&ice, &["35".to_string()]);
+        let ctx = ctx(&ice, vec![pll_pad("35")]);
         let given = |code: &str| {
             BTreeMap::from([
                 ("code".to_string(), serde_json::json!(code)),
@@ -869,6 +1050,7 @@ mod tests {
     fn catalog_wizard_tests_in_quickjs() {
         let folder = crate::catalog::test_copy_folder();
         let catalog = crate::catalog::get();
+        let validator = context_validator();
         let all = load(&folder).unwrap();
         let mut count = 0;
         for w in &all.wizards {
@@ -883,38 +1065,26 @@ mod tests {
             for t in tests["tests"].as_array().unwrap() {
                 count += 1;
                 let what = format!("{}: {}", w.id, t["name"]);
-                let board = t["board"].as_str().map(|id| &catalog.boards[id]);
-                let fpga_id = t["fpga"]
-                    .as_str()
-                    .map(str::to_string)
-                    .or_else(|| board.map(|b| b.fpga_id.clone()))
-                    .unwrap();
-                let f = &catalog.fpgas[&fpga_id];
-                let mut fields = serde_json::json!({ "id": fpga_id, "part_number": f.part_number, "nextpnr_device": f.nextpnr_device });
-                if let Some(p) = &f.packer_device {
-                    fields["packer_device"] = p.clone().into();
-                }
-                let mut clocks: Vec<Value> = board
-                    .map(|b| {
-                        b.resources
-                            .iter()
-                            .filter_map(|(n, r)| match r {
-                                Resource::Clock(c) => Some(
-                                    serde_json::json!({ "name": n, "pin": c.pin, "mhz": c.mhz }),
-                                ),
-                                _ => None,
-                            })
-                            .collect()
-                    })
+                // As tools/test_wizards.mjs: the board's context, with the
+                // test's FPGA pins, and its FPGA or resources in place of
+                // the board's where it gives them.
+                let id = t["board"].as_str().unwrap();
+                let pins: Vec<crate::fpga_pins::FpgaPin> = t
+                    .get("fpga_pins")
+                    .map(|p| serde_json::from_value(p.clone()).unwrap())
                     .unwrap_or_default();
-                if let Some(c) = t["clocks"].as_array() {
-                    clocks = c.clone();
+                let mut ctx = self::ctx(&board(id), pins);
+                if let Some(f) = t["fpga"].as_str() {
+                    ctx["fpga"] =
+                        serde_json::to_value(ContextFpga::new(f, &catalog.fpgas[f])).unwrap();
+                    ctx["board"]["fpga_id"] = f.into();
                 }
-                let ctx = serde_json::json!({
-                    "family": f.family.id(),
-                    "fpga": fields,
-                    "board": { "id": t["board"].as_str().unwrap_or(""), "name": board.map(|b| b.name.clone()).unwrap_or_default(), "clocks": clocks },
-                });
+                if let Some(r) = t.get("resources") {
+                    ctx["board"]["resources"] = r.clone();
+                }
+                let errors: Vec<String> =
+                    validator.iter_errors(&ctx).map(|e| e.to_string()).collect();
+                assert!(errors.is_empty(), "{what}: {errors:?}");
                 let c = ctx.to_string();
                 let [why, defaults] = &run_script(
                     name,
@@ -938,7 +1108,7 @@ mod tests {
                     .def
                     .parameters
                     .iter()
-                    .filter(|p| p.for_family(f.family.id()))
+                    .filter(|p| p.for_family(ctx["fpga"]["family"].as_str().unwrap()))
                     .collect();
                 let mut params = Map::new();
                 for p in &mine {

@@ -2,7 +2,8 @@
 //! constraint files may use, read from the FPGA tools' own device
 //! databases in logix-core, the ones place and route checks pins against.
 //!
-//! - iCE40: icebox's `chipdb-<size>.txt`, its `.pins <package>` section.
+//! - iCE40: icebox's `chipdb-<size>.txt`, its `.pins <package>` section,
+//!   with functions from its `.gbufpin` section and PLL cells.
 //! - ECP5: Project Trellis's `ECP5/<device>/iodb.json`, `packages`.
 //! - Gowin: Apicula's `<packer_device>.msgpack.xz`, `pinout`, with each
 //!   pin's I/O name and functions.
@@ -18,22 +19,24 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::catalog::{FpgaDefinition, Toolchain};
 use crate::errors::ToolError;
 
 /// One package pin.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FpgaPin {
     /// The pin's name in the package, as board files and constraint files
     /// name it, such as 35 (iCE40 QFN), B2 (a BGA ball) or P1.
     pub pin: String,
-    /// What the pin is, as the device database names it, when it says:
-    /// for Gowin its I/O and functions (IOL5A/JTAGSEL_N/LPLL_T_IN), for
-    /// Xilinx its function (IO_L1P_T0_34, MGTPTXN1_216). Absent for iCE40
-    /// and ECP5.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// What the pin is, when the device database says: for Gowin its I/O
+    /// and functions as the database names them (IOL5A/JTAGSEL_N/LPLL_T_IN),
+    /// for Xilinx its function (IO_L1P_T0_34, MGTPTXN1_216). For iCE40,
+    /// whose database has no names, the engine's own: GBIN for a global
+    /// buffer input and PLL_PAD for a PLL's input pad, joined by /
+    /// (GBIN/PLL_PAD); absent for other pins. Absent for ECP5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<String>,
 }
 
@@ -106,127 +109,100 @@ fn cached<T>(
 }
 
 fn ice40(oss: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolError> {
-    static CACHE: FileCache<HashMap<String, Vec<FpgaPin>>> = OnceLock::new();
+    static CACHE: FileCache<Ice40Db> = OnceLock::new();
     let device = &fpga.nextpnr_device;
     let db = ice40_chipdb(device)
         .ok_or_else(|| ToolError::engine(format!("No icebox chip database for iCE40 {device}.")))?;
     let path = oss.join(format!("share/icebox/chipdb-{db}.txt"));
-    let sections = cached(&CACHE, &path, |path| {
-        Ok(ice40_sections(&String::from_utf8_lossy(&read_file(path)?)))
+    let parsed = cached(&CACHE, &path, |path| {
+        Ok(ice40_parse(&String::from_utf8_lossy(&read_file(path)?)))
     })?;
     let package = fpga.nextpnr_package.clone().unwrap_or_default();
     // The 4k devices are 8k dies; icebox names their packages with a :4k
     // suffix, which a catalog entry may leave out.
-    let pins = sections.get(&package).or_else(|| {
+    let pins = parsed.packages.get(&package).or_else(|| {
         (!package.contains(':') && db == "8k")
-            .then(|| sections.get(&format!("{package}:4k")))
+            .then(|| parsed.packages.get(&format!("{package}:4k")))
             .flatten()
     });
-    Ok(pins.cloned().unwrap_or_default())
-}
-
-/// A chip database's `.pins <package>` sections: each package's pins.
-fn ice40_sections(text: &str) -> HashMap<String, Vec<FpgaPin>> {
-    let mut sections: HashMap<String, Vec<FpgaPin>> = HashMap::new();
-    let mut on: Option<String> = None;
-    for line in text.lines() {
-        if line.starts_with('.') {
-            let mut words = line.split_whitespace();
-            on = (words.next() == Some(".pins"))
-                .then(|| words.next().map(String::from))
-                .flatten();
-        } else if let Some(package) = &on
-            && let Some(pin) = line.split_whitespace().next()
-        {
-            sections.entry(package.clone()).or_default().push(FpgaPin {
-                pin: pin.to_string(),
-                function: None,
-            });
-        }
-    }
-    sections
-}
-
-/// The package pins an iCE40's PLLs take their input from (the PLL pads):
-/// where a clock on one of them can drive a PLL directly (SB_PLL40_PAD and
-/// its kin), from logix-core's icebox chip database. Each `.extra_cell x y
-/// PLL` section names its pad's I/O as `PLLOUT_A x y z`, the same
-/// coordinates as the pad's line, `<pin> x y z`, in the package's `.pins`
-/// section. Empty for an FPGA without a PLL (the LP384) or a package that
-/// doesn't bond the pad.
-pub fn ice40_pll_pads(core: &Path, fpga: &FpgaDefinition) -> Result<Vec<String>, ToolError> {
-    static CACHE: FileCache<PllSections> = OnceLock::new();
-    let device = &fpga.nextpnr_device;
-    let db = ice40_chipdb(device)
-        .ok_or_else(|| ToolError::engine(format!("No icebox chip database for iCE40 {device}.")))?;
-    let path = core
-        .join(crate::build::TOOLCHAIN)
-        .join(format!("share/icebox/chipdb-{db}.txt"));
-    let parsed = cached(&CACHE, &path, |path| {
-        Ok(ice40_pll_sections(&String::from_utf8_lossy(&read_file(
-            path,
-        )?)))
-    })?;
-    let (pads, packages) = &*parsed;
-    let package = fpga.nextpnr_package.clone().unwrap_or_default();
-    let pins = packages.get(&package).or_else(|| {
-        (!package.contains(':') && db == "8k")
-            .then(|| packages.get(&format!("{package}:4k")))
-            .flatten()
-    });
-    let mut found: Vec<String> = pins
+    Ok(pins
         .into_iter()
         .flatten()
-        .filter(|(_, at)| pads.contains(at))
-        .map(|(pin, _)| pin.clone())
-        .collect();
-    found.sort_by(|a, b| natural(a, b));
-    found.dedup();
-    Ok(found)
+        .map(|(pin, at)| FpgaPin {
+            pin: pin.clone(),
+            function: parsed.function(at),
+        })
+        .collect())
 }
 
-/// A chip database's PLL pads' coordinates, and each package's pins with
-/// their coordinates.
-type PllSections = (
-    Vec<[String; 3]>,
-    HashMap<String, Vec<(String, [String; 3])>>,
-);
+/// An I/O's place in an icebox chip database: its tile's x and y, and its
+/// I/O in the tile.
+type Ice40Place = [String; 3];
 
-/// A chip database's PLL pads' coordinates (`PLLOUT_A x y z` in its PLL
-/// cells), and each package's pins with their coordinates.
-fn ice40_pll_sections(text: &str) -> PllSections {
-    let mut pads = Vec::new();
-    let mut packages: HashMap<String, Vec<(String, [String; 3])>> = HashMap::new();
+/// What an icebox chip database says of package pins: each package's
+/// pins with their places, and the places with a function.
+#[derive(Debug, Default)]
+struct Ice40Db {
+    /// The global buffer inputs (`.gbufpin x y z network`).
+    gbin: Vec<Ice40Place>,
+    /// The PLL pads, the I/Os a PLL takes its input from (`PLLOUT_A x y z`
+    /// in an `.extra_cell x y PLL` section).
+    pll_pads: Vec<Ice40Place>,
+    /// Each package's pins (`.pins <package>`, lines `<pin> x y z`).
+    packages: HashMap<String, Vec<(String, Ice40Place)>>,
+}
+
+impl Ice40Db {
+    /// A pin's function, in the engine's own names, since icebox has none
+    /// (docs/tool-api.md, get_fpga_pins): GBIN for a global buffer input,
+    /// PLL_PAD for a PLL pad, joined by / as Gowin's are.
+    fn function(&self, at: &Ice40Place) -> Option<String> {
+        let mut names = Vec::new();
+        if self.gbin.contains(at) {
+            names.push("GBIN");
+        }
+        if self.pll_pads.contains(at) {
+            names.push("PLL_PAD");
+        }
+        (!names.is_empty()).then(|| names.join("/"))
+    }
+}
+
+/// Reads the parts of an icebox chip database that say what package pins
+/// are.
+fn ice40_parse(text: &str) -> Ice40Db {
+    let mut db = Ice40Db::default();
     enum On {
         Nothing,
+        Gbuf,
         Pll,
         Pins(String),
     }
+    let place = |x: &str, y: &str, z: &str| [x.to_string(), y.to_string(), z.to_string()];
     let mut on = On::Nothing;
     for line in text.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
         if line.starts_with('.') {
             on = match words.as_slice() {
                 [".pins", package, ..] => On::Pins(package.to_string()),
+                [".gbufpin", ..] => On::Gbuf,
                 [".extra_cell", _, _, "PLL", ..] => On::Pll,
                 _ => On::Nothing,
             };
             continue;
         }
         match (&on, words.as_slice()) {
-            (On::Pll, ["PLLOUT_A", x, y, z]) => {
-                pads.push([x.to_string(), y.to_string(), z.to_string()])
-            }
-            (On::Pins(package), [pin, x, y, z, ..]) => {
-                packages.entry(package.clone()).or_default().push((
-                    pin.to_string(),
-                    [x.to_string(), y.to_string(), z.to_string()],
-                ))
-            }
+            (On::Gbuf, [x, y, z, _]) => db.gbin.push(place(x, y, z)),
+            (On::Pll, ["PLLOUT_A", x, y, z]) => db.pll_pads.push(place(x, y, z)),
+            (On::Pins(package), [pin, x, y, z, ..]) => db
+                .packages
+                .entry(package.clone())
+                .or_default()
+                .push((pin.to_string(), place(x, y, z))),
             _ => {}
         }
     }
-    (pads, packages)
+    db
 }
 
 /// Project Trellis's device folder for an ECP5 nextpnr device: 25k is
@@ -688,32 +664,20 @@ mod tests {
     }
 
     #[test]
-    fn ice40_pin_sections() {
-        let text =
-            ".pins sg48\n2 8 0 0\n35 12 31 1\n\n.pins tq144:4k\n1 0 1 0\n.io_tile 1 0\n3 4\n";
-        let sections = ice40_sections(text);
-        let pins: Vec<&str> = sections["sg48"].iter().map(|p| p.pin.as_str()).collect();
-        assert_eq!(pins, ["2", "35"]);
-        assert_eq!(sections["tq144:4k"].len(), 1);
-        assert_eq!(sections.len(), 2);
-    }
-
-    #[test]
-    fn ice40_pll_pad_coordinates() {
-        let text = ".pins sg48\n2 8 0 0\n35 12 31 1\n.extra_cell 12 31 PLL\n\
+    fn ice40_pins_and_functions() {
+        let text = ".pins sg48\n2 8 0 0\n35 12 31 1\n37 13 31 0\n\n.pins tq144:4k\n1 0 1 0\n\
+            .io_tile 1 0\n3 4\n.gbufpin\n12 31 1 7\n13 31 0 2\n.extra_cell 12 31 PLL\n\
             BYPASS 15 31 fabout\nPLLOUT_A 12 31 1\nPLLOUT_B 13 31 0\n.extra_cell 0 0 WARMBOOT\n\
             PLLOUT_A 1 1 1\n";
-        let (pads, packages) = ice40_pll_sections(text);
-        assert_eq!(pads, [["12".to_string(), "31".into(), "1".into()]]);
-        let at = |pin: &str| {
-            packages["sg48"]
-                .iter()
-                .find(|(p, _)| p == pin)
-                .unwrap()
-                .1
-                .clone()
+        let db = ice40_parse(text);
+        assert_eq!(db.packages.len(), 2);
+        assert_eq!(db.packages["tq144:4k"].len(), 1);
+        let function = |pin: &str| {
+            let (_, at) = db.packages["sg48"].iter().find(|(p, _)| p == pin).unwrap();
+            db.function(at)
         };
-        assert!(pads.contains(&at("35")));
-        assert!(!pads.contains(&at("2")));
+        assert_eq!(function("35").as_deref(), Some("GBIN/PLL_PAD"));
+        assert_eq!(function("37").as_deref(), Some("GBIN"));
+        assert_eq!(function("2"), None);
     }
 }

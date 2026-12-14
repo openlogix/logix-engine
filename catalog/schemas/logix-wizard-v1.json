@@ -27,6 +27,12 @@
       "const": 1,
       "description": "The version of the Wizard script API it's written for."
     },
+    "context": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1,
+      "description": "The major version of the Wizard context its script needs (https://www.openlogix.org/schemas/logix-wizard-context-v<n>.json), 1 when absent. Logix Engine greys out a Wizard that needs a newer one than it gives."
+    },
     "version": {
       "type": "integer",
       "minimum": 1,

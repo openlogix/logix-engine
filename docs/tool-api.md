@@ -1211,7 +1211,7 @@ Only pins the FPGA's I/O can use are listed: power, ground and configuration-onl
 | --- | --- | --- |
 | `fpga_id` | string | The FPGA's ID, as given |
 | `part_number` | string | The vendor's part number, such as `ICE40UP5K-SG48` |
-| `pins` | list of objects | The package pins, in natural order (`A2` before `A10`), each with `pin` (its name) and, where the database gives one, `function` (what the pin is: for Gowin its I/O and functions, such as `IOL5A/JTAGSEL_N`; for Xilinx its function, such as `IO_L1P_T0_34`). iCE40 and ECP5 pins have no `function` |
+| `pins` | list of objects | The package pins, in natural order (`A2` before `A10`), each with `pin` (its name) and, where the database gives one, `function` (what the pin is: for iCE40 `GBIN` for a global buffer input and `PLL_PAD` for a PLL's input pin, joined by `/` when both apply, as `GBIN/PLL_PAD`; for Gowin its I/O and functions, such as `IOL5A/JTAGSEL_N`; for Xilinx its function, such as `IO_L1P_T0_34`). ECP5 pins have no `function` |
 
 **Errors:** a request error for an FPGA that isn't in the catalog. Setup errors when logix-core can't be downloaded or is damaged. Engine errors.
 
@@ -1229,7 +1229,7 @@ Output (shortened):
 {
   "fpga_id": "ice40up5k-sg48",
   "part_number": "ICE40UP5K-SG48",
-  "pins": [{"pin": "2"}, {"pin": "3"}, {"pin": "4"}, {"pin": "6"}, {"pin": "9"}, {"pin": "10"}]
+  "pins": [{"pin": "2"}, {"pin": "3"}, {"pin": "4"}, {"pin": "6"}, {"pin": "9"}, {"pin": "10"}, {"pin": "35", "function": "GBIN/PLL_PAD"}]
 }
 ```
 
@@ -1239,9 +1239,19 @@ A *Wizard* makes Verilog from what the user chooses: a PLL from the input and ou
 
 The engine gives the text and writes no files: a host shows it, copies it, or adds a file to the project the way its own project model does (Logix IDE: Tools > Wizards). A Wizard with parameters is a small JavaScript program that the engine runs in a sandbox (QuickJS, with no files, network, time or random numbers, a time limit and a memory limit), so the same parameters on the same board always give the same text.
 
+### Wizard context
+
+Every Wizard's script gets the same *Wizard context*, whatever the Wizard: one JSON object with what the engine knows about the board, so a Wizard needs nothing of its own in the engine. Its schema is [logix-wizard-context-v1.json](https://www.openlogix.org/schemas/logix-wizard-context-v1.json) (generated from the code, in this repo's `schemas/`), which its `$schema` names. The values people chose come to the script separately.
+
+- `board`: the board, a catalog board or a custom one, as `build` reads it, in the variant chosen: `id`, `name`, `fpga_id`, `custom` (`true` for a custom board), `variant`, `requires`, `resources` (by name, in the board's order) and `ai_hints`, as in the board file.
+- `fpga`: its FPGA's catalog entry, with `id`, `family`, `label` (for people) and `toolchain`.
+- `fpga_pins`: the FPGA's pins, as `get_fpga_pins` gives them (iCE40's `PLL_PAD` tells the PLL Wizard whether the board's clock is on the PLL's own pin).
+
+Version 1 only gains fields. A change that would break scripts gets version 2: a Wizard's `wizard.json` says the version it needs (`context`, 1 when absent), and an engine that doesn't give it shows the Wizard unavailable.
+
 ### get_wizards tool
 
-Lists the Wizards for a board: their groups, each Wizard's parameters (a host's form fields) with their defaults for this board (such as the board's clock frequency), and whether it works on this board, with the reason when it doesn't. A host lists every Wizard, showing those that don't work grayed out with their reason, so people learn what exists. It reads the board as `build` does. For iCE40 boards it reads the FPGA tools' chip database (logix-core, downloaded first if it's missing), to tell the PLL Wizard which clock pins are the PLL's own.
+Lists the Wizards for a board: their groups, each Wizard's parameters (a host's form fields) with their defaults for this board (such as the board's clock frequency), and whether it works on this board, with the reason when it doesn't. A host lists every Wizard, showing those that don't work grayed out with their reason, so people learn what exists. It reads the board as `build` does. It reads the FPGA's pins as `get_fpga_pins` does (logix-core, downloaded first if it's missing), for the Wizard context (below). A Wizard that needs a newer Wizard context than this engine gives is unavailable, with the reason "needs a newer Logix Engine".
 
 **Table 63.** get_wizards tool inputs
 

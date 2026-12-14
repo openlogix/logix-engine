@@ -3,7 +3,7 @@
     {
       "name": "iCE40, the clock on the PLL's own pin, as icepll",
       "board": "icesugar-1-5",
-      "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
+      "fpga_pins": [{"pin": "35", "function": "GBIN/PLL_PAD"}],
       "parameters": {"output_mhz": 48},
       "expect": {
         "results": {"output_mhz": 48},
@@ -53,7 +53,7 @@
     {
       "name": "iCE40, SB_PLL40_CORE chosen",
       "board": "icesugar-1-5",
-      "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
+      "fpga_pins": [{"pin": "35", "function": "GBIN/PLL_PAD"}],
       "parameters": {"output_mhz": 48, "pll_cell": "core"},
       "expect": {
         "results": {"output_mhz": 48},
@@ -68,7 +68,7 @@
     {
       "name": "iCE40, the PLL type follows the board's clock, whatever the input net's name",
       "board": "icesugar-1-5",
-      "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
+      "fpga_pins": [{"pin": "35", "function": "GBIN/PLL_PAD"}],
       "parameters": {"output_mhz": 48, "input_net": "clk_ext"},
       "expect": {
         "results": {"output_mhz": 48},
@@ -79,7 +79,7 @@
     {
       "name": "iCE40, a module of its own: the lines that use it name the form's nets",
       "board": "icesugar-1-5",
-      "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
+      "fpga_pins": [{"pin": "35", "function": "GBIN/PLL_PAD"}],
       "parameters": {
         "output_mhz": 48,
         "code": "module",
@@ -94,7 +94,7 @@
     {
       "name": "iCE40, a module of its own, exact in simulation",
       "board": "icesugar-1-5",
-      "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
+      "fpga_pins": [{"pin": "35", "function": "GBIN/PLL_PAD"}],
       "parameters": {"output_mhz": 30, "code": "module", "simulation": "exact"},
       "expect": {
         "results": {"output_mhz": 30},
@@ -111,8 +111,9 @@
     },
     {
       "name": "iCE40 HX, an inexact output, as icepll",
+      "board": "icesugar-1-5",
       "fpga": "ice40hx8k-ct256",
-      "clocks": [{"name": "clk", "pin": "J3", "mhz": 12}],
+      "resources": {"clk": {"type": "clock", "pin": "J3", "mhz": 12}},
       "parameters": {"output_mhz": 100},
       "expect": {
         "results": {"output_mhz": 100.5},
@@ -133,8 +134,9 @@
     },
     {
       "name": "iCE40 LP384, no PLL",
+      "board": "icesugar-1-5",
       "fpga": "ice40lp384-qn32",
-      "clocks": [{"name": "clk", "pin": "1", "mhz": 12}],
+      "resources": {"clk": {"type": "clock", "pin": "1", "mhz": 12}},
       "parameters": {},
       "expect": {"unavailable": "no PLL"}
     },
@@ -224,9 +226,10 @@
       }
     },
     {
-      "name": "GW5A-25, PLLA (no board in the catalog yet)",
+      "name": "GW5A-25, PLLA (no board in the catalog yet: the Tang Primer 20K with its FPGA)",
+      "board": "sipeed-tang-primer-20k-dock",
       "fpga": "gw5a-ev25pg256cc1-i0",
-      "clocks": [{"name": "clk", "pin": "T7", "mhz": 50}],
+      "resources": {"clk": {"type": "clock", "pin": "T7", "mhz": 50}},
       "parameters": {"output_mhz": 48},
       "expect": {
         "results": {"output_mhz": 48},

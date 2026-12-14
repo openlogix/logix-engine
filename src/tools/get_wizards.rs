@@ -77,41 +77,41 @@ pub struct WizardInfo {
 /// resolved board, and the context its scripts get.
 pub(crate) async fn prepare(
     state: &EngineState,
-    board: &str,
+    board_id: &str,
     variant: &Option<crate::catalog::VariantChoice>,
     custom_folder: Option<&str>,
     call: &Call,
 ) -> Result<(Wizards, ResolvedBoard, Value), ToolError> {
     state.ensure_packages(call).await?;
     let custom = crate::custom_boards::load(custom_folder)?;
-    let board = crate::board::resolve(board, variant, &custom)?;
+    let board = crate::board::resolve(board_id, variant, &custom)?;
     let folder = crate::catalog::source()
         .map(|s| s.folder)
         .ok_or_else(|| ToolError::setup("The catalog isn't loaded."))?;
     let wizards = wizards::load(&folder)?;
-    // An iCE40 PLL wants its input clock on a PLL pad, which only the FPGA
-    // tools' chip database tells (logix-core).
-    let pll_pads = if board.fpga.family == crate::catalog::Family::Ice40 {
-        let needed = state
+    // The context gives the FPGA's package pins, which only the FPGA
+    // tools' chip databases tell (logix-core).
+    let needed = state
+        .packages
+        .needing_download(&[crate::packages::CORE])
+        .await?;
+    if !needed.is_empty() {
+        let phases = crate::progress::Phases::new(call.progress.clone(), needed.len());
+        state
             .packages
-            .needing_download(&[crate::packages::CORE])
+            .ensure(&needed, state.auto_download, &phases, &call.cancel)
             .await?;
-        if !needed.is_empty() {
-            let phases = crate::progress::Phases::new(call.progress.clone(), needed.len());
-            state
-                .packages
-                .ensure(&needed, state.auto_download, &phases, &call.cancel)
-                .await?;
-        }
-        let core = state.packages.core_dir()?;
-        let fpga = board.fpga.clone();
-        tokio::task::spawn_blocking(move || crate::fpga_pins::ice40_pll_pads(&core, &fpga))
-            .await
-            .map_err(|e| ToolError::engine(format!("Reading the PLL pads failed: {e}")))??
-    } else {
-        Vec::new()
-    };
-    let context = wizards::context(&board, &pll_pads);
+    }
+    let core = state.packages.core_dir()?;
+    let fpga = board.fpga.clone();
+    let fpga_pins = tokio::task::spawn_blocking(move || crate::fpga_pins::read(&core, &fpga))
+        .await
+        .map_err(|e| ToolError::engine(format!("Reading the FPGA's pins failed: {e}")))??;
+    let known = crate::board::known_boards(&custom);
+    let entry = known.get(board_id).ok_or_else(|| {
+        ToolError::engine(format!("{board_id:?} resolved but isn't a known board."))
+    })?;
+    let context = wizards::context(entry, &board.variant, fpga_pins);
     Ok((wizards, board, context))
 }
 

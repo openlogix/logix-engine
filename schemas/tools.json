@@ -2701,7 +2701,7 @@
   },
   {
     "name": "get_fpga_pins",
-    "description": "Lists an FPGA's package pins: the names a board's pin fields (pin, pins, tx, rx, header positions) may use, as board files and constraint files name them, such as 35 or B2. Only pins the FPGA's I/O can use are listed, in natural order (A2 before A10), each with its function where the FPGA tools' device database gives one (Gowin and Xilinx). It reads the databases the place and route tools check pins against, from logix-core, which it downloads first if needed. Takes a catalog FPGA's ID (fpga_id, as get_catalog and board files give it).",
+    "description": "Lists an FPGA's package pins: the names a board's pin fields (pin, pins, tx, rx, header positions) may use, as board files and constraint files name them, such as 35 or B2. Only pins the FPGA's I/O can use are listed, in natural order (A2 before A10), each with its function where the FPGA tools' device database gives one (iCE40, Gowin and Xilinx). It reads the databases the place and route tools check pins against, from logix-core, which it downloads first if needed. Takes a catalog FPGA's ID (fpga_id, as get_catalog and board files give it).",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "GetFpgaPinsInput",
@@ -2753,7 +2753,7 @@
               "type": "string"
             },
             "function": {
-              "description": "What the pin is, as the device database names it, when it says:\nfor Gowin its I/O and functions (IOL5A/JTAGSEL_N/LPLL_T_IN), for\nXilinx its function (IO_L1P_T0_34, MGTPTXN1_216). Absent for iCE40\nand ECP5.",
+              "description": "What the pin is, when the device database says: for Gowin its I/O\nand functions as the database names them (IOL5A/JTAGSEL_N/LPLL_T_IN),\nfor Xilinx its function (IO_L1P_T0_34, MGTPTXN1_216). For iCE40,\nwhose database has no names, the engine's own: GBIN for a global\nbuffer input and PLL_PAD for a PLL's input pad, joined by /\n(GBIN/PLL_PAD); absent for other pins. Absent for ECP5.",
               "type": [
                 "string",
                 "null"

@@ -37,7 +37,7 @@ function gowinLimits(context) {
 
 // Says why the Wizard can't be used with this board, or null.
 function available(context) {
-  var f = context.family;
+  var f = context.fpga.family;
   if (f === "ice40" && context.fpga.nextpnr_device === "lp384") {
     return "The iCE40 LP384 has no PLL.";
   }
@@ -49,7 +49,7 @@ function available(context) {
 
 // The input frequencies a family's PLL takes, in MHz.
 function inputRange(context) {
-  var f = context.family;
+  var f = context.fpga.family;
   if (f === "ice40") return { min: ICE40.inMin, max: ICE40.inMax };
   if (f === "ecp5") return { min: ECP5.inMin, max: ECP5.inMax };
   if (f === "artix7" || f === "spartan7" || f === "zynq7000") return { min: XC7.inMin, max: XC7.inMax };
@@ -58,31 +58,53 @@ function inputRange(context) {
   return lim.cell === "PLLA" ? { min: lim.pfdMin, max: lim.pfdMax * 64 } : { min: 3, max: lim.pfdMax };
 }
 
+// The board's clocks, in its resources' order: each with its name, its
+// pin and its frequency.
+function clocks(context) {
+  var out = [];
+  var resources = context.board.resources || {};
+  for (var name in resources) {
+    var r = resources[name];
+    if (r.type === "clock") out.push({ name: name, pin: r.pin, mhz: r.mhz });
+  }
+  return out;
+}
+
+// Whether a pin is the iCE40 PLL's own input pin: its function in the
+// FPGA's pins (context.fpga_pins) includes PLL_PAD.
+function isPllPad(context, pin) {
+  var pins = context.fpga_pins || [];
+  for (var i = 0; i < pins.length; i++) {
+    if (pins[i].pin === pin) return (pins[i].function || "").split("/").indexOf("PLL_PAD") >= 0;
+  }
+  return false;
+}
+
 // The board's clock for the PLL: its first clock the PLL takes (the Arty
 // S7's first clock, 12 MHz, is too slow for its PLL), or its first clock;
 // null for a board without one.
 function boardClock(context) {
   var range = inputRange(context);
-  var clocks = context.board.clocks;
-  var clock = clocks[0] || null;
-  for (var i = clocks.length - 1; i >= 0; i--) {
-    if (range && clocks[i].mhz >= range.min && clocks[i].mhz <= range.max) clock = clocks[i];
+  var list = clocks(context);
+  var clock = list[0] || null;
+  for (var i = list.length - 1; i >= 0; i--) {
+    if (range && list[i].mhz >= range.min && list[i].mhz <= range.max) clock = list[i];
   }
   return clock;
 }
 
 // The form's starting values, from the board's clock. On iCE40, the PLL
-// type follows where that clock is wired (its pll_pad, which Logix Engine
-// works out from the FPGA's pins), never the net's name: SB_PLL40_PAD
-// builds only for a clock on the PLL's own pin, SB_PLL40_CORE only for one
-// on another pin.
+// type follows where that clock is wired (whether its pin is the PLL's own,
+// from the FPGA's pins), never the net's name: SB_PLL40_PAD builds only
+// for a clock on the PLL's own pin, SB_PLL40_CORE only for one on another
+// pin.
 function defaults(context) {
   var clock = boardClock(context);
   var values = {
     input_mhz: clock ? clock.mhz : 12,
     input_net: clock ? clock.name : "clk"
   };
-  if (context.family === "ice40") values.pll_cell = clock && clock.pll_pad ? "pad" : "core";
+  if (context.fpga.family === "ice40") values.pll_cell = clock && isPllPad(context, clock.pin) ? "pad" : "core";
   return values;
 }
 
@@ -471,7 +493,7 @@ function run(parameters, context) {
   if (inp === out) return { error: "The input and output nets must have different names." };
   if (out === "pll_locked" || inp === "pll_locked") return { error: "pll_locked is the PLL's locked net: give your nets other names." };
 
-  var f = context.family;
+  var f = context.fpga.family;
   // iCE40 only: the PLL cell, SB_PLL40_PAD or SB_PLL40_CORE.
   var c = { pad: parameters.pll_cell === "pad" };
 
