@@ -596,8 +596,6 @@ function run(parameters, context) {
     ].join("\n") + "\n";
   } else {
     var snippet = header.slice();
-    snippet = snippet.concat(comment("", ["Paste into the module that has " + inp + ".",
-      "Use " + out + " for your logic, and pll_locked to wait for it."]));
     snippet.push("wire " + out + ";", "wire pll_locked;");
     // A snippet sits inside a module: indent the cell's lines one level less.
     body.forEach(function (l) { snippet.push(l.indexOf(indent) === 0 ? l.substring(indent.length) : l); });
