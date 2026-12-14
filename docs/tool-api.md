@@ -1284,8 +1284,8 @@ Output (shortened):
       "version": 1,
       "available": true,
       "parameters": [
-        { "id": "input_mhz", "label": "Input clock", "type": "number", "unit": "MHz", "min": 1.0, "max": 1000.0, "default": 12 },
-        { "id": "output_mhz", "label": "Target clock", "type": "number", "unit": "MHz", "min": 1.0, "max": 1000.0, "default": 48 },
+        { "id": "input_mhz", "label": "Input", "type": "number", "unit": "MHz", "min": 1.0, "max": 1000.0, "default": 12 },
+        { "id": "output_mhz", "label": "Output", "type": "number", "unit": "MHz", "min": 1.0, "max": 1000.0, "default": 48 },
         { "id": "output_net", "label": "Output net", "type": "net", "default": "clk_pll" }
       ]
     }

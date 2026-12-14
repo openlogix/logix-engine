@@ -11,7 +11,7 @@
   "parameters": [
     {
       "id": "input_mhz",
-      "label": "Input clock",
+      "label": "Input",
       "type": "number",
       "unit": "MHz",
       "min": 1,
@@ -21,7 +21,7 @@
     },
     {
       "id": "output_mhz",
-      "label": "Target clock",
+      "label": "Output",
       "type": "number",
       "unit": "MHz",
       "min": 1,
