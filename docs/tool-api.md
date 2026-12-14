@@ -1360,7 +1360,7 @@ So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` i
 
 ```verilog
 // ---- Begin Open Logix Wizard ----
-// To change this code, open it in its Wizard again, with the values above.
+// To change this code, open it in its Wizard again, with the values below.
 // {
 //   "wizard": "pll",
 //   "version": 4,

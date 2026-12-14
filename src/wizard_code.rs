@@ -13,7 +13,7 @@
 //!
 //! ```text
 //! // ---- Begin Open Logix Wizard ----
-//! // To change this code, open it in its Wizard again, with the values above.
+//! // To change this code, open it in its Wizard again, with the values below.
 //! // {
 //! //   "wizard": "pll",
 //! //   "version": 1,
@@ -36,7 +36,7 @@ use sha2::{Digest, Sha256};
 use crate::wizards::Wizard;
 
 /// The line after the begin line, for people who open the file.
-const HINT: &str = "// To change this code, open it in its Wizard again, with the values above.";
+const HINT: &str = "// To change this code, open it in its Wizard again, with the values below.";
 
 /// The begin line run_wizard writes; BEGIN finds it.
 const BEGIN_LINE: &str = "// ---- Begin Open Logix Wizard ----";
