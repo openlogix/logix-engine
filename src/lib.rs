@@ -44,3 +44,4 @@ pub mod viewer;
 pub mod wave;
 pub mod wizard_code;
 pub mod wizards;
+pub mod wizards_file;

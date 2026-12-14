@@ -10,6 +10,7 @@ pub mod close_viewers;
 pub mod compare_boards;
 pub mod diagram;
 pub mod download_packages;
+pub mod edit_wizards_file;
 pub mod find_wizard_code;
 pub mod format;
 pub mod get_catalog;
@@ -209,6 +210,7 @@ pub fn all_definitions() -> Vec<Tool> {
         definition::<get_wizards::GetWizards>(),
         definition::<run_wizard::RunWizard>(),
         definition::<find_wizard_code::FindWizardCode>(),
+        definition::<edit_wizards_file::EditWizardsFile>(),
         definition::<lint::Lint>(),
         definition::<test::Test>(),
         definition::<simulate::Simulate>(),
@@ -322,6 +324,7 @@ pub async fn call(
     use compare_boards::CompareBoards;
     use diagram::Diagram;
     use download_packages::DownloadPackages;
+    use edit_wizards_file::EditWizardsFile;
     use find_wizard_code::FindWizardCode;
     use format::Format;
     use get_catalog::GetCatalog;
@@ -578,6 +581,16 @@ pub async fn call(
             with_commands(
                 match parse_input::<RunWizard>(arguments) {
                     Ok(input) => run_wizard::run(state, input, call).await,
+                    Err(e) => Err(e),
+                },
+                call,
+            ),
+        ),
+        EditWizardsFile::NAME => to_call_result(
+            display,
+            with_commands(
+                match parse_input::<EditWizardsFile>(arguments) {
+                    Ok(input) => edit_wizards_file::run(state, input, call).await,
                     Err(e) => Err(e),
                 },
                 call,
