@@ -31,6 +31,13 @@
       "help": "The frequency you want. The Wizard finds the closest the PLL can make."
     },
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "pll",
+      "help": "The module's name, and its file's (pll.v). Give each PLL of a project its own, such as pll_video."
+    },
+    {
       "id": "input_net",
       "label": "Input net",
       "type": "net",
@@ -43,13 +50,6 @@
       "type": "net",
       "default": "clk_pll",
       "help": "The net the PLL's new clock drives. The code declares it."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "pll",
-      "help": "The module's name, and its file's (pll.v). Give each PLL of a project its own, such as pll_video."
     },
     {
       "id": "pll_cell",
