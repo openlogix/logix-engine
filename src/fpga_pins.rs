@@ -120,17 +120,18 @@ fn ice40(oss: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolError> {
     let package = fpga.nextpnr_package.clone().unwrap_or_default();
     // The 4k devices are 8k dies; icebox names their packages with a :4k
     // suffix, which a catalog entry may leave out.
-    let pins = parsed.packages.get(&package).or_else(|| {
-        (!package.contains(':') && db == "8k")
-            .then(|| parsed.packages.get(&format!("{package}:4k")))
-            .flatten()
-    });
+    let package = if parsed.packages.contains_key(&package) || package.contains(':') || db != "8k" {
+        package
+    } else {
+        format!("{package}:4k")
+    };
+    let pins = parsed.packages.get(&package);
     Ok(pins
         .into_iter()
         .flatten()
         .map(|(pin, at)| FpgaPin {
             pin: pin.clone(),
-            function: parsed.function(at),
+            function: parsed.function(&package, at),
         })
         .collect())
 }
@@ -146,8 +147,11 @@ struct Ice40Db {
     /// The global buffer inputs (`.gbufpin x y z network`).
     gbin: Vec<Ice40Place>,
     /// The PLL pads, the I/Os a PLL takes its input from (`PLLOUT_A x y z`
-    /// in an `.extra_cell x y PLL` section).
-    pll_pads: Vec<Ice40Place>,
+    /// in an `.extra_cell x y PLL` section), each with the packages whose
+    /// PLL is locked (its `LOCKED` line, such as the HX1K's VQ100 and the
+    /// LP1K's CM36: Lattice turns it off there, and nextpnr can't place it,
+    /// so their pad is no PLL pad).
+    pll_pads: Vec<(Ice40Place, Vec<String>)>,
     /// Each package's pins (`.pins <package>`, lines `<pin> x y z`).
     packages: HashMap<String, Vec<(String, Ice40Place)>>,
 }
@@ -155,13 +159,18 @@ struct Ice40Db {
 impl Ice40Db {
     /// A pin's function, in the engine's own names, since icebox has none
     /// (docs/tool-api.md, get_fpga_pins): GBIN for a global buffer input,
-    /// PLL_PAD for a PLL pad, joined by / as Gowin's are.
-    fn function(&self, at: &Ice40Place) -> Option<String> {
+    /// PLL_PAD for the pad of a PLL the package doesn't lock, joined by /
+    /// as Gowin's are. `package` is the `.pins` section's name.
+    fn function(&self, package: &str, at: &Ice40Place) -> Option<String> {
         let mut names = Vec::new();
         if self.gbin.contains(at) {
             names.push("GBIN");
         }
-        if self.pll_pads.contains(at) {
+        if self
+            .pll_pads
+            .iter()
+            .any(|(pad, locked)| pad == at && !locked.iter().any(|l| l == package))
+        {
             names.push("PLL_PAD");
         }
         (!names.is_empty()).then(|| names.join("/"))
@@ -186,14 +195,28 @@ fn ice40_parse(text: &str) -> Ice40Db {
             on = match words.as_slice() {
                 [".pins", package, ..] => On::Pins(package.to_string()),
                 [".gbufpin", ..] => On::Gbuf,
-                [".extra_cell", _, _, "PLL", ..] => On::Pll,
+                [".extra_cell", _, _, "PLL", ..] => {
+                    db.pll_pads.push(Default::default());
+                    On::Pll
+                }
                 _ => On::Nothing,
             };
             continue;
         }
         match (&on, words.as_slice()) {
             (On::Gbuf, [x, y, z, _]) => db.gbin.push(place(x, y, z)),
-            (On::Pll, ["PLLOUT_A", x, y, z]) => db.pll_pads.push(place(x, y, z)),
+            // A PLL section's lines come in any order: its entry, pushed
+            // when the section starts, gets its pad and its locked packages.
+            (On::Pll, ["PLLOUT_A", x, y, z]) => {
+                if let Some(pll) = db.pll_pads.last_mut() {
+                    pll.0 = place(x, y, z);
+                }
+            }
+            (On::Pll, ["LOCKED", packages @ ..]) => {
+                if let Some(pll) = db.pll_pads.last_mut() {
+                    pll.1 = packages.iter().map(|p| p.to_string()).collect();
+                }
+            }
             (On::Pins(package), [pin, x, y, z, ..]) => db
                 .packages
                 .entry(package.clone())
@@ -667,17 +690,20 @@ mod tests {
     fn ice40_pins_and_functions() {
         let text = ".pins sg48\n2 8 0 0\n35 12 31 1\n37 13 31 0\n\n.pins tq144:4k\n1 0 1 0\n\
             .io_tile 1 0\n3 4\n.gbufpin\n12 31 1 7\n13 31 0 2\n.extra_cell 12 31 PLL\n\
-            BYPASS 15 31 fabout\nPLLOUT_A 12 31 1\nPLLOUT_B 13 31 0\n.extra_cell 0 0 WARMBOOT\n\
-            PLLOUT_A 1 1 1\n";
+            BYPASS 15 31 fabout\nPLLOUT_A 12 31 1\nPLLOUT_B 13 31 0\nLOCKED vq100 cm36\n\
+            .extra_cell 0 0 WARMBOOT\nPLLOUT_A 1 1 1\n.pins vq100\n33 12 31 1\n";
         let db = ice40_parse(text);
-        assert_eq!(db.packages.len(), 2);
+        assert_eq!(db.packages.len(), 3);
         assert_eq!(db.packages["tq144:4k"].len(), 1);
         let function = |pin: &str| {
             let (_, at) = db.packages["sg48"].iter().find(|(p, _)| p == pin).unwrap();
-            db.function(at)
+            db.function("sg48", at)
         };
         assert_eq!(function("35").as_deref(), Some("GBIN/PLL_PAD"));
         assert_eq!(function("37").as_deref(), Some("GBIN"));
         assert_eq!(function("2"), None);
+        // A package whose PLL is locked has no PLL pad.
+        let (_, at) = &db.packages["vq100"][0];
+        assert_eq!(db.function("vq100", at).as_deref(), Some("GBIN"));
     }
 }
