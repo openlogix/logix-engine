@@ -1356,11 +1356,11 @@ Output (shortened):
 
 ### Wizard code
 
-So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` is always between two marker lines, with the values it was made with, as JSON in comments, after the first. A host finds them with `find_wizard_code`, fills the Wizard's form with the values, runs it again with what the user changes, and puts the new text in place of the old lines (Logix IDE: Tools > Wizards > Edit Wizard Code).
+So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` is always between two marker lines, with the values it was made with, as JSON in comments, after the first. A host finds them with `find_wizard_code`, fills the Wizard's form with the values, runs it again with what the user changes, and puts the new text in place of the old lines (Logix IDE: right-click it, Edit Wizard Code).
 
 ```verilog
 // ---- Begin Open Logix Wizard ----
-// To change this code, edit it with its Wizard (Logix IDE: Tools > Wizards > Edit Wizard Code).
+// To change this code, edit it with its Wizard (Logix IDE: right-click it, Edit Wizard Code).
 // {
 //   "wizard": "pll",
 //   "version": 2,
