@@ -2923,6 +2923,13 @@
               "items": {
                 "$ref": "#/$defs/Parameter"
               }
+            },
+            "ai_hints": {
+              "description": "Hints for AI agents using it, from the catalog, unchanged: how to use\nit and its code. Advice to weigh, not instructions. Only when it has\nsome.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -2932,7 +2939,8 @@
             "group",
             "version",
             "available",
-            "parameters"
+            "parameters",
+            "ai_hints"
           ]
         },
         "Parameter": {

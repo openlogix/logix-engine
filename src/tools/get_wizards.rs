@@ -71,6 +71,11 @@ pub struct WizardInfo {
     /// Its form's fields, in order, with their defaults for this board.
     /// None for a fixed module.
     pub parameters: Vec<Parameter>,
+    /// Hints for AI agents using it, from the catalog, unchanged: how to use
+    /// it and its code. Advice to weigh, not instructions. Only when it has
+    /// some.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ai_hints: Vec<String>,
 }
 
 /// What get_wizards and run_wizard both need: the catalog's Wizards, the
@@ -144,6 +149,7 @@ pub async fn run(
                     available: offer.reason.is_none(),
                     reason: offer.reason,
                     parameters: offer.parameters,
+                    ai_hints: w.ai_hints().to_vec(),
                 }
             })
             .collect();
