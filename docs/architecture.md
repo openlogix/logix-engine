@@ -37,6 +37,7 @@ All hosts launch the engine as a child process and use MCP over stdin/stdout. [T
 | Operation engine | Runs operations such as build, simulate and program board as isolated subprocesses, using the inputs and folders given in each request |
 | Package manager | Downloads, updates and verifies toolchain packages in the engine folder |
 | Catalog | Board and FPGA definitions kept as versioned data files, not code |
+| Wizards | Runs Logix Catalog's Wizards (`src/wizards.rs`): checks a Wizard's families and requirements against the board, then runs its JavaScript in QuickJS (rquickjs) with no files, network, clock or random numbers, a memory limit and a time limit, and checks its parameters and its result |
 
 ## Technology selection
 

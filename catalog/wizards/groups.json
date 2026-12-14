@@ -1,0 +1,21 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-groups-v1.json",
+  "clocks": {
+    "name": "Clocks",
+    "description": "Make and manage clocks: other frequencies, clock enables."
+  },
+  "memory": {
+    "name": "Memory",
+    "description": "RAMs, ROMs and FIFOs built from the FPGA's memory blocks."
+  },
+  "io": {
+    "name": "I/O",
+    "description": "Inputs and outputs: buttons, LEDs, displays and the FPGA's I/O cells."
+  },
+  "communication": {
+    "name": "Communication",
+    "description": "Talk to other chips and computers: UART, SPI, I2C and more."
+  },
+  "math": {"name": "Math", "description": "Counters, multipliers and other arithmetic."},
+  "debug": {"name": "Debug", "description": "Help with seeing what a design does on the board."}
+}

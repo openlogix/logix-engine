@@ -1394,3 +1394,41 @@ async fn writes_the_waveform_pages_the_browser_tests_use() {
         }
     }
 }
+
+/// A design file without a `timescale gets 1 ns / 1 ps, whatever the
+/// FPGA's models set before it (iCE40's cells_sim.v sets 1 ps).
+#[tokio::test]
+async fn design_files_without_a_timescale_get_nanoseconds() {
+    let state = engine().await;
+    let (_tmp, src) = project();
+    std::fs::write(
+        src.join("late.v"),
+        "module late (output reg q = 1'b0);\n  initial #10 q = 1'b1;\nendmodule\n",
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("late_tb.v"),
+        r#"`timescale 1ns / 1ps
+module late_tb;
+  wire q;
+  late dut(.q(q));
+  initial begin
+    #9;
+    if (q !== 1'b0) $error("q is 1 at 9 ns");
+    #2;
+    if (q !== 1'b1) $error("q is 0 at 11 ns");
+    $finish;
+  end
+endmodule
+"#,
+    )
+    .unwrap();
+    let input = test_input(
+        &src,
+        json!({"source_files": ["late.v"], "testbench_files": ["late_tb.v"]}),
+    );
+    let out = test::run(&state, input, &call()).await.unwrap();
+    assert!(out.passed, "{out:#?}");
+    let output = &out.testbenches[0].output;
+    assert!(!output.contains("timescale"), "{output}");
+}

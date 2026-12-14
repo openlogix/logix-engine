@@ -18,7 +18,7 @@ impl EngineTool for GetFpgaPins {
         fields (pin, pins, tx, rx, header positions) may use, as board files and constraint \
         files name them, such as 35 or B2. Only pins the FPGA's I/O can use are listed, in \
         natural order (A2 before A10), each with its function where the FPGA tools' device \
-        database gives one (Gowin and Xilinx). It reads the databases the place and route \
+        database gives one (iCE40, Gowin and Xilinx). It reads the databases the place and route \
         tools check pins against, from logix-core, which it downloads first if needed. Takes \
         a catalog FPGA's ID (fpga_id, as get_catalog and board files give it).";
     const READ_ONLY: bool = true;

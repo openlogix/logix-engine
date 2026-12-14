@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.openlogix.org/schemas/logix-wizard-groups-v1.json",
+  "title": "Logix Catalog Wizard groups",
+  "description": "The groups of Logix Catalog's Wizards (github.com/openlogix/logix-catalog): wizards/groups.json, one level, by what the Wizards do. Keyed by the group's id, which a Wizard's group names.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "const": "https://www.openlogix.org/schemas/logix-wizard-groups-v1.json"
+    }
+  },
+  "required": [
+    "$schema"
+  ],
+  "propertyNames": {
+    "anyOf": [
+      {
+        "const": "$schema"
+      },
+      {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      }
+    ]
+  },
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Its name for people, such as Clocks."
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1,
+        "description": "One plain sentence saying what its Wizards do."
+      }
+    },
+    "required": [
+      "name",
+      "description"
+    ],
+    "additionalProperties": false
+  }
+}

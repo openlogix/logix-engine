@@ -10,16 +10,19 @@ pub mod close_viewers;
 pub mod compare_boards;
 pub mod diagram;
 pub mod download_packages;
+pub mod find_wizard_code;
 pub mod format;
 pub mod get_catalog;
 pub mod get_engine_info;
 pub mod get_fpga_pins;
+pub mod get_wizards;
 pub mod install_driver;
 pub mod lint;
 pub mod list_devices;
 pub mod list_nets;
 pub mod open_waveform;
 pub mod program_board;
+pub mod run_wizard;
 pub mod serial;
 pub mod simulate;
 pub mod test;
@@ -203,6 +206,9 @@ pub fn all_definitions() -> Vec<Tool> {
         definition::<get_catalog::GetCatalog>(),
         definition::<compare_boards::CompareBoards>(),
         definition::<get_fpga_pins::GetFpgaPins>(),
+        definition::<get_wizards::GetWizards>(),
+        definition::<run_wizard::RunWizard>(),
+        definition::<find_wizard_code::FindWizardCode>(),
         definition::<lint::Lint>(),
         definition::<test::Test>(),
         definition::<simulate::Simulate>(),
@@ -316,16 +322,19 @@ pub async fn call(
     use compare_boards::CompareBoards;
     use diagram::Diagram;
     use download_packages::DownloadPackages;
+    use find_wizard_code::FindWizardCode;
     use format::Format;
     use get_catalog::GetCatalog;
     use get_engine_info::GetEngineInfo;
     use get_fpga_pins::GetFpgaPins;
+    use get_wizards::GetWizards;
     use install_driver::InstallDriver;
     use lint::Lint;
     use list_devices::ListDevices;
     use list_nets::ListNets;
     use open_waveform::OpenWaveform;
     use program_board::ProgramBoard;
+    use run_wizard::RunWizard;
     use serial::{CloseSerial, OpenSerial, ReadSerial, WriteSerial};
     use simulate::Simulate;
     use test::Test;
@@ -549,6 +558,36 @@ pub async fn call(
             with_commands(
                 match parse_input::<GetFpgaPins>(arguments) {
                     Ok(input) => get_fpga_pins::run(state, input, call).await,
+                    Err(e) => Err(e),
+                },
+                call,
+            ),
+        ),
+        GetWizards::NAME => to_call_result(
+            display,
+            with_commands(
+                match parse_input::<GetWizards>(arguments) {
+                    Ok(input) => get_wizards::run(state, input, call).await,
+                    Err(e) => Err(e),
+                },
+                call,
+            ),
+        ),
+        RunWizard::NAME => to_call_result(
+            display,
+            with_commands(
+                match parse_input::<RunWizard>(arguments) {
+                    Ok(input) => run_wizard::run(state, input, call).await,
+                    Err(e) => Err(e),
+                },
+                call,
+            ),
+        ),
+        FindWizardCode::NAME => to_call_result(
+            display,
+            with_commands(
+                match parse_input::<FindWizardCode>(arguments) {
+                    Ok(input) => find_wizard_code::run(state, input, call).await,
                     Err(e) => Err(e),
                 },
                 call,

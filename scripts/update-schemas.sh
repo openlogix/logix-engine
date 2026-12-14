@@ -1,6 +1,7 @@
 #!/bin/bash
 # Regenerates schemas/tools.json, the published copy of the tool schemas,
-# and schemas/logix-debug-v1.json, the debug file's (debug.toml), from the code. Review the diff: once released, changes may only add tools
+# schemas/logix-debug-v1.json, the debug file's (debug.toml), and
+# schemas/logix-wizard-context-v1.json, the Wizard context, from the code. Review the diff: once released, changes may only add tools
 # or optional fields. (The board schema belongs to Logix Catalog.)
 
 set -euo pipefail

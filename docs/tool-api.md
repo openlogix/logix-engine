@@ -1,6 +1,6 @@
 # Tool API
 
-The Logix Engine is an MCP server that offers FPGA tools: lint, test, simulate, format, diagram, build, program a board, list devices, compare boards, list an FPGA's pins and more. This document describes those tools for the people who use them:
+The Logix Engine is an MCP server that offers FPGA tools: lint, test, simulate, format, diagram, build, program a board, list devices, compare boards, list an FPGA's pins, make Verilog with Wizards and more. This document describes those tools for the people who use them:
 
 - **AI agent users.** An AI agent connected to the Logix Engine reads the tool names, descriptions and schemas itself and decides which tools to call. You mostly need the concepts: boards and board variants, folders, testbenches, and what results and errors mean.
 - **Application developers.** A hardcoded client, such as the Logix IDE, launches the Logix Engine, calls its tools with JSON arguments over MCP and reads the JSON results. You need the full reference: every input and output field, the errors, and the progress and live output notifications.
@@ -579,6 +579,7 @@ These are the Logix Engine's guidelines for testbenches. The engine defines the 
 6. **Read data files relative to the source folder,** such as `$readmemh("data/rom.hex", rom)`. Testbenches run there.
 7. **`SYNTHESIZE` isn't defined in `test` and `simulate`,** so `` `ifdef SYNTHESIZE `` / `` `else `` selects the simulation code.
 8. **Name testbenches `<name>_tb.v` or `<name>_tb.sv`** and give them a `` `timescale ``. The engine doesn't need the names, since requests list the testbenches, but hosts that follow this naming find them that way.
+9. **Files without a `` `timescale `` get 1 ns / 1 ps.** The engine compiles a one-line file, `<testbench>.timescale.v` in the build folder, right after the FPGA's models, so a delay in a design file that sets no time unit, such as a simulated clock in a Wizard's code, means the same on every FPGA family. A file's own `` `timescale `` still wins, and passes on to the files after it, as Verilog says.
 
 **Example**
 
@@ -1210,7 +1211,7 @@ Only pins the FPGA's I/O can use are listed: power, ground and configuration-onl
 | --- | --- | --- |
 | `fpga_id` | string | The FPGA's ID, as given |
 | `part_number` | string | The vendor's part number, such as `ICE40UP5K-SG48` |
-| `pins` | list of objects | The package pins, in natural order (`A2` before `A10`), each with `pin` (its name) and, where the database gives one, `function` (what the pin is: for Gowin its I/O and functions, such as `IOL5A/JTAGSEL_N`; for Xilinx its function, such as `IO_L1P_T0_34`). iCE40 and ECP5 pins have no `function` |
+| `pins` | list of objects | The package pins, in natural order (`A2` before `A10`), each with `pin` (its name) and, where the database gives one, `function` (what the pin is: for iCE40 `GBIN` for a global buffer input and `PLL_PAD` for a PLL's input pin, joined by `/` when both apply, as `GBIN/PLL_PAD`; for Gowin its I/O and functions, such as `IOL5A/JTAGSEL_N`; for Xilinx its function, such as `IO_L1P_T0_34`). ECP5 pins have no `function` |
 
 **Errors:** a request error for an FPGA that isn't in the catalog. Setup errors when logix-core can't be downloaded or is damaged. Engine errors.
 
@@ -1228,7 +1229,202 @@ Output (shortened):
 {
   "fpga_id": "ice40up5k-sg48",
   "part_number": "ICE40UP5K-SG48",
-  "pins": [{"pin": "2"}, {"pin": "3"}, {"pin": "4"}, {"pin": "6"}, {"pin": "9"}, {"pin": "10"}]
+  "pins": [{"pin": "2"}, {"pin": "3"}, {"pin": "4"}, {"pin": "6"}, {"pin": "9"}, {"pin": "10"}, {"pin": "35", "function": "GBIN/PLL_PAD"}]
+}
+```
+
+## Wizards
+
+A *Wizard* makes Verilog from what the user chooses: a PLL from the input and output frequencies, say, or a fixed module with nothing to choose. Wizards are data in Logix Catalog (its `wizards/` folder and its docs' Wizards page), not engine code, so a new Wizard comes with a catalog release, like a new board, and works with any engine that has these tools. Each Wizard belongs to one group (such as Clocks) for a host's menus, and may work only on some FPGA families or boards, saying why it doesn't on the others.
+
+The engine gives the text and writes no files: a host shows it, copies it, or adds a file to the project the way its own project model does (Logix IDE: Tools > Wizards). A Wizard with parameters is a small JavaScript program that the engine runs in a sandbox (QuickJS, with no files, network, time or random numbers, a time limit and a memory limit), so the same parameters on the same board always give the same text.
+
+### Wizard context
+
+Every Wizard's script gets the same *Wizard context*, whatever the Wizard: one JSON object with what the engine knows about the board, so a Wizard needs nothing of its own in the engine. Its schema is [logix-wizard-context-v1.json](https://www.openlogix.org/schemas/logix-wizard-context-v1.json) (generated from the code, in this repo's `schemas/`), which its `$schema` names. The values people chose come to the script separately.
+
+- `board`: the board, a catalog board or a custom one, as `build` reads it, in the variant chosen: `id`, `name`, `fpga_id`, `custom` (`true` for a custom board), `variant`, `requires`, `resources` (by name, in the board's order) and `ai_hints`, as in the board file.
+- `fpga`: its FPGA's catalog entry, with `id`, `family`, `label` (for people) and `toolchain`.
+- `fpga_pins`: the FPGA's pins, as `get_fpga_pins` gives them (iCE40's `PLL_PAD` tells the PLL Wizard whether the board's clock is on the PLL's own pin).
+
+Version 1 only gains fields. A change that would break scripts gets version 2: a Wizard's `wizard.json` says the version it needs (`context`, 1 when absent), and an engine that doesn't give it shows the Wizard unavailable.
+
+### get_wizards tool
+
+Lists the Wizards for a board: their groups, each Wizard's parameters (a host's form fields) with their defaults for this board (such as the board's clock frequency), and whether it works on this board, with the reason when it doesn't. A host lists every Wizard, showing those that don't work grayed out with their reason, so people learn what exists. It reads the board as `build` does. It reads the FPGA's pins as `get_fpga_pins` does (logix-core, downloaded first if it's missing), for the Wizard context (below). A Wizard that needs a newer Wizard context than this engine gives is unavailable, with the reason "needs a newer Logix Engine".
+
+**Table 63.** get_wizards tool inputs
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `board` | string | Yes | The board's ID, as for `build` |
+| `board_variant` | object | No | The board variant, as for `build` |
+| `custom_boards_folder` | string | No | A folder of custom boards, as for `build` |
+
+**Table 64.** get_wizards tool outputs
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `groups` | list of objects | The groups that have Wizards, in order, for a menu: each with `id`, `name` (for people, such as `Clocks`) and `description` |
+| `wizards` | list of objects | The Wizards, by group (in the groups' order), then by name. Each has `id` (for `run_wizard`, such as `pll`), `name` (such as `PLL Wizard`), `description` (one line), `group` (its group's `id`), `version` (the version of its parameters, Wizard code below), `available` (whether it works on this board), `reason` (why not, for people; only when it doesn't) and `parameters` (below; empty for a fixed module) |
+
+Each parameter has `id`, `label` (the field's name for people), `type`, `default` (for this board), and where they apply `unit` (such as `MHz`), `help` (one line for people), `min` and `max` (for a number) and `choices` (for a choice: each with `value`, `label` and `help`). The types: `number`; `net` (a Verilog identifier, such as a net's name); `choice` (one of `choices`' values); `text` (one line); `boolean`. Later catalog releases may add types: a host shows a field of a type it doesn't know as a text field, or leaves it out so it takes its default. A Wizard's parameter may be for some of its FPGA families only (in its `wizard.json`, such as the PLL Wizard's PLL input, for iCE40 only): the list has only the board's own, and `run_wizard` ignores a value given for another family's, so code made for one board opens on another. A parameter may also have `shown_when`, an object whose keys name a choice parameter before it, each with the values it's shown for (the PLL Wizard's nets have `{"code": ["snippet"]}`, since a wrapper module's ports have their own names): a host hides the field when one fails, and `run_wizard` ignores its value and leaves it out of the code's marks.
+
+**Errors:** a request error for a board that isn't in the catalog or the custom boards. Setup errors when a package can't be downloaded or is damaged. A Wizard that is broken in the catalog is left out, with a note in the engine's log.
+
+**Example**
+
+Input:
+
+```json
+{ "board": "icesugar-1-5" }
+```
+
+Output (shortened):
+
+```json
+{
+  "groups": [{ "id": "clocks", "name": "Clocks", "description": "Make and manage clocks: other frequencies, clock enables." }],
+  "wizards": [
+    {
+      "id": "pll",
+      "name": "PLL Wizard",
+      "description": "Makes a clock of the frequency you want from the board's clock, with the FPGA's PLL (phase-locked loop).",
+      "group": "clocks",
+      "version": 1,
+      "available": true,
+      "parameters": [
+        { "id": "input_mhz", "label": "Input", "type": "number", "unit": "MHz", "min": 1.0, "max": 1000.0, "default": 12 },
+        { "id": "output_mhz", "label": "Output", "type": "number", "unit": "MHz", "min": 1.0, "max": 1000.0, "default": 48 },
+        { "id": "output_net", "label": "Output net", "type": "net", "default": "clk_pll" }
+      ]
+    }
+  ]
+}
+```
+
+### run_wizard tool
+
+Runs a Wizard for a board and returns its Verilog. Parameters left out take their defaults for the board, as `get_wizards` gives them. It writes no files.
+
+**Table 65.** run_wizard tool inputs
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `wizard` | string | Yes | The Wizard's `id`, as `get_wizards` gives it |
+| `board` | string | Yes | The board's ID, as for `build` |
+| `board_variant` | object | No | The board variant, as for `build` |
+| `custom_boards_folder` | string | No | A folder of custom boards, as for `build` |
+| `parameters` | object | No | The parameters' values, by `id`, such as `{"output_mhz": 48}` |
+
+**Table 66.** run_wizard tool outputs
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `text` | string | The Verilog: lines to paste into a module, or, with `file`, the whole file, between marker lines that hold the values it was made with (Wizard code, below) |
+| `file` | string | The suggested file name, such as `pll.v`, when `text` is a whole file; absent for lines to paste |
+| `instantiation` | string | With `file`: the lines that use its module, to paste where it's used |
+| `results` | list of objects | What the Wizard worked out, for people, such as the frequency a PLL really makes: each with `id`, `label`, `value` (a number or a string), where it applies `unit`, and `emphasize: true` when people should notice it, such as a frequency other than the one asked for (hosts show it emphasized) |
+| `warnings` | list of strings | Things the user should know, such as an input clock that isn't on the PLL's own pin |
+
+**Errors:** request errors for an unknown Wizard, an unknown parameter, a value that doesn't fit its parameter (out of range, not a Verilog identifier, not one of the choices), a Wizard that doesn't work on this board (with its reason), and a Wizard that can't make what was asked, saying why (such as a frequency the PLL can't reach). An engine error when the Wizard's program fails or runs too long. Setup errors as for `get_wizards`.
+
+**Example**
+
+Input:
+
+```json
+{ "wizard": "pll", "board": "icesugar-1-5", "parameters": { "output_mhz": 48 } }
+```
+
+Output (shortened):
+
+```json
+{
+  "text": "// ---- Open Logix PLL Wizard: begin ----\n...\n// 12 MHz in, 48 MHz wanted, 48 MHz out.\n...\nwire clk_pll;\nwire pll_locked;\n`ifdef SYNTHESIZE\n  SB_PLL40_PAD #(\n ...",
+  "results": [
+    { "id": "output_mhz", "label": "Frequency", "value": 48, "unit": "MHz" },
+    { "id": "error", "label": "Error", "value": 0, "unit": "%" },
+    { "id": "vco_mhz", "label": "VCO", "value": 768, "unit": "MHz" }
+  ]
+}
+```
+
+### Wizard code
+
+So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` is always between two marker lines, with the values it was made with, as JSON in comments, after the first. A host finds them with `find_wizard_code`, fills the Wizard's form with the values, runs it again with what the user changes, and puts the new text in place of the old lines (Logix IDE: Tools > Wizards > Edit Wizard Code).
+
+```verilog
+// ---- Open Logix PLL Wizard: begin ----
+// To change this code, edit it with its Wizard (Logix IDE: Tools > Wizards > Edit Wizard Code).
+// {
+//   "wizard": "pll",
+//   "version": 1,
+//   "parameters": {
+//     "input_mhz": 12,
+//     "output_mhz": 48,
+//     "code": "snippet",
+//     "input_net": "clk",
+//     "output_net": "clk_pll",
+//     "simulation": "bypass"
+//   }
+// }
+// 12 MHz in, 48 MHz wanted, 48 MHz out.
+// ...
+wire clk_pll;
+// ...
+// ---- Open Logix PLL Wizard: end (#3f9a) ----
+```
+
+- The begin and end lines name the Wizard as people know it (its `name`); `wizard` is its `id`. The values are the JSON object from the `// {` line to the `// }` line, each line's `// ` left out.
+- `version` is the version of the Wizard's parameters (its `wizard.json`'s, Logix Catalog's Wizards page): it goes up when a parameter is renamed or its values change meaning, so a host can tell values from an older version. `parameters` has every parameter's value, defaults included, in the form's order; a fixed module has none.
+- The end line has a checksum, the first four hex digits of the SHA-256 of the lines between the values and the end line, each trimmed of spaces and tabs on both sides, joined by `\n`. It tells code changed by hand (`find_wizard_code`'s `edited`); indenting the block, line endings and the values themselves don't count as changes.
+- `instantiation` has no markers: it's how to use the module, and it doesn't change with its parameters.
+
+### find_wizard_code tool
+
+Finds the code Wizards made in a file's text (Wizard code, above). It only reads the text it's given: no board and no files, so a host can call it on the text in its editor.
+
+**Table 67.** find_wizard_code tool inputs
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `text` | string | Yes | The file's text |
+
+**Table 68.** find_wizard_code tool outputs
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `blocks` | list of objects | Every Wizard's code in the text, in order; empty when there's none. Each has `wizard` (its `id`, for `run_wizard`), `name` (from the begin line), `version`, `parameters` (the values, by `id`), `first_line` and `last_line` (the begin and end lines, counted from 1), `indent` (the spaces or tabs before the begin line), `edited` (true when the code changed after the Wizard made it) and, for a block that can't be opened in its Wizard, `problem` (why, for people, such as a missing end line or values that aren't JSON) |
+
+To change a block: call `run_wizard` with its `wizard` and its `parameters`, changed as the user wants, then replace lines `first_line` to `last_line`, both included, with the new `text`, each line led by `indent`. When `edited` is true, ask the user first: the changes made by hand are lost. When the Wizard's current `version` (from `get_wizards`) differs from the block's, use the values whose parameters still exist, with the defaults for the rest, and tell the user to check them. Parameters the Wizard no longer has are left out, since `run_wizard` refuses them.
+
+**Errors:** none for the text itself: what can't be read is a block's `problem`.
+
+**Example**
+
+Input:
+
+```json
+{ "text": "module top (input clk);\n// ---- Open Logix PLL Wizard: begin ----\n...\n// ---- Open Logix PLL Wizard: end (#3f9a) ----\nendmodule\n" }
+```
+
+Output:
+
+```json
+{
+  "blocks": [
+    {
+      "wizard": "pll",
+      "name": "PLL Wizard",
+      "version": 1,
+      "parameters": { "input_mhz": 12, "output_mhz": 48, "code": "snippet", "input_net": "clk", "output_net": "clk_pll", "simulation": "bypass" },
+      "first_line": 2,
+      "last_line": 44,
+      "indent": "",
+      "edited": false
+    }
+  ]
 }
 ```
 

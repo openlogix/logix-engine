@@ -9,7 +9,7 @@
       "args": "-d ${VID}:${PID} -p ${USB_PATH} -a 0 -D ${BITSTREAM}",
       "usb": {"vid": "1d50", "pid": "6146", "product_regex": "^Soan Papdi.*"},
       "tested": true,
-      "user_notes": "Programming through the USB bootloader needs the board in its bootloader (DFU) mode; on many boards, hold its button while plugging it in. Its USB filter also matches the Soan-Papdi-Mini."
+      "user_notes": "Programming through the DFU bootloader needs the board in its bootloader mode; on many boards, hold its button while plugging it in. Its USB filter also matches the Soan-Papdi-Mini."
     }
   ],
   "resources": {

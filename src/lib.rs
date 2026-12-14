@@ -42,3 +42,5 @@ pub mod unknown_fields;
 pub mod versions;
 pub mod viewer;
 pub mod wave;
+pub mod wizard_code;
+pub mod wizards;

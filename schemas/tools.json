@@ -2701,7 +2701,7 @@
   },
   {
     "name": "get_fpga_pins",
-    "description": "Lists an FPGA's package pins: the names a board's pin fields (pin, pins, tx, rx, header positions) may use, as board files and constraint files name them, such as 35 or B2. Only pins the FPGA's I/O can use are listed, in natural order (A2 before A10), each with its function where the FPGA tools' device database gives one (Gowin and Xilinx). It reads the databases the place and route tools check pins against, from logix-core, which it downloads first if needed. Takes a catalog FPGA's ID (fpga_id, as get_catalog and board files give it).",
+    "description": "Lists an FPGA's package pins: the names a board's pin fields (pin, pins, tx, rx, header positions) may use, as board files and constraint files name them, such as 35 or B2. Only pins the FPGA's I/O can use are listed, in natural order (A2 before A10), each with its function where the FPGA tools' device database gives one (iCE40, Gowin and Xilinx). It reads the databases the place and route tools check pins against, from logix-core, which it downloads first if needed. Takes a catalog FPGA's ID (fpga_id, as get_catalog and board files give it).",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "GetFpgaPinsInput",
@@ -2753,7 +2753,7 @@
               "type": "string"
             },
             "function": {
-              "description": "What the pin is, as the device database names it, when it says:\nfor Gowin its I/O and functions (IOL5A/JTAGSEL_N/LPLL_T_IN), for\nXilinx its function (IO_L1P_T0_34, MGTPTXN1_216). Absent for iCE40\nand ECP5.",
+              "description": "What the pin is, when the device database says: for Gowin its I/O\nand functions as the database names them (IOL5A/JTAGSEL_N/LPLL_T_IN),\nfor Xilinx its function (IO_L1P_T0_34, MGTPTXN1_216). For iCE40,\nwhose database has no names, the engine's own: GBIN for a global\nbuffer input and PLL_PAD for a PLL's input pad, joined by /\n(GBIN/PLL_PAD); absent for other pins. Absent for ECP5.",
               "type": [
                 "string",
                 "null"
@@ -2762,6 +2762,532 @@
           },
           "required": [
             "pin"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_wizards",
+    "description": "Lists the Wizards for a board: each makes a Verilog module, or lines to paste, from what the user chooses, such as a PLL from the input and output frequencies. Gives each Wizard's group (such as Clocks), its parameters (the form's fields, with their defaults for this board, such as the board's clock frequency) and whether it works on this board, with the reason when it doesn't (such as a family without a PLL). Run one with run_wizard. Wizards come with the catalog, so new ones arrive with catalog updates.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "GetWizardsInput",
+      "type": "object",
+      "properties": {
+        "board": {
+          "description": "The target board's ID, as for build.",
+          "type": "string"
+        },
+        "board_variant": {
+          "description": "The board variant, as for build.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VariantChoice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "custom_boards_folder": {
+          "description": "A folder of custom boards, as for build.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "board"
+      ],
+      "$defs": {
+        "VariantChoice": {
+          "description": "A board variant in a request: some or all of a selector's values, such\nas {\"memory\": \"ram\"}. The board's first variant with these values is\nused, so {} means its first variant, its default.",
+          "type": "object",
+          "properties": {
+            "connection": {
+              "description": "The connection, such as usb or ft232h. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "memory": {
+              "description": "The memory, flash or ram. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "GetWizardsOutput",
+      "type": "object",
+      "properties": {
+        "groups": {
+          "description": "The groups that have Wizards, in order, for a menu.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Group"
+          }
+        },
+        "wizards": {
+          "description": "The Wizards, by group (in the groups' order), then by name.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WizardInfo"
+          }
+        }
+      },
+      "required": [
+        "groups",
+        "wizards"
+      ],
+      "$defs": {
+        "Group": {
+          "description": "A group of Wizards, by what they do, such as Clocks.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "The group's ID, such as clocks.",
+              "type": "string"
+            },
+            "name": {
+              "description": "Its name for people, such as Clocks.",
+              "type": "string"
+            },
+            "description": {
+              "description": "One line saying what its Wizards do.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description"
+          ]
+        },
+        "WizardInfo": {
+          "description": "One Wizard, for this board.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Its ID, for run_wizard, such as pll.",
+              "type": "string"
+            },
+            "name": {
+              "description": "Its name for people, such as PLL Wizard.",
+              "type": "string"
+            },
+            "description": {
+              "description": "One line saying what it makes.",
+              "type": "string"
+            },
+            "group": {
+              "description": "Its group's ID.",
+              "type": "string"
+            },
+            "version": {
+              "description": "The version of its parameters, which goes up when one is renamed or\nchanges meaning (find_wizard_code gives each block's).",
+              "type": "integer",
+              "minimum": 0
+            },
+            "available": {
+              "description": "Whether it works on this board. A host shows the others grayed out,\nwith the reason.",
+              "type": "boolean"
+            },
+            "reason": {
+              "description": "Why it doesn't work on this board, for people.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "parameters": {
+              "description": "Its form's fields, in order, with their defaults for this board.\nNone for a fixed module.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Parameter"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description",
+            "group",
+            "version",
+            "available",
+            "parameters"
+          ]
+        },
+        "Parameter": {
+          "description": "One field of a Wizard's form, as `wizard.json` gives it.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Its key in run_wizard's parameters.",
+              "type": "string"
+            },
+            "label": {
+              "description": "Its label in the form.",
+              "type": "string"
+            },
+            "type": {
+              "description": "number: a number; net: a Verilog name; choice: one of choices; text:\none line of text; boolean: true or false.",
+              "type": "string"
+            },
+            "unit": {
+              "description": "The number's unit, such as MHz.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "min": {
+              "description": "The smallest number allowed.",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "max": {
+              "description": "The largest number allowed.",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "default": {
+              "description": "Its starting value for this board: wizard.json's, or a better one\nthe Wizard gives for the board (such as the board's clock)."
+            },
+            "choices": {
+              "description": "A choice's options, in order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Choice"
+              }
+            },
+            "help": {
+              "description": "A short help line.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shown_when": {
+              "description": "When it's in the form: each key names a choice parameter before it,\nwith the values it's shown for. Hosts hide it otherwise, and\nrun_wizard leaves its value out of what the script gets and of the\ncode's marks.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "type",
+            "default"
+          ]
+        },
+        "Choice": {
+          "description": "One option of a choice parameter.",
+          "type": "object",
+          "properties": {
+            "value": {
+              "description": "The value run_wizard takes.",
+              "type": "string"
+            },
+            "label": {
+              "description": "Its label in the form.",
+              "type": "string"
+            },
+            "help": {
+              "description": "A short help line.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "label"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "run_wizard",
+    "description": "Runs a Wizard (get_wizards) for a board and returns the Verilog it makes: text, either lines to paste into a module or, with file, a whole file such as pll.v, then instantiation (how to use that file's module), what it worked out (results, such as the frequency a PLL really makes and its error) and warnings for the user. Parameters left out take their defaults for the board, as get_wizards gives them. It writes no files: the caller puts the text where it belongs. The text is between marker lines that hold the values it was made with, so find_wizard_code can open it in its Wizard again: keep them. A parameter that doesn't fit, or a Wizard that can't make what was asked (a frequency the PLL can't reach), is a request error saying why.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "RunWizardInput",
+      "type": "object",
+      "properties": {
+        "wizard": {
+          "description": "The Wizard's ID, as get_wizards gives it, such as pll.",
+          "type": "string"
+        },
+        "board": {
+          "description": "The target board's ID, as for build.",
+          "type": "string"
+        },
+        "board_variant": {
+          "description": "The board variant, as for build.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VariantChoice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "custom_boards_folder": {
+          "description": "A folder of custom boards, as for build.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "parameters": {
+          "description": "The parameters' values, by ID, such as {\"output_mhz\": 48}. Those left\nout take their defaults for the board.",
+          "type": "object",
+          "additionalProperties": true,
+          "default": {}
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "wizard",
+        "board"
+      ],
+      "$defs": {
+        "VariantChoice": {
+          "description": "A board variant in a request: some or all of a selector's values, such\nas {\"memory\": \"ram\"}. The board's first variant with these values is\nused, so {} means its first variant, its default.",
+          "type": "object",
+          "properties": {
+            "connection": {
+              "description": "The connection, such as usb or ft232h. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "memory": {
+              "description": "The memory, flash or ram. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Output",
+      "description": "What run_wizard returns from a Wizard.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The Verilog: lines to paste, or a whole file (with file).",
+          "type": "string"
+        },
+        "file": {
+          "description": "The file name text is meant for, such as pll.v, when it's a file.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instantiation": {
+          "description": "How to use the file's module: lines to paste where it's needed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "results": {
+          "description": "What the Wizard worked out, such as the frequency the PLL really\nmakes, in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WizardResult"
+          }
+        },
+        "warnings": {
+          "description": "Lines the user should read, such as a frequency outside the PLL's\nrange.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "$defs": {
+        "WizardResult": {
+          "description": "One thing a Wizard worked out.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Its ID, such as output_mhz.",
+              "type": "string"
+            },
+            "label": {
+              "description": "Its label for people, such as \"Frequency\".",
+              "type": "string"
+            },
+            "value": {
+              "description": "Its value: a number or a text."
+            },
+            "unit": {
+              "description": "Its unit, such as MHz.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "emphasize": {
+              "description": "True when people should notice it, such as a frequency other than\nthe one asked for: hosts show it emphasized.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "value"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "find_wizard_code",
+    "description": "Finds the code Wizards made (run_wizard) in a file's text: each block between its \"// ---- Open Logix <Wizard>: begin ----\" and end lines, with the Wizard's ID, the version of its parameters and the values the code was made with, its first and last lines, and whether it was changed by hand since (edited). To change a block: run_wizard with its Wizard and values (changed as wanted), then replace first_line to last_line with the new text; when edited is true, ask the user first, since the changes are lost. A block that can't be read says why (problem). It only reads the text given.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "FindWizardCodeInput",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The file's text, such as a Verilog file's.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ]
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "FindWizardCodeOutput",
+      "type": "object",
+      "properties": {
+        "blocks": {
+          "description": "Every Wizard's code in the text, in order (empty when there's none).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WizardCode"
+          }
+        }
+      },
+      "required": [
+        "blocks"
+      ],
+      "$defs": {
+        "WizardCode": {
+          "description": "One Wizard's code found in a text.",
+          "type": "object",
+          "properties": {
+            "wizard": {
+              "description": "The Wizard's ID, such as pll: run_wizard's wizard. Empty when its\nvalues can't be read (problem).",
+              "type": "string"
+            },
+            "name": {
+              "description": "The Wizard's name, from the begin line, such as PLL Wizard.",
+              "type": "string"
+            },
+            "version": {
+              "description": "The version of the Wizard's parameters the code was made with\n(get_wizards gives the current one).",
+              "type": "integer",
+              "minimum": 0
+            },
+            "parameters": {
+              "description": "The parameters' values the code was made with, by ID, for\nrun_wizard.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "first_line": {
+              "description": "Its begin line, counted from 1.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "last_line": {
+              "description": "Its end line, counted from 1: replace first_line to last_line,\nboth included, with run_wizard's text to make it again.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "indent": {
+              "description": "The spaces or tabs before the begin line: put them before each\nline of the new text so it lines up as the old one did.",
+              "type": "string"
+            },
+            "edited": {
+              "description": "True when the code was changed after the Wizard made it (its\nchecksum doesn't match): making it again loses those changes, so\nask first.",
+              "type": "boolean"
+            },
+            "problem": {
+              "description": "Why the block can't be opened in its Wizard, such as values that\naren't JSON or a missing end line. The other fields are then only\nwhat could be read.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "wizard",
+            "name",
+            "version",
+            "parameters",
+            "first_line",
+            "last_line",
+            "indent",
+            "edited"
           ]
         }
       }

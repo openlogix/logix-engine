@@ -27,6 +27,7 @@
       "green": "39",
       "blue": "41",
       "active": "low",
+      "ultra_bright": true,
       "source": {
         "kind": "hardware",
         "ref": "Pin test on a real iCESugar v1.5, 2026-11-22; github.com/wuxx/icesugar/issues/65"
