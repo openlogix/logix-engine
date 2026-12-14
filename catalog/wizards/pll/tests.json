@@ -10,12 +10,12 @@
         "emphasized": [],
         "contains": [
           "SB_PLL40_PAD #(",
-          ".DIVR            (4'd0)",
-          ".DIVF            (7'd63)",
-          ".DIVQ            (3'd4)",
-          ".FILTER_RANGE    (3'd1)",
+          ".DIVR        (4'd0)",
+          ".DIVF        (7'd63)",
+          ".DIVQ        (3'd4)",
+          ".FILTER_RANGE(3'd1)",
           ".PACKAGEPIN",
-          ".EXTFEEDBACK     ()",
+          ".EXTFEEDBACK    ()",
           "assign clk_out = clk_in;"
         ],
         "lacks": ["Default parameters", "FEEDBACK_PATH"]
@@ -29,9 +29,9 @@
         "results": {"output_mhz": 36},
         "contains": [
           "SB_PLL40_CORE #(",
-          ".DIVR            (4'd0)",
-          ".DIVF            (7'd47)",
-          ".DIVQ            (3'd4)",
+          ".DIVR        (4'd0)",
+          ".DIVF        (7'd47)",
+          ".DIVQ        (3'd4)",
           ".REFERENCECLK"
         ]
       }
@@ -72,7 +72,7 @@
       "parameters": {"output_mhz": 48, "input_net": "clk_ext"},
       "expect": {
         "results": {"output_mhz": 48},
-        "contains": ["SB_PLL40_PAD #(", ".PACKAGEPIN      (clk_in)", ".clk_in (clk_ext)"],
+        "contains": ["SB_PLL40_PAD #(", ".PACKAGEPIN     (clk_in)", ".clk_in (clk_ext)"],
         "lacks": ["Warning"]
       }
     },
@@ -96,9 +96,9 @@
         "contains": [
           "`timescale 1ns / 1ps",
           "module pll",
-          ".DIVR            (4'd0)",
-          ".DIVF            (7'd79)",
-          ".DIVQ            (3'd5)",
+          ".DIVR        (4'd0)",
+          ".DIVF        (7'd79)",
+          ".DIVQ        (3'd5)",
           "pll pll_i ("
         ],
         "file": "pll.v"
@@ -114,10 +114,10 @@
         "results": {"output_mhz": 100.5},
         "emphasized": ["output_mhz", "error"],
         "contains": [
-          ".DIVR            (4'd0)",
-          ".DIVF            (7'd66)",
-          ".DIVQ            (3'd3)",
-          ".FILTER_RANGE    (3'd1)"
+          ".DIVR        (4'd0)",
+          ".DIVF        (7'd66)",
+          ".DIVQ        (3'd3)",
+          ".FILTER_RANGE(3'd1)"
         ]
       }
     },
@@ -143,10 +143,10 @@
         "results": {"output_mhz": 100},
         "contains": [
           "EHXPLLL #(",
-          ".CLKI_DIV     (1)",
-          ".CLKFB_DIV    (4)",
-          ".CLKOP_DIV    (6)",
-          ".CLKOP_CPHASE (2)"
+          ".CLKI_DIV    (1)",
+          ".CLKFB_DIV   (4)",
+          ".CLKOP_DIV   (6)",
+          ".CLKOP_CPHASE(2)"
         ]
       }
     },
@@ -157,10 +157,10 @@
       "expect": {
         "results": {"output_mhz": 7.142857},
         "contains": [
-          ".CLKI_DIV     (7)",
-          ".CLKFB_DIV    (2)",
-          ".CLKOP_DIV    (85)",
-          ".CLKOP_CPHASE (42)",
+          ".CLKI_DIV    (7)",
+          ".CLKFB_DIV   (2)",
+          ".CLKOP_DIV   (85)",
+          ".CLKOP_CPHASE(42)",
           "outside the PLL's range"
         ]
       }
@@ -171,7 +171,7 @@
       "parameters": {"output_mhz": 48},
       "expect": {
         "results": {"output_mhz": 48},
-        "contains": ["rPLL #(", ".IDIV_SEL  (0)", ".FBDIV_SEL (1)", ".ODIV_SEL  (16)"]
+        "contains": ["rPLL #(", ".IDIV_SEL (0)", ".FBDIV_SEL(1)", ".ODIV_SEL (16)"]
       }
     },
     {
@@ -180,7 +180,7 @@
       "parameters": {"output_mhz": 48},
       "expect": {
         "results": {"output_mhz": 48},
-        "contains": [".IDIV_SEL  (8)", ".FBDIV_SEL (15)", ".ODIV_SEL  (16)"]
+        "contains": [".IDIV_SEL (8)", ".FBDIV_SEL(15)", ".ODIV_SEL (16)"]
       }
     },
     {
@@ -189,7 +189,7 @@
       "parameters": {"output_mhz": 48},
       "expect": {
         "results": {"output_mhz": 48},
-        "contains": ["PLLVR #(", ".IDIV_SEL  (8)", ".FBDIV_SEL (15)", ".ODIV_SEL  (16)", ".VREN"]
+        "contains": ["PLLVR #(", ".IDIV_SEL (8)", ".FBDIV_SEL(15)", ".ODIV_SEL (16)", ".VREN"]
       }
     },
     {
@@ -198,7 +198,7 @@
       "parameters": {"output_mhz": 48},
       "expect": {
         "results": {"output_mhz": 48},
-        "contains": ["module pll", ".IDIV_SEL  (8)", ".FBDIV_SEL (15)", ".ODIV_SEL  (16)"],
+        "contains": ["module pll", ".IDIV_SEL (8)", ".FBDIV_SEL(15)", ".ODIV_SEL (16)"],
         "file": "pll.v"
       }
     },
@@ -208,7 +208,7 @@
       "parameters": {"output_mhz": 100},
       "expect": {
         "results": {"output_mhz": 100.285714},
-        "contains": [".IDIV_SEL  (6)", ".FBDIV_SEL (25)", ".ODIV_SEL  (8)"]
+        "contains": [".IDIV_SEL (6)", ".FBDIV_SEL(25)", ".ODIV_SEL (8)"]
       }
     },
     {
@@ -217,7 +217,7 @@
       "parameters": {"output_mhz": 74.25},
       "expect": {
         "results": {"output_mhz": 74.25},
-        "contains": [".IDIV_SEL  (3)", ".FBDIV_SEL (10)", ".ODIV_SEL  (8)"]
+        "contains": [".IDIV_SEL (3)", ".FBDIV_SEL(10)", ".ODIV_SEL (8)"]
       }
     },
     {
@@ -230,10 +230,10 @@
         "results": {"output_mhz": 48},
         "contains": [
           "PLLA #(",
-          ".IDIV_SEL      (1)",
-          ".FBDIV_SEL     (1)",
-          ".MDIV_SEL      (24)",
-          ".ODIV0_SEL     (25)"
+          ".IDIV_SEL (1)",
+          ".FBDIV_SEL(1)",
+          ".MDIV_SEL (24)",
+          ".ODIV0_SEL(25)"
         ]
       }
     },
@@ -245,9 +245,9 @@
         "results": {"output_mhz": 48},
         "contains": [
           "PLLE2_BASE #(",
-          ".DIVCLK_DIVIDE  (1)",
-          ".CLKFBOUT_MULT  (12)",
-          ".CLKOUT0_DIVIDE (25)",
+          ".DIVCLK_DIVIDE (1)",
+          ".CLKFBOUT_MULT (12)",
+          ".CLKOUT0_DIVIDE(25)",
           "BUFG",
           "clk100mhz"
         ]
@@ -260,9 +260,9 @@
       "expect": {
         "results": {"output_mhz": 148.571429},
         "contains": [
-          ".DIVCLK_DIVIDE  (5)",
-          ".CLKFBOUT_MULT  (52)",
-          ".CLKOUT0_DIVIDE (7)",
+          ".DIVCLK_DIVIDE (5)",
+          ".CLKFBOUT_MULT (52)",
+          ".CLKOUT0_DIVIDE(7)",
           "`timescale 1ns / 1ps"
         ],
         "file": "pll.v"
@@ -272,7 +272,7 @@
       "name": "Spartan-7, the default clock is the one the PLL takes",
       "board": "arty-s7-50",
       "parameters": {"output_mhz": 48},
-      "expect": {"results": {"output_mhz": 48}, "contains": ["clk100mhz", ".CLKOUT0_DIVIDE (25)"]}
+      "expect": {"results": {"output_mhz": 48}, "contains": ["clk100mhz", ".CLKOUT0_DIVIDE(25)"]}
     },
     {
       "name": "Spartan-7, a clock too slow for the PLL",
@@ -286,7 +286,7 @@
       "parameters": {"output_mhz": 50, "simulation": "none"},
       "expect": {
         "results": {"output_mhz": 50},
-        "contains": [".DIVCLK_DIVIDE  (1)", ".CLKFBOUT_MULT  (12)", ".CLKOUT0_DIVIDE (30)"]
+        "contains": [".DIVCLK_DIVIDE (1)", ".CLKFBOUT_MULT (12)", ".CLKOUT0_DIVIDE(30)"]
       }
     },
     {

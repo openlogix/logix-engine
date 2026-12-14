@@ -151,25 +151,27 @@ function pad(s, n) { while (s.length < n) s += " "; return s; }
 // the cell's defaults are left out: that's no warning.
 function empty(names) { return names.map(function (n) { return [n, ""]; }); }
 
-// One cell's instantiation, aligned as Verible formats it:
-// groups of parameters and ports, each group led by its comment.
+// One cell's instantiation, formatted as Logix IDE's Format (Verible's
+// defaults) formats it, so Format changes nothing: groups of parameters
+// and ports, each group led by its comment, the parameters and the ports
+// each aligned on their longest name.
 function instance(indent, cell, name, paramGroups, portGroups) {
   var lines = [];
-  var all = [];
-  paramGroups.concat(portGroups).forEach(function (g) { all = all.concat(g.items); });
-  var width = 0;
-  all.forEach(function (it) { if (it[0].length > width) width = it[0].length; });
   function group(groups) {
     var out = [];
     var items = 0;
-    groups.forEach(function (g) { items += g.items.length; });
+    var width = 0;
+    groups.forEach(function (g) {
+      items += g.items.length;
+      g.items.forEach(function (it) { if (it[0].length > width) width = it[0].length; });
+    });
     var n = 0;
     groups.forEach(function (g) {
       if (!g.items.length) return;
       if (g.comment) out.push(indent + "    // " + g.comment);
       g.items.forEach(function (it) {
         n++;
-        out.push(indent + "    ." + pad(it[0], width) + " (" + it[1] + ")" + (n < items ? "," : ""));
+        out.push(indent + "    ." + pad(it[0], width) + "(" + it[1] + ")" + (n < items ? "," : ""));
       });
     });
     return out;
@@ -512,7 +514,8 @@ function run(parameters, context) {
   var cout = "clk_out";
   var clocked = "locked";
   var indent = "  ";
-  var inner = sim === "none" ? indent : indent + "  ";
+  // Verible indents the code under `ifdef as the module's own.
+  var inner = indent;
 
   var s, made, lim, limits;
   if (f === "ice40") {
@@ -569,7 +572,8 @@ function run(parameters, context) {
   function simLines(ind) {
     if (sim === "bypass") {
       return comment(ind, ["In simulation the PLL is bypassed: its output is its input,", "and it's always locked."]).concat([
-        ind + "assign " + cout + " = " + cin + ";", ind + "assign " + clocked + " = 1'b1;"]);
+        ind + "assign " + pad(cout, clocked.length) + " = " + cin + ";",
+        ind + "assign " + pad(clocked, cout.length) + " = 1'b1;"]);
     }
     var lines = comment(ind, ["In simulation the output is an ideal " + fmt(s.out, 6) + " MHz clock,",
       "locked after 8 input clocks."]).concat([
@@ -586,15 +590,15 @@ function run(parameters, context) {
       ind + "  #" + halfNs + "ns;",
       ind + "  pll_sim_clk = pll_sim_locked ? !pll_sim_clk : 1'b0;",
       ind + "end",
-      ind + "assign " + cout + " = pll_sim_clk;",
-      ind + "assign " + clocked + " = pll_sim_locked;"
+      ind + "assign " + pad(cout, clocked.length) + " = pll_sim_clk;",
+      ind + "assign " + pad(clocked, cout.length) + " = pll_sim_locked;"
     ]);
     return lines;
   }
   if (sim === "none") {
     body = made.cell;
   } else {
-    body = ["`ifdef SYNTHESIZE"].concat(made.cell).concat(["`else"]).concat(simLines(indent + "  ")).concat(["`endif"]);
+    body = ["`ifdef SYNTHESIZE"].concat(made.cell).concat(["`else"]).concat(simLines(indent)).concat(["`endif"]);
   }
 
   var file = name + ".v";
