@@ -21,7 +21,7 @@
     },
     {
       "id": "output_mhz",
-      "label": "Wanted clock",
+      "label": "Target clock",
       "type": "number",
       "unit": "MHz",
       "min": 1,

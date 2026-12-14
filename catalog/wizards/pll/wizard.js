@@ -478,7 +478,7 @@ function run(parameters, context) {
   var range = inputRange(context);
   if (fin < range.min || fin > range.max) {
     return { error: "The " + FAMILY_NAMES[f] + " PLL takes " + range.min + " to " + range.max + " MHz in, and " +
-      fmt(fin, 6) + " MHz is outside that range: use another clock." };
+      fmt(fin, 6) + " MHz is outside that range:\nselect an input frequency between " + range.min + " and " + range.max + " MHz." };
   }
 
   var module = code === "module";
