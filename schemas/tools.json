@@ -3206,7 +3206,7 @@
   },
   {
     "name": "find_wizard_code",
-    "description": "Finds the code Wizards made (run_wizard) in a file's text: each block between its \"// ---- Open Logix <Wizard>: begin ----\" and end lines, with the Wizard's ID, the version of its parameters and the values the code was made with, its first and last lines, and whether it was changed by hand since (edited). To change a block: run_wizard with its Wizard and values (changed as wanted), then replace first_line to last_line with the new text; when edited is true, ask the user first, since the changes are lost. A block that can't be read says why (problem). It only reads the text given.",
+    "description": "Finds the code Wizards made (run_wizard) in a file's text: each block between its \"// ---- Begin Open Logix Wizard ----\" and \"// ---- End Open Logix Wizard (#xxxx) ----\" lines, with the Wizard's ID, the version of its parameters and the values the code was made with, its first and last lines, and whether it was changed by hand since (edited). To change a block: run_wizard with its Wizard and values (changed as wanted), then replace first_line to last_line with the new text; when edited is true, ask the user first, since the changes are lost. A block that can't be read says why (problem). It only reads the text given.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "FindWizardCodeInput",
@@ -3248,7 +3248,7 @@
               "type": "string"
             },
             "name": {
-              "description": "The Wizard's name, from the begin line, such as PLL Wizard.",
+              "description": "The Wizard's name for people, such as PLL Wizard: the catalog's\nname for its ID, or \"Wizard\" when the catalog has none.",
               "type": "string"
             },
             "version": {
@@ -3276,7 +3276,7 @@
               "type": "string"
             },
             "edited": {
-              "description": "True when the code was changed after the Wizard made it (its\nchecksum doesn't match): making it again loses those changes, so\nask first.",
+              "description": "True when the code was changed after the Wizard made it (its\nchecksum doesn't match, or its end line has none it can read):\nmaking it again loses those changes, so ask first.",
               "type": "boolean"
             },
             "problem": {
