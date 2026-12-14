@@ -42,12 +42,59 @@ static END: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// The checksum of a block's code: the first 4 hex digits of the SHA-256
-/// of its lines, each trimmed (so indenting the block isn't a change),
-/// joined by "\n".
+/// of its Verilog tokens joined by single spaces (`tokens`), so a
+/// formatter (spacing, line breaks, indenting) and comments don't count as
+/// changes, but a change to the code does.
 fn checksum<'a>(lines: impl IntoIterator<Item = &'a str>) -> String {
-    let joined: Vec<&str> = lines.into_iter().map(str::trim).collect();
-    let digest = Sha256::digest(joined.join("\n").as_bytes());
+    let code: Vec<&str> = lines.into_iter().collect();
+    let digest = Sha256::digest(tokens(&code.join("\n")).join(" ").as_bytes());
     format!("{:02x}{:02x}", digest[0], digest[1])
+}
+
+/// Verilog code's tokens, without its comments and spacing: each string
+/// literal whole, each run of identifier and number characters (`8'd0`,
+/// `$display`, `` `define ``'s name), and every other character on its own,
+/// so `a<=b` and `a <= b` give the same tokens.
+fn tokens(code: &str) -> Vec<String> {
+    let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '$' | '\'');
+    let chars: Vec<char> = code.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        if c.is_whitespace() {
+            i += 1;
+        } else if c == '/' && next == Some('/') {
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+        } else if c == '/' && next == Some('*') {
+            i += 2;
+            while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
+                i += 1;
+            }
+            i += 2;
+        } else if c == '"' {
+            let start = i;
+            i += 1;
+            while i < chars.len() && chars[i] != '"' && chars[i] != '\n' {
+                i += if chars[i] == '\\' { 2 } else { 1 };
+            }
+            i = (i + 1).min(chars.len());
+            out.push(chars[start..i].iter().collect());
+        } else if word(c) {
+            let start = i;
+            while i < chars.len() && word(chars[i]) {
+                i += 1;
+            }
+            out.push(chars[start..i].iter().collect());
+        } else {
+            out.push(c.to_string());
+            i += 1;
+        }
+    }
+    out
 }
 
 /// `text` (a Wizard's code) between the markers, with the Wizard's ID, its
@@ -284,6 +331,23 @@ mod tests {
         assert!(!b.edited);
         let changed = block("wire a;").replace("wire a;", "wire c;");
         assert!(find(&changed)[0].edited);
+    }
+
+    #[test]
+    fn formatting_and_comments_are_not_edits() {
+        let code = "assign y = (a<=b) ? 8'd0 : x; // pick\nwire [7:0] z;";
+        let formatted =
+            "  assign y = ( a <= b )\n      ? 8'd0\n      : x;\n\n/* new */ wire [7 : 0] z;  // z";
+        assert!(!find(&block(code).replace(code, formatted))[0].edited);
+        // Strings keep their spaces; a changed name or number is an edit.
+        assert_ne!(tokens("$display(\"a  b\");"), tokens("$display(\"a b\");"));
+        for changed in [
+            "assign y = (a<=c) ? 8'd0 : x;",
+            "assign y = (a<=b) ? 8'd1 : x;",
+        ] {
+            let edited = block(code).replace("assign y = (a<=b) ? 8'd0 : x;", changed);
+            assert!(find(&edited)[0].edited, "{changed}");
+        }
     }
 
     #[test]
