@@ -1,0 +1,73 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Counter Wizard",
+  "description": "Counts up, down or both through a chosen number of values, with optional enable, clear and load.",
+  "group": "math",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "modulus",
+      "label": "Values",
+      "type": "number",
+      "min": 2,
+      "max": 4294967296,
+      "default": 256,
+      "help": "How many values it counts through, 0 to this number less 1, before it wraps around: 10 for a decade counter."
+    },
+    {
+      "id": "direction",
+      "label": "Direction",
+      "type": "choice",
+      "default": "up",
+      "choices": [
+        {"value": "up", "label": "Up", "help": "Counts up."},
+        {"value": "down", "label": "Down", "help": "Counts down."},
+        {"value": "up_down", "label": "Up or down", "help": "An input chooses."}
+      ]
+    },
+    {
+      "id": "enable",
+      "label": "Enable input",
+      "type": "boolean",
+      "default": false,
+      "help": "Count only while enable is 1, such as a clock enable."
+    },
+    {
+      "id": "clear",
+      "label": "Clear input",
+      "type": "boolean",
+      "default": false,
+      "help": "An input that sets the count back to 0."
+    },
+    {
+      "id": "load",
+      "label": "Load input",
+      "type": "boolean",
+      "default": false,
+      "help": "Inputs that set the count to a given value."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "counter",
+      "help": "The module's name, and its file's (counter.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    }
+  ],
+  "ai_hints": [
+    "wrap is 1 in the cycle the count wraps: chain counters with it as the next enable.",
+    "Save text as file (such as counter.v); paste instantiation where it's used."
+  ]
+}

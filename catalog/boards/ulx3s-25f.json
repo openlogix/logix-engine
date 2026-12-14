@@ -95,6 +95,19 @@
         "ref": "github.com/emard/ulx3s doc/constraints/ulx3s_v20.lpf; schematic v3.1.7"
       },
       "ai_hints": ["No pull-downs on the board: the maker's pin file turns on the FPGA's."]
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "R2",
+      "mosi": "W2",
+      "miso": "V2",
+      "wp": "Y2",
+      "hold": "W1",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/radiona_ulx3s.py @ c0181f6d3d2e"
+      }
     }
   }
 }

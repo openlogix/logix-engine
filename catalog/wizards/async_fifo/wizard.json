@@ -1,0 +1,61 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Two-Clock FIFO Wizard",
+  "description": "A FIFO between two clock domains: words written on one clock come out on the other, in order.",
+  "group": "memory",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": [],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "width",
+      "label": "Width",
+      "type": "number",
+      "unit": "bits",
+      "min": 1,
+      "max": 128,
+      "default": 8,
+      "help": "The bits in each word."
+    },
+    {
+      "id": "depth",
+      "label": "Depth",
+      "type": "number",
+      "unit": "words",
+      "min": 4,
+      "max": 65536,
+      "default": 16,
+      "help": "How many words it holds: a power of 2."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "async_fifo",
+      "help": "The module's name, and its file's (async_fifo.v)."
+    },
+    {
+      "id": "write_clock_net",
+      "label": "Write clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net of the clock the writing side runs on."
+    },
+    {
+      "id": "read_clock_net",
+      "label": "Read clock net",
+      "type": "net",
+      "default": "read_clk",
+      "help": "The net of the clock the reading side runs on."
+    }
+  ],
+  "ai_hints": [
+    "Each side uses its own clock's ports: write, write_data and full; read, read_data, empty.",
+    "Positions cross in Gray code through two flip-flops: safe at any clock ratio.",
+    "full and empty clear a few cycles late, never early; for one clock use the FIFO Wizard.",
+    "Save text as file (such as async_fifo.v); paste instantiation where it's used."
+  ]
+}

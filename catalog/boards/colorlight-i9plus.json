@@ -49,6 +49,17 @@
         "kind": "schematic",
         "ref": "github.com/wuxx/Colorlight-FPGA-Projects i9plus-extboard.pdf"
       }
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "T19",
+      "mosi": "P22",
+      "miso": "R22",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/colorlight_i9plus.py @ c0181f6d3d2e"
+      }
     }
   }
 }

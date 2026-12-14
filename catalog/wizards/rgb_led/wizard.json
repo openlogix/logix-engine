@@ -1,0 +1,111 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "RGB LED Wizard",
+  "description": "Lights an RGB LED in any color, with a brightness for each of red, green and blue, through the FPGA's RGB LED driver where the board has one.",
+  "group": "io",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "bits",
+      "label": "Brightness bits",
+      "type": "number",
+      "min": 1,
+      "max": 8,
+      "default": 8,
+      "help": "The bits of each color's brightness: 8 gives 0 to 255, 1 only on and off."
+    },
+    {
+      "id": "current",
+      "label": "LED current",
+      "type": "choice",
+      "default": "ma4",
+      "families": ["ice40"],
+      "choices": [
+        {
+          "value": "ma2",
+          "label": "2 mA",
+          "help": "The dimmest, bright enough for very bright LEDs."
+        },
+        {"value": "ma4", "label": "4 mA"},
+        {"value": "ma6", "label": "6 mA"},
+        {"value": "ma8", "label": "8 mA"},
+        {"value": "ma12", "label": "12 mA"},
+        {"value": "ma24", "label": "24 mA", "help": "The brightest: check the LED can take it."}
+      ],
+      "help": "The current through each color, for an LED on the iCE40's RGB LED driver pads; ignored elsewhere."
+    },
+    {
+      "id": "active",
+      "label": "Lit when its pin is",
+      "type": "choice",
+      "default": "low",
+      "choices": [
+        {"value": "high", "label": "1 (active high)", "help": "A color is lit when its pin is 1."},
+        {"value": "low", "label": "0 (active low)", "help": "A color is lit when its pin is 0."}
+      ]
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "rgb_led_driver",
+      "help": "The module's name, and its file's (rgb_led_driver.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    },
+    {
+      "id": "red_net",
+      "label": "Red net",
+      "type": "net",
+      "default": "red",
+      "help": "The net with red's brightness."
+    },
+    {
+      "id": "green_net",
+      "label": "Green net",
+      "type": "net",
+      "default": "green",
+      "help": "The net with green's brightness."
+    },
+    {
+      "id": "blue_net",
+      "label": "Blue net",
+      "type": "net",
+      "default": "blue",
+      "help": "The net with blue's brightness."
+    },
+    {
+      "id": "led_net",
+      "label": "LED net",
+      "type": "net",
+      "default": "rgb_led",
+      "help": "The LED's 3-bit net, [0] red, [1] green, [2] blue, such as the board's RGB LED."
+    }
+  ],
+  "ai_hints": [
+    "On the board's RGB LED, the code follows its wiring: the iCE40 driver, or plain pins.",
+    "Lit when its pin is applies only to an LED that isn't one of the board's.",
+    "Run it once per LED on boards with several; the module is the same for each.",
+    "Save text as file (such as rgb_led_driver.v); paste instantiation where it's used."
+  ]
+}

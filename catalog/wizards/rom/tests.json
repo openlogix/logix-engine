@@ -1,0 +1,37 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: 256 bytes from rom.hex",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"bits": 2048},
+        "file": "rom.v",
+        "contains": [
+          "initial $readmemh(\"rom.hex\", mem);",
+          "always @(posedge clk) data <= mem[addr];"
+        ]
+      }
+    },
+    {
+      "name": "A font on the Arty A7",
+      "board": "arty-a7-35t",
+      "parameters": {
+        "depth": 2048,
+        "data_file": "font.bin",
+        "file_format": "binary",
+        "module_name": "font"
+      },
+      "expect": {
+        "file": "font.v",
+        "contains": ["$readmemb(\"font.bin\", mem);", "input  wire [10:0] addr,"]
+      }
+    },
+    {
+      "name": "No file",
+      "board": "icesugar-1-5",
+      "parameters": {"data_file": " "},
+      "expect": {"error": "Name the file with the ROM's words."}
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "WS2812 LED Wizard",
+  "description": "Sends colors to a chain of WS2812 LEDs (NeoPixels) over one data pin, again and again, asking for each LED's color by its index.",
+  "group": "io",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "leds",
+      "label": "LEDs",
+      "type": "number",
+      "min": 1,
+      "max": 4096,
+      "default": 8,
+      "help": "How many LEDs are on the chain."
+    },
+    {
+      "id": "order",
+      "label": "Color order",
+      "type": "choice",
+      "default": "grb",
+      "choices": [
+        {"value": "grb", "label": "Green, red, blue", "help": "WS2812 and WS2812B LEDs."},
+        {
+          "value": "rgb",
+          "label": "Red, green, blue",
+          "help": "Some other LEDs of the kind, such as some WS2811 strips."
+        }
+      ],
+      "help": "The order the LEDs take the colors in."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "ws2812",
+      "help": "The module's name, and its file's (ws2812.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    },
+    {
+      "id": "color_net",
+      "label": "Color net",
+      "type": "net",
+      "default": "led_color",
+      "help": "The 24-bit net with the color of the LED index names, {red, green, blue}."
+    },
+    {
+      "id": "index_net",
+      "label": "Index net",
+      "type": "net",
+      "default": "led_index",
+      "help": "The net that says which LED's color it wants, 0 for the first."
+    },
+    {
+      "id": "data_net",
+      "label": "Data net",
+      "type": "net",
+      "default": "led_data",
+      "help": "The net of the pin wired to the first LED's data input."
+    }
+  ],
+  "ai_hints": [
+    "Give color from index, such as a RAM or ROM read: a few cycles of delay are fine.",
+    "WS2812 LEDs run on 5 V; a 3.3 V data line often works, a level shifter always does.",
+    "Save text as file (such as ws2812.v); paste instantiation where it's used."
+  ]
+}

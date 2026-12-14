@@ -1,0 +1,69 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Host Data Stream Wizard",
+  "description": "Sends frames of bytes to the computer and receives frames from it over the board's serial port, with a Python script for the computer in its comment.",
+  "group": "communication",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "baud",
+      "label": "Baud rate",
+      "type": "number",
+      "unit": "baud",
+      "min": 300,
+      "max": 12000000,
+      "default": 115200,
+      "help": "The serial line's speed, the same in the script on the computer: 115200 works with every USB serial port."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "stream",
+      "help": "The module's name, and its file's (stream.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    },
+    {
+      "id": "tx_net",
+      "label": "TX net",
+      "type": "net",
+      "default": "uart_tx",
+      "help": "The net of the pin it sends on, such as the board's USB serial port's TX pin."
+    },
+    {
+      "id": "rx_net",
+      "label": "RX net",
+      "type": "net",
+      "default": "uart_rx",
+      "help": "The net of the pin it receives on, such as the board's USB serial port's RX pin."
+    }
+  ],
+  "ai_hints": [
+    "Frames are SLIP (RFC 1055); the module's comment has a matching Python script.",
+    "Send: tx_valid with tx_data when tx_ready; tx_end 1 with a frame's last byte.",
+    "Receive: rx_valid per byte of a frame, then rx_end for a cycle when it ends.",
+    "Results give the real baud rate and its error: keep the error within 2%.",
+    "Save text as file (such as stream.v); paste instantiation where it's used."
+  ]
+}

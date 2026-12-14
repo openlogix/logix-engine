@@ -1,0 +1,92 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Button Debounce Wizard",
+  "description": "Turns buttons' bouncing pins into a clean pressed state, with optional pulses when a button is pressed or released.",
+  "group": "io",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "inputs",
+      "label": "Buttons",
+      "type": "number",
+      "min": 1,
+      "max": 32,
+      "default": 1,
+      "help": "How many buttons (or switches) the module debounces, each on its own."
+    },
+    {
+      "id": "active",
+      "label": "Pressed level",
+      "type": "choice",
+      "default": "high",
+      "choices": [
+        {"value": "high", "label": "High", "help": "A pin is 1 while its button is pressed."},
+        {
+          "value": "low",
+          "label": "Low",
+          "help": "A pin is 0 while its button is pressed, as with a pull-up."
+        }
+      ],
+      "help": "The pins' level while a button is pressed, as the board wires them."
+    },
+    {
+      "id": "time_ms",
+      "label": "Debounce time",
+      "type": "number",
+      "unit": "ms",
+      "min": 0.1,
+      "max": 100,
+      "default": 10,
+      "help": "How long a pin must keep its new level before the state changes. 5 to 20 ms suits most buttons."
+    },
+    {
+      "id": "pulses",
+      "label": "Press and release pulses",
+      "type": "boolean",
+      "default": false,
+      "help": "Adds on_press and on_release, each 1 for one clock cycle when a button is pressed or released."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "debounce",
+      "help": "The module's name, and its file's (debounce.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    },
+    {
+      "id": "buttons_net",
+      "label": "Buttons net",
+      "type": "net",
+      "default": "buttons",
+      "help": "The net of the buttons' pins, such as the board's buttons."
+    }
+  ],
+  "ai_hints": [
+    "pressed is 1 while a button is pressed, whatever its pins' level; one bit per button.",
+    "on_press and on_release (optional) are 1 for one clock cycle: use them to count presses.",
+    "Defaults come from the board's buttons (or switches): their count, level and net.",
+    "Save text as file (such as debounce.v); paste instantiation where it's used."
+  ]
+}

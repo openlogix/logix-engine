@@ -54,6 +54,19 @@
       "source": {"kind": "schematic", "ref": "github.com/wuxx/icesugar schematic/iCESugar-v1.5.pdf"},
       "user_notes": "The on-board iCELink's USB serial port, over the USB-C cable. Also on PMOD1."
     },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "16",
+      "clk": "15",
+      "mosi": "14",
+      "miso": "17",
+      "wp": "12",
+      "hold": "13",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/muselab_icesugar.py @ c0181f6d3d2e"
+      }
+    },
     "pmod1": {
       "type": "pmod",
       "pins": ["10", "6", "3", "48", "9", "4", "2", "47"],
@@ -101,7 +114,7 @@
     },
     "other": {
       "type": "unclassified",
-      "pins": ["11", "12", "13", "14", "15", "16", "17"],
+      "pins": ["11"],
       "source": {"kind": "schematic", "ref": "github.com/wuxx/icesugar schematic/iCESugar-v1.5.pdf"},
       "ai_hints": [
         "SPI flash, a W25Q64 (8 MB): CS 16, SCK 15, FPGA out 14, FPGA in 17, WP 12, HOLD 13.",

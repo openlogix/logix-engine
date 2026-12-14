@@ -1,0 +1,73 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Shift Register Wizard",
+  "description": "Shifts bits in one at a time and shows them all, or loads them all and shifts them out.",
+  "group": "math",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "bits",
+      "label": "Bits",
+      "type": "number",
+      "min": 2,
+      "max": 1024,
+      "default": 8,
+      "help": "How many bits it holds."
+    },
+    {
+      "id": "order",
+      "label": "Bit order",
+      "type": "choice",
+      "default": "msb_first",
+      "choices": [
+        {
+          "value": "msb_first",
+          "label": "Top bit first",
+          "help": "Bits move toward the top bit, as SPI and most chips send them."
+        },
+        {
+          "value": "lsb_first",
+          "label": "Bit 0 first",
+          "help": "Bits move toward bit 0, as a UART sends them."
+        }
+      ]
+    },
+    {
+      "id": "enable",
+      "label": "Shift input",
+      "type": "boolean",
+      "default": false,
+      "help": "Shift only while shift is 1."
+    },
+    {
+      "id": "load",
+      "label": "Load input",
+      "type": "boolean",
+      "default": false,
+      "help": "Inputs that load all the bits at once."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "shift_register",
+      "help": "The module's name, and its file's (shift_register.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    }
+  ],
+  "ai_hints": [
+    "Serial to parallel: shift bits in, read data. Parallel to serial: load, then shift out.",
+    "Save text as file (such as shift_register.v); paste instantiation where it's used."
+  ]
+}

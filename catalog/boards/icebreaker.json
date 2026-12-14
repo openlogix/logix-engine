@@ -72,6 +72,19 @@
       },
       "user_notes": "On the break-off board, on PMOD2's pins."
     },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "16",
+      "clk": "15",
+      "mosi": "14",
+      "miso": "17",
+      "wp": "12",
+      "hold": "13",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/icebreaker.py @ c0181f6d3d2e"
+      }
+    },
     "pmod1a": {
       "type": "pmod",
       "pins": ["4", "2", "47", "45", "3", "48", "46", "44"],

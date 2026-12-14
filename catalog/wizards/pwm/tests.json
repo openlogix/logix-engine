@@ -1,0 +1,43 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: 8 bits at 1 kHz from 12 MHz",
+      "board": "icesugar-1-5",
+      "parameters": {"duty_net": "level"},
+      "expect": {
+        "results": {"frequency": 0.997, "error": 0.27, "divide": 47},
+        "emphasized": [],
+        "file": "pwm.v",
+        "contains": [
+          "wire step = divide == 6'd46;",
+          "always @(posedge clk) pwm <= count < duty;",
+          ".duty(level)"
+        ]
+      }
+    },
+    {
+      "name": "Three outputs, a step per cycle",
+      "board": "icesugar-pro",
+      "parameters": {"channels": 3, "bits": 10, "frequency_khz": 24.4},
+      "expect": {
+        "results": {"divide": 1},
+        "contains": ["input  wire [29:0] duty,", "pwm[i] <= count < duty[i*10+:10];"],
+        "lacks": ["wire step"]
+      }
+    },
+    {
+      "name": "A frequency far from the one asked for",
+      "board": "icesugar-1-5",
+      "parameters": {"bits": 12, "frequency_khz": 2},
+      "expect": {"results": {"divide": 1, "error": 46.48}, "emphasized": ["frequency", "error"]}
+    },
+    {
+      "name": "Too fast",
+      "board": "icesugar-1-5",
+      "parameters": {"bits": 16, "frequency_khz": 1},
+      "expect": {
+        "error": "A 12 MHz clock can't make 16-bit PWM at 1 kHz: at most 0.183 kHz. Lower the frequency or the resolution."
+      }
+    }
+  ]
+}

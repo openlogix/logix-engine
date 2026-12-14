@@ -1,0 +1,108 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "DDS Sine Wizard",
+  "description": "Makes a sine of a frequency you choose, one sample a clock cycle, by direct digital synthesis, and says how far off the frequency it gets is.",
+  "group": "math",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "frequency",
+      "label": "Frequency",
+      "type": "number",
+      "unit": "Hz",
+      "min": 1e-06,
+      "max": 1000000000,
+      "default": 1000,
+      "help": "The sine's frequency. It gets the nearest one its phase bits allow, and says how far off it is."
+    },
+    {
+      "id": "bits",
+      "label": "Sample bits",
+      "type": "number",
+      "min": 2,
+      "max": 16,
+      "default": 8,
+      "help": "Bits of each sample."
+    },
+    {
+      "id": "table",
+      "label": "Table samples",
+      "type": "choice",
+      "default": "t8",
+      "choices": [
+        {"value": "t4", "label": "16"},
+        {"value": "t5", "label": "32"},
+        {"value": "t6", "label": "64"},
+        {"value": "t7", "label": "128"},
+        {"value": "t8", "label": "256"},
+        {"value": "t9", "label": "512"},
+        {"value": "t10", "label": "1024"}
+      ],
+      "help": "Samples of the sine's table, for a whole period. More gives a cleaner sine and uses more memory."
+    },
+    {
+      "id": "phase_bits",
+      "label": "Phase bits",
+      "type": "number",
+      "min": 8,
+      "max": 48,
+      "default": 32,
+      "help": "Bits of the phase that grows each cycle. More gives finer frequency steps."
+    },
+    {
+      "id": "output",
+      "label": "Samples",
+      "type": "choice",
+      "default": "unsigned",
+      "choices": [
+        {
+          "value": "unsigned",
+          "label": "Unsigned",
+          "help": "The middle at half the range, such as for a PWM or a DAC."
+        },
+        {"value": "signed", "label": "Signed", "help": "The middle at 0, such as for more math."}
+      ]
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "dds",
+      "help": "The module's name, and its file's (dds.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    },
+    {
+      "id": "sample_net",
+      "label": "Sample net",
+      "type": "net",
+      "default": "sine",
+      "help": "The net that gets the samples."
+    }
+  ],
+  "ai_hints": [
+    "Feed the samples to a PWM or a DAC, with a low-pass filter, to hear or see the sine.",
+    "Another frequency needs only another STEP: the comment at the top gives the formula.",
+    "Save text as file (such as dds.v); paste instantiation where it's used."
+  ]
+}

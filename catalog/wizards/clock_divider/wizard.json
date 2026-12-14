@@ -1,0 +1,72 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Clock Divider Wizard",
+  "description": "A slower clock enable, or a divided clock, from a faster clock.",
+  "group": "clocks",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "frequency_hz",
+      "label": "Frequency",
+      "type": "number",
+      "unit": "Hz",
+      "min": 0.001,
+      "max": 500000000,
+      "default": 1000,
+      "help": "The frequency wanted: the clock divided by a whole number, as close as it can."
+    },
+    {
+      "id": "output",
+      "label": "Output",
+      "type": "choice",
+      "default": "enable",
+      "choices": [
+        {
+          "value": "enable",
+          "label": "Clock enable",
+          "help": "A one-cycle pulse at that frequency: logic stays on the fast clock. The safe choice."
+        },
+        {
+          "value": "clock",
+          "label": "Divided clock",
+          "help": "A square wave, such as to drive a pin or a slow part of the design."
+        }
+      ]
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "clock_divider",
+      "help": "The module's name, and its file's (clock_divider.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    }
+  ],
+  "ai_hints": [
+    "Prefer the clock enable: logic stays on clk and does its work when enable is 1.",
+    "The divided clock is made by logic: fine for a pin or slow logic, not for precise timing.",
+    "For a faster clock, or exact frequencies, use the PLL Wizard instead.",
+    "Save text as file (such as clock_divider.v); paste instantiation where it's used."
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Reset Synchronizer Wizard",
+  "description": "A reset that starts when the FPGA starts or when a reset input asks, and ends in step with a clock.",
+  "group": "clocks",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "reset_input",
+      "label": "Reset input",
+      "type": "choice",
+      "default": "none",
+      "choices": [
+        {"value": "none", "label": "None", "help": "Only a reset when the FPGA starts."},
+        {
+          "value": "active_high",
+          "label": "Active high",
+          "help": "A reset while the input is 1, such as a button that reads 1 when pressed."
+        },
+        {
+          "value": "active_low",
+          "label": "Active low",
+          "help": "A reset while the input is 0, such as a button that reads 0 when pressed, or a PLL's lock read the other way."
+        }
+      ]
+    },
+    {
+      "id": "output",
+      "label": "Reset output",
+      "type": "choice",
+      "default": "active_high",
+      "choices": [
+        {"value": "active_high", "label": "Active high (reset)", "help": "1 while resetting."},
+        {"value": "active_low", "label": "Active low (reset_n)", "help": "0 while resetting."}
+      ]
+    },
+    {
+      "id": "stages",
+      "label": "Stages",
+      "type": "number",
+      "min": 2,
+      "max": 16,
+      "default": 2,
+      "help": "The cycles of the clock the reset lasts after the input ends; 2 is enough to keep it in step with the clock."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "reset_sync",
+      "help": "The module's name, and its file's (reset_sync.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    },
+    {
+      "id": "reset_net",
+      "label": "Reset input net",
+      "type": "net",
+      "default": "reset_button",
+      "shown_when": {"reset_input": ["active_high", "active_low"]},
+      "help": "The net in your design that asks for a reset, such as a button's."
+    }
+  ],
+  "ai_hints": [
+    "Registers start at their declared values: add a reset only when the design needs one.",
+    "Use it, for example, to hold logic until a PLL locks, or for a restart button.",
+    "Give each clock its own synchronizer, on that clock.",
+    "Save text as file (such as reset_sync.v); paste instantiation where it's used."
+  ]
+}

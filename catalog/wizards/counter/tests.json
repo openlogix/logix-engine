@@ -1,0 +1,32 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: 8 bits up",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"bits": 8},
+        "file": "counter.v",
+        "contains": ["count <= count + 8'd1;"]
+      }
+    },
+    {
+      "name": "A decade counter, up or down, every input",
+      "board": "icesugar-1-5",
+      "parameters": {
+        "modulus": 10,
+        "direction": "up_down",
+        "enable": true,
+        "clear": true,
+        "load": true
+      },
+      "expect": {"results": {"bits": 4}, "contains": ["if (clear) count <= 4'd0;"]}
+    },
+    {
+      "name": "Down by 1000",
+      "board": "icesugar-pro",
+      "parameters": {"modulus": 1000, "direction": "down", "enable": true},
+      "expect": {"results": {"bits": 10}}
+    }
+  ]
+}

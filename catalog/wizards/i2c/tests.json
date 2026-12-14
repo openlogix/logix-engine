@@ -1,0 +1,25 @@
+{
+  "tests": [
+    {
+      "name": "Standard mode on a 12 MHz clock",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"scl_hz": 100000, "quarter": 30},
+        "emphasized": [],
+        "file": "i2c.v",
+        "contains": ["localparam integer QUARTER = 30;"]
+      }
+    },
+    {
+      "name": "Fast plus on a slow clock warns",
+      "board": "icesugar-1-5",
+      "parameters": {"scl_hz": 1000000},
+      "expect": {
+        "results": {"scl_hz": 750000, "quarter": 4},
+        "file": "i2c.v",
+        "contains": ["Warning: SCL can be at most"]
+      }
+    }
+  ]
+}

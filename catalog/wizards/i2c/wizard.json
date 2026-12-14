@@ -1,0 +1,69 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "I2C Controller Wizard",
+  "description": "Talks to chips over I2C, such as sensors, clocks and memories: start, write a byte, read a byte, stop, one command at a time.",
+  "group": "communication",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "scl_hz",
+      "label": "SCL frequency",
+      "type": "number",
+      "unit": "Hz",
+      "min": 1,
+      "max": 5000000,
+      "default": 100000,
+      "help": "I2C's clock, at most what every chip on the bus allows: 100000 (standard), 400000 (fast) or 1000000 (fast plus). The frequency made is never higher."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "i2c",
+      "help": "The module's name, and its file's (i2c.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    },
+    {
+      "id": "scl_net",
+      "label": "SCL net",
+      "type": "net",
+      "default": "i2c_scl",
+      "help": "The net of I2C's clock pin."
+    },
+    {
+      "id": "sda_net",
+      "label": "SDA net",
+      "type": "net",
+      "default": "i2c_sda",
+      "help": "The net of I2C's data pin."
+    }
+  ],
+  "ai_hints": [
+    "A transfer: start, write the address byte (address * 2, + 1 to read), then bytes, stop.",
+    "Check acked after each write: 0 means no chip answered (wrong address, no pull-ups).",
+    "Read bytes with ack_read 1, the last with 0, then stop.",
+    "SCL and SDA need pull-ups (a few kOhm), on the board or the FPGA pins' own.",
+    "Save text as file (such as i2c.v); paste instantiation where it's used."
+  ]
+}

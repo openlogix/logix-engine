@@ -1,0 +1,80 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Heartbeat LED Wizard",
+  "description": "Blinks an LED, to show that the design is loaded and its clock runs.",
+  "group": "debug",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "rate_hz",
+      "label": "Rate",
+      "type": "number",
+      "unit": "Hz",
+      "min": 0.01,
+      "max": 1000,
+      "default": 1,
+      "help": "How many blinks or beats a second."
+    },
+    {
+      "id": "style",
+      "label": "Style",
+      "type": "choice",
+      "default": "blink",
+      "choices": [
+        {"value": "blink", "label": "Blink", "help": "On half the time."},
+        {"value": "beat", "label": "Heartbeat", "help": "Two short flashes, like a heartbeat."}
+      ]
+    },
+    {
+      "id": "active",
+      "label": "LED lights on",
+      "type": "choice",
+      "default": "high",
+      "choices": [
+        {"value": "high", "label": "1 (active high)", "help": "The LED lights when its pin is 1."},
+        {"value": "low", "label": "0 (active low)", "help": "The LED lights when its pin is 0."}
+      ],
+      "help": "Set from the board's LEDs."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "heartbeat",
+      "help": "The module's name, and its file's (heartbeat.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    },
+    {
+      "id": "led_net",
+      "label": "LED net",
+      "type": "net",
+      "default": "heartbeat_led",
+      "help": "The net that drives the LED: a board resource of one pin, or a net you assign to one."
+    }
+  ],
+  "ai_hints": [
+    "For an LED in a vector of LEDs, use a net of its own and assign it to one bit.",
+    "Save text as file (such as heartbeat.v); paste instantiation where it's used."
+  ]
+}

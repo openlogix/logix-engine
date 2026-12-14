@@ -1,0 +1,120 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "UART Wizard",
+  "description": "Sends and receives bytes over a serial line, such as the board's USB serial port, at the baud rate you choose.",
+  "group": "communication",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the UART runs on, such as the board's clock."
+    },
+    {
+      "id": "baud",
+      "label": "Baud rate",
+      "type": "number",
+      "unit": "baud",
+      "min": 300,
+      "max": 12000000,
+      "default": 115200,
+      "help": "The bits per second, the same at both ends of the line. 115200 is the most common."
+    },
+    {
+      "id": "parts",
+      "label": "Parts",
+      "type": "choice",
+      "default": "both",
+      "choices": [
+        {"value": "both", "label": "Transmitter and receiver", "help": "Sends and receives."},
+        {
+          "value": "tx",
+          "label": "Transmitter only",
+          "help": "Only sends, such as messages to the computer."
+        },
+        {
+          "value": "rx",
+          "label": "Receiver only",
+          "help": "Only receives, such as commands from the computer."
+        }
+      ],
+      "help": "What the module does."
+    },
+    {
+      "id": "fifo",
+      "label": "FIFO",
+      "type": "choice",
+      "default": "none",
+      "choices": [
+        {
+          "value": "none",
+          "label": "None",
+          "help": "One byte at a time: the design waits for tx_ready, and takes each byte received at once."
+        },
+        {
+          "value": "depth16",
+          "label": "16 bytes",
+          "help": "A FIFO for each direction, so the design can send or take bytes in bursts."
+        },
+        {
+          "value": "depth64",
+          "label": "64 bytes",
+          "help": "A FIFO for each direction, so the design can send or take bytes in bursts."
+        },
+        {
+          "value": "depth512",
+          "label": "512 bytes",
+          "help": "A FIFO for each direction, in block RAM on most FPGAs."
+        }
+      ],
+      "help": "Bytes waiting to be sent, and those received but not yet taken, wait in a FIFO."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "uart",
+      "help": "The module's name, and its file's (uart.v). Give each UART of a project its own."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    },
+    {
+      "id": "tx_net",
+      "label": "TX net",
+      "type": "net",
+      "default": "uart_tx",
+      "help": "The net of the pin the UART sends on, such as the board's USB serial port's TX pin.",
+      "shown_when": {"parts": ["both", "tx"]}
+    },
+    {
+      "id": "rx_net",
+      "label": "RX net",
+      "type": "net",
+      "default": "uart_rx",
+      "help": "The net of the pin the UART receives on, such as the board's USB serial port's RX pin.",
+      "shown_when": {"parts": ["both", "rx"]}
+    }
+  ],
+  "ai_hints": [
+    "8N1 bytes at one baud rate; the board's USB serial port is its uart resource.",
+    "Results give the real baud rate and its error: keep the error within 2%.",
+    "tx_valid sends tx_data when tx_ready is 1; rx_valid is 1 for a cycle per byte received.",
+    "With a FIFO, rx_valid stays 1 while bytes wait; rx_read takes rx_data.",
+    "Save text as file (such as uart.v); paste instantiation where the UART is used."
+  ]
+}

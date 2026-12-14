@@ -40,6 +40,19 @@
       "io_standard": "LVCMOS33",
       "source": {"kind": "maker", "ref": "github.com/wuxx/icesugar-pro src/uart_tx/top.lpf"},
       "user_notes": "The on-board iCELink's USB serial port, over the USB-C cable."
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "N8",
+      "mosi": "T8",
+      "miso": "T7",
+      "wp": "M7",
+      "hold": "N7",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "amaranth",
+        "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/icesugar_pro.py @ f270d210e36b"
+      }
     }
   }
 }

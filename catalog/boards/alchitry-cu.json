@@ -35,6 +35,17 @@
       "pins": ["P8"],
       "active": "low",
       "source": {"kind": "schematic", "ref": "Alchitry Cu schematic"}
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "P13",
+      "clk": "P12",
+      "mosi": "M11",
+      "miso": "P11",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/alchitry_cu.py @ c0181f6d3d2e"
+      }
     }
   }
 }

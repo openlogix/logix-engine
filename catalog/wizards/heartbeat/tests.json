@@ -1,0 +1,28 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar-Pro, the default: blinks its LED",
+      "board": "icesugar-pro",
+      "parameters": {},
+      "expect": {
+        "results": {"rate": 1, "error": 0},
+        "file": "heartbeat.v",
+        "contains": ["assign led = !lit;", ".led(led)"]
+      }
+    },
+    {
+      "name": "Arty S7: a beat on a net of its own",
+      "board": "arty-s7-25",
+      "parameters": {"style": "beat", "rate_hz": 1.5},
+      "expect": {"contains": ["wire lit = slice == 4'd0 || slice == 4'd2;", "wire heartbeat_led;"]}
+    },
+    {
+      "name": "A vector of LEDs",
+      "board": "arty-s7-25",
+      "parameters": {"led_net": "ld"},
+      "expect": {
+        "error": "ld has 4 pins: give a net of one bit, such as heartbeat, and assign it to one of them (assign ld[0] = heartbeat;)."
+      }
+    }
+  ]
+}

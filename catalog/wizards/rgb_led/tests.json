@@ -1,0 +1,56 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar: its LED driver at 2 mA",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"on": "SB_RGBA_DRV", "current": 2, "pwm": 46.88},
+        "file": "rgb_led_driver.v",
+        "contains": [".RGB1    (led[0]),", "RGB0 green, RGB1 red, RGB2 blue", "wire [7:0] red;"],
+        "lacks": ["wire [2:0] rgb_led;"]
+      }
+    },
+    {
+      "name": "iCEBreaker: its LED driver, other pads",
+      "board": "icebreaker",
+      "parameters": {"current": "ma24"},
+      "expect": {
+        "results": {"current": 24},
+        "contains": [".CURRENT_MODE(\"0b0\")", ".RGB0    (led[0]),"]
+      }
+    },
+    {
+      "name": "iCE5LP: SB_RGB_DRV, nearest current",
+      "board": "odt-icyblue-feather",
+      "parameters": {"current": "ma6"},
+      "expect": {
+        "results": {"on": "SB_RGB_DRV", "current": 8},
+        "contains": ["SB_LED_DRV_CUR"],
+        "warnings": 1
+      }
+    },
+    {
+      "name": "Arty: plain pins, active high, on and off",
+      "board": "arty-a7-35t",
+      "parameters": {"bits": 1, "led_net": "ld1"},
+      "expect": {
+        "results": {"on": "Pins"},
+        "contains": ["assign led = lit;", "lit <= {blue, green, red};"],
+        "lacks": ["count"]
+      }
+    },
+    {
+      "name": "An LED of its own, active low, on an ECP5",
+      "board": "icesugar-pro",
+      "parameters": {"led_net": "my_led", "active": "low"},
+      "expect": {"contains": ["assign led = ~lit;", "wire [2:0] my_led;"]}
+    },
+    {
+      "name": "A slow clock flickers",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz": 0.04},
+      "expect": {"warnings": 1}
+    }
+  ]
+}

@@ -45,6 +45,17 @@
         "ref": "Colorlight i5/i9 extension board schematic (github.com/wuxx/Colorlight-FPGA-Projects)"
       },
       "user_notes": "The extension board's DAPLink USB serial port. Also on the P5 PMOD."
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "R2",
+      "mosi": "W2",
+      "miso": "V2",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/colorlight_i5.py @ c0181f6d3d2e"
+      }
     }
   }
 }

@@ -1,0 +1,40 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"per_step": 4},
+        "file": "rotary_encoder.v",
+        "contains": [
+          "reg signed [3:0] quarters = 4'd0;",
+          "count <= up ? count + 8'd1 : count - 8'd1;",
+          "wire encoder_a;"
+        ]
+      }
+    },
+    {
+      "name": "Every change a step, no count, reversed",
+      "board": "icesugar-pro",
+      "parameters": {"steps_per_detent": "one", "count_bits": 0, "reverse": true},
+      "expect": {
+        "results": {"per_step": 1},
+        "contains": ["a_sync <= {a_sync[0], b};", "step <= quarter;"],
+        "lacks": ["count =", "quarters"]
+      }
+    },
+    {
+      "name": "Two changes per click",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {"steps_per_detent": "two", "count_bits": 16},
+      "expect": {"contains": ["reg signed [2:0] quarters = 3'd0;", "count = 16'd0"]}
+    },
+    {
+      "name": "A bad net name",
+      "board": "icesugar-1-5",
+      "parameters": {"a_net": "1a"},
+      "expect": {"error": "The A net, 1a,"}
+    }
+  ]
+}

@@ -66,6 +66,17 @@
         "kind": "litex",
         "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/colorlight_5a_75e.py @ 849e7a5a01 (user_btn_n); github.com/q3k/chubby75"
       }
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "N8",
+      "mosi": "T8",
+      "miso": "T7",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/colorlight_5a_75e.py @ c0181f6d3d2e"
+      }
     }
   }
 }

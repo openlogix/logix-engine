@@ -1,6 +1,12 @@
 {
   "tests": [
     {
+      "name": "An exact simulation clock, its half period to the picosecond",
+      "board": "icesugar-1-5",
+      "parameters": {"output_mhz": 24, "simulation": "exact"},
+      "expect": {"results": {"output_mhz": 24}, "contains": ["#20.833ns;"], "lacks": ["#20.8333"]}
+    },
+    {
       "name": "iCE40, the clock on the PLL's own pin, as icepll",
       "board": "icesugar-1-5",
       "fpga_pins": [{"pin": "35", "function": "GBIN/PLL_PAD"}],
@@ -16,7 +22,14 @@
           ".FILTER_RANGE(3'd1)",
           ".PACKAGEPIN",
           ".EXTFEEDBACK    ()",
-          "assign clk_out = clk_in;"
+          "assign clk_out  = clk_in;",
+          "assign pll_lock = 1'b1;",
+          "wire pll_lock;",
+          ".LOCK           (pll_lock)",
+          "always @(posedge clk_out or negedge pll_lock) begin",
+          "if (!pll_lock) lock_sync <= 2'b00;",
+          "else lock_sync <= {lock_sync[0], 1'b1};",
+          "assign locked = lock_sync[1];"
         ],
         "lacks": ["Default parameters", "FEEDBACK_PATH"]
       }
@@ -134,6 +147,17 @@
       "resources": {"clk": {"type": "clock", "pin": "1", "mhz": 12}},
       "parameters": {},
       "expect": {"unavailable": "no PLL"}
+    },
+    {
+      "name": "iCE40 HX1K in its VQ100 package, whose PLL is locked",
+      "board": "go-board",
+      "fpga_pins": [
+        {"pin": "15", "function": "GBIN"},
+        {"pin": "33", "function": "GBIN"},
+        {"pin": "1"}
+      ],
+      "parameters": {},
+      "expect": {"unavailable": "can't use its PLL"}
     },
     {
       "name": "ECP5, as ecppll",

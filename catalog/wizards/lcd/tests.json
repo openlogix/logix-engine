@@ -1,0 +1,44 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, 16x2",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"characters": 32, "refresh": 530},
+        "file": "lcd.v",
+        "contains": [
+          "output reg  [4:0] position = 5'd0,",
+          "localparam POWER = 20'd599999;",
+          "default: row_start = 7'd64;",
+          "wire [7:0] lcd_char;"
+        ]
+      }
+    },
+    {
+      "name": "20x4 at 100 MHz",
+      "board": "arty-a7-35t",
+      "parameters": {"size": "c20x4"},
+      "expect": {
+        "results": {"characters": 80},
+        "contains": [
+          "2'd2: row_start = 7'd20;",
+          "default: row_start = 7'd84;",
+          "output reg  [6:0] position = 7'd0,"
+        ]
+      }
+    },
+    {
+      "name": "A clock too slow",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz": 0.5},
+      "expect": {"error": "1 MHz or more"}
+    },
+    {
+      "name": "A bad net name",
+      "board": "icesugar-1-5",
+      "parameters": {"e_net": "1e"},
+      "expect": {"error": "The E net, 1e,"}
+    }
+  ]
+}

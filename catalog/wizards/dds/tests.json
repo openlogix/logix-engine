@@ -1,0 +1,44 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, 1 kHz",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"frequency": 1000.000164, "error": 0.000164, "ppm": 0.164, "step": 357914},
+        "file": "dds.v",
+        "contains": [
+          "localparam STEP = 32'd357914;",
+          "reg [7:0] sine[0:255];",
+          "sine[64]  = 8'd255;",
+          "assign sample = value;",
+          "wire [7:0] sine;"
+        ]
+      }
+    },
+    {
+      "name": "Signed, 12 bits, a 16-bit phase on an Arty",
+      "board": "arty-a7-35t",
+      "parameters": {"bits": 12, "phase_bits": 16, "output": "signed", "frequency": 10000},
+      "expect": {"results": {"step": 7}, "contains": ["{~value[11], value[10:0]}"]}
+    },
+    {
+      "name": "Too few phase bits",
+      "board": "icesugar-1-5",
+      "parameters": {"phase_bits": 8, "frequency": 10},
+      "expect": {"error": "the lowest frequency is"}
+    },
+    {
+      "name": "Above half the clock",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency": 6000000},
+      "expect": {"error": "less than half the clock"}
+    },
+    {
+      "name": "Few samples a period",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency": 2000000},
+      "expect": {"warnings": 1}
+    }
+  ]
+}

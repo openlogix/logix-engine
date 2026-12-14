@@ -413,6 +413,56 @@
       ],
       "additionalProperties": false
     },
+    "SpiFlash": {
+      "type": "object",
+      "description": "The SPI flash that holds the board's configuration, as the FPGA sees it: cs is its chip select (low when selected), mosi the FPGA's output, miso its input, and wp and hold, when the FPGA reaches them, the flash's IO2 and IO3. clk is left out when the flash's clock is the FPGA's configuration clock pin, which a design reaches only through a primitive (ECP5's USRMCLK, Xilinx 7-series' STARTUPE2).",
+      "properties": {
+        "type": {
+          "const": "spi_flash"
+        },
+        "cs": {
+          "$ref": "#/$defs/Pin"
+        },
+        "clk": {
+          "$ref": "#/$defs/Pin"
+        },
+        "mosi": {
+          "$ref": "#/$defs/Pin"
+        },
+        "miso": {
+          "$ref": "#/$defs/Pin"
+        },
+        "wp": {
+          "$ref": "#/$defs/Pin"
+        },
+        "hold": {
+          "$ref": "#/$defs/Pin"
+        },
+        "io_standard": {
+          "$ref": "#/$defs/IoStandard"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "requires": {
+          "$ref": "#/$defs/Requires"
+        },
+        "user_notes": {
+          "type": "string",
+          "description": "Warnings and missing information for users, such as a step the board needs before programming."
+        },
+        "ai_hints": {
+          "$ref": "#/$defs/AiHints"
+        }
+      },
+      "required": [
+        "type",
+        "cs",
+        "mosi",
+        "miso"
+      ],
+      "additionalProperties": false
+    },
     "Pmod": {
       "type": "object",
       "description": "A PMOD header: its 8 signal pins in header order, 1 to 4 then 7 to 10.",
@@ -653,6 +703,9 @@
         },
         {
           "$ref": "#/$defs/Uart"
+        },
+        {
+          "$ref": "#/$defs/SpiFlash"
         },
         {
           "$ref": "#/$defs/Pmod"

@@ -41,6 +41,12 @@ function available(context) {
   if (f === "ice40" && context.fpga.nextpnr_device === "lp384") {
     return "The iCE40 LP384 has no PLL.";
   }
+  // Some packages can't use the iCE40's PLL (icebox's chip databases lock
+  // it there, such as the HX1K's VQ100 and the LP1K's CM36): Logix Engine
+  // then gives none of the FPGA's pins the PLL_PAD function.
+  if (f === "ice40" && (context.fpga_pins || []).length > 0 && !hasPllPad(context)) {
+    return "The " + context.fpga.part_number + " can't use its PLL: its package doesn't allow it.";
+  }
   if ((f === "gw1n" || f === "gw2a" || f === "gw5a") && !gowinLimits(context)) {
     return "Logix Engine can't build a PLL for the " + context.fpga.part_number + " yet.";
   }
@@ -76,6 +82,15 @@ function isPllPad(context, pin) {
   var pins = context.fpga_pins || [];
   for (var i = 0; i < pins.length; i++) {
     if (pins[i].pin === pin) return (pins[i].function || "").split("/").indexOf("PLL_PAD") >= 0;
+  }
+  return false;
+}
+
+// Whether any of the FPGA's pins is a PLL's own input pin (PLL_PAD).
+function hasPllPad(context) {
+  var pins = context.fpga_pins || [];
+  for (var i = 0; i < pins.length; i++) {
+    if ((pins[i].function || "").split("/").indexOf("PLL_PAD") >= 0) return true;
   }
   return false;
 }
@@ -512,7 +527,8 @@ function run(parameters, context) {
   // ports; the instantiation names the user's nets.
   var cin = "clk_in";
   var cout = "clk_out";
-  var clocked = "locked";
+  // The cell's own lock output: locked is made from it (lockSync, below).
+  var clocked = "pll_lock";
   var indent = "  ";
   // Verible indents the code under `ifdef as the module's own.
   var inner = indent;
@@ -568,7 +584,9 @@ function run(parameters, context) {
   ].concat(made.setup).concat(warnings.map(function (w) { return "Warning: " + w; })));
 
   var body = [];
-  var halfNs = fmt(500 / s.out, 6);
+  // Half the period in ns, to the picosecond: pll.v's time precision is
+  // 1 ps, and a finer delay is a lint warning (TIMEPRECTRUNC).
+  var halfNs = fmt(500 / s.out, 3);
   function simLines(ind) {
     if (sim === "bypass") {
       return comment(ind, ["In simulation the PLL is bypassed: its output is its input,", "and it's always locked."]).concat([
@@ -595,10 +613,26 @@ function run(parameters, context) {
     ]);
     return lines;
   }
+  // locked is the PLL's lock in step with clk_out, so logic on clk_out can
+  // use it as a reset: it goes low at once (the clock may stop when the PLL
+  // loses lock) and high on a clk_out edge. Both registers start at 0.
+  var lockSync = [""].concat(comment(indent, [
+    "locked follows the PLL's lock, in step with clk_out, so logic on clk_out",
+    "can use it as a reset: it goes low at once when the PLL loses lock, and",
+    "high 2 cycles of clk_out after it locks."])).concat([
+    indent + "reg [1:0] lock_sync = 2'b00;",
+    indent + "always @(posedge " + cout + " or negedge " + clocked + ") begin",
+    indent + "  if (!" + clocked + ") lock_sync <= 2'b00;",
+    indent + "  else lock_sync <= {lock_sync[0], 1'b1};",
+    indent + "end",
+    indent + "assign locked = lock_sync[1];"
+  ]);
+  var decl = [indent + "wire " + clocked + ";"];
   if (sim === "none") {
-    body = made.cell;
+    body = decl.concat(made.cell).concat(lockSync);
   } else {
-    body = ["`ifdef SYNTHESIZE"].concat(made.cell).concat(["`else"]).concat(simLines(indent)).concat(["`endif"]);
+    body = decl.concat(["`ifdef SYNTHESIZE"]).concat(made.cell).concat(["`else"]).concat(simLines(indent))
+      .concat(["`endif"]).concat(lockSync);
   }
 
   var file = name + ".v";

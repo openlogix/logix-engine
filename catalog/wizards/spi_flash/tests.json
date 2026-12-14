@@ -1,0 +1,50 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: 6 MHz from 12 MHz, on its own pins",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "file": "spi_flash.v",
+        "results": {"sck_hz": 6000000, "half": 1, "free_from": "0x20000"},
+        "emphasized": [],
+        "contains": ["assign sck    = level;", "assign wp_n   = 1'b1;", "{8'd32, where}"],
+        "lacks": ["USRMCLK", "STARTUPE2"]
+      }
+    },
+    {
+      "name": "iCESugar-Pro: SCK through USRMCLK, 64 KB erases",
+      "board": "icesugar-pro",
+      "parameters": {"erase_size": "block_64k"},
+      "expect": {
+        "results": {"sck_hz": 12500000, "half": 1, "free_from": "0x90000"},
+        "emphasized": [],
+        "contains": ["USRMCLK sck_pin (", "{8'd216, where}", "output wire        hold_n"],
+        "lacks": ["STARTUPE2", "output wire sck"]
+      }
+    },
+    {
+      "name": "Arty A7-35T: SCK through STARTUPE2, at most 20 MHz",
+      "board": "arty-a7-35t",
+      "parameters": {},
+      "expect": {
+        "results": {"sck_hz": 16666666.7, "half": 3, "free_from": "0x220000"},
+        "emphasized": [],
+        "contains": ["STARTUPE2 sck_pin ("],
+        "lacks": ["USRMCLK"]
+      }
+    },
+    {
+      "name": "Never faster than asked",
+      "board": "icesugar-1-5",
+      "parameters": {"sck_hz": 5000000},
+      "expect": {"results": {"sck_hz": 3000000, "half": 2}, "emphasized": ["sck_hz"]}
+    },
+    {
+      "name": "Not on Gowin FPGAs",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {},
+      "expect": {"unavailable": "doesn't work on GW1N FPGAs"}
+    }
+  ]
+}
