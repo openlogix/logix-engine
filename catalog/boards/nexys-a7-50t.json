@@ -135,6 +135,19 @@
         "ref": "github.com/Digilent/digilent-xdc Nexys-A7-50T-Master.xdc @ c8644a9"
       }
     },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "L13",
+      "mosi": "K17",
+      "miso": "K18",
+      "wp": "L14",
+      "hold": "M14",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Nexys-A7-50T-Master.xdc @ c8644a9fe31c"
+      }
+    },
     "ja": {
       "type": "pmod",
       "pins": ["C17", "D18", "E18", "G17", "D17", "E17", "F18", "G18"],

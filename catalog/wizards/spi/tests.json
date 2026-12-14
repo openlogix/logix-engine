@@ -1,0 +1,20 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: 1 MHz from 12 MHz",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {"file": "spi.v", "results": {"sck_hz": 1000000, "half": 6}, "emphasized": []}
+    },
+    {
+      "name": "Never faster than asked",
+      "board": "icesugar-1-5",
+      "parameters": {"sck_hz": 5000000, "mode": "mode3"},
+      "expect": {
+        "results": {"sck_hz": 3000000, "half": 2},
+        "emphasized": ["sck_hz"],
+        "contains": ["assign sck   = !level;"]
+      }
+    }
+  ]
+}

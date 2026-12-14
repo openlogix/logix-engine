@@ -1,0 +1,53 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: 4 digits at 250 Hz",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"refresh": 250, "cycles": 12000},
+        "emphasized": [],
+        "file": "seven_segment.v",
+        "contains": [
+          "wire [3:0] hex = value[digit*4+:4];",
+          "assign segments = ~{dot, pattern};",
+          "assign digits   = ~(4'd1 << shown);"
+        ]
+      }
+    },
+    {
+      "name": "Three digits, active high, no decimal points",
+      "board": "icesugar-pro",
+      "parameters": {
+        "digits": 3,
+        "decimal_points": false,
+        "segments_active": "high",
+        "digits_active": "high"
+      },
+      "expect": {
+        "contains": [
+          "digit <= digit == 2'd2 ? 2'd0 : digit + 2'd1;",
+          "assign segments = pattern;",
+          "assign digits   = 3'd1 << shown;"
+        ],
+        "lacks": ["dots"]
+      }
+    },
+    {
+      "name": "One digit",
+      "board": "icesugar-1-5",
+      "parameters": {"digits": 1},
+      "expect": {
+        "results": {},
+        "contains": ["wire [3:0] hex = value;", "assign digits   = 1'b0;  // Always on"],
+        "lacks": ["count", "shown"]
+      }
+    },
+    {
+      "name": "A slow refresh flickers",
+      "board": "icesugar-1-5",
+      "parameters": {"refresh_hz": 40},
+      "expect": {"emphasized": ["refresh"]}
+    }
+  ]
+}

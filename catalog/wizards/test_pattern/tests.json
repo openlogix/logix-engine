@@ -1,0 +1,16 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: 8-bit LFSR",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {"file": "test_pattern.v", "results": {"values": 255}}
+    },
+    {
+      "name": "64-bit count",
+      "board": "icesugar-1-5",
+      "parameters": {"bits": 64, "pattern": "count", "parts": "checker"},
+      "expect": {"results": {"values": "2^64"}, "lacks": ["pattern <="]}
+    }
+  ]
+}

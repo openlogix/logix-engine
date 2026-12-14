@@ -43,6 +43,17 @@
         "ref": "github.com/tinyvision-ai-inc/UPduino-v3.0 v3.01 schematic and upduino.pcf"
       },
       "ai_hints": ["UART pins 14 and 15 are also the SPI flash's data lines."]
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "16",
+      "clk": "15",
+      "mosi": "14",
+      "miso": "17",
+      "source": {
+        "kind": "amaranth",
+        "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/upduino_v3.py @ f270d210e36b"
+      }
     }
   }
 }

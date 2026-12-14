@@ -33,6 +33,17 @@
         "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/ice40_hx8k_b_evn.py @ f270d210e36b"
       },
       "user_notes": "The FTDI chip's second channel, USB interface 1, over the mini-USB cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "R12",
+      "clk": "R11",
+      "mosi": "P12",
+      "miso": "P11",
+      "source": {
+        "kind": "amaranth",
+        "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/ice40_hx8k_b_evn.py @ f270d210e36b"
+      }
     }
   }
 }

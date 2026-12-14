@@ -1,0 +1,79 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "ROM Wizard",
+  "description": "A ROM in the FPGA's block RAM, its words read from a file in the project, such as a table or a font.",
+  "group": "memory",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": [],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "width",
+      "label": "Width",
+      "type": "number",
+      "unit": "bits",
+      "min": 1,
+      "max": 128,
+      "default": 8,
+      "help": "The bits in each word."
+    },
+    {
+      "id": "depth",
+      "label": "Depth",
+      "type": "number",
+      "unit": "words",
+      "min": 2,
+      "max": 16777216,
+      "default": 256,
+      "help": "How many words it holds."
+    },
+    {
+      "id": "data_file",
+      "label": "Data file",
+      "type": "text",
+      "default": "rom.hex",
+      "help": "The file in the project with the ROM's words, one per line."
+    },
+    {
+      "id": "file_format",
+      "label": "File format",
+      "type": "choice",
+      "default": "hex",
+      "choices": [
+        {
+          "value": "hex",
+          "label": "Hexadecimal",
+          "help": "One word per line in hexadecimal, read with $readmemh."
+        },
+        {
+          "value": "binary",
+          "label": "Binary",
+          "help": "One word per line in binary, read with $readmemb."
+        }
+      ],
+      "help": "How the file writes its words."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "rom",
+      "help": "The module's name, and its file's (rom.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net of the clock it runs on."
+    }
+  ],
+  "ai_hints": [
+    "A read gives its word one clock cycle after the address, as block RAM does.",
+    "The data file is read from the project folder, one word per line; write every word.",
+    "Save text as file (such as rom.v); paste instantiation where it's used."
+  ]
+}

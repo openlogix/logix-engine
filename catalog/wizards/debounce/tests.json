@@ -1,0 +1,50 @@
+{
+  "tests": [
+    {
+      "name": "The Go Board's 4 buttons, active high, at 25 MHz",
+      "board": "go-board",
+      "parameters": {},
+      "expect": {
+        "results": {"cycles": 250000},
+        "file": "debounce.v",
+        "contains": [
+          "input  wire [3:0] buttons,",
+          "sync0 <= buttons;",
+          "begin : button",
+          ".buttons(sw)"
+        ],
+        "lacks": ["on_press"]
+      }
+    },
+    {
+      "name": "One active-low button, with pulses",
+      "board": "icesugar-1-5",
+      "parameters": {
+        "inputs": 1,
+        "active": "low",
+        "pulses": true,
+        "time_ms": 5,
+        "module_name": "key",
+        "buttons_net": "key_pin"
+      },
+      "expect": {
+        "results": {"cycles": 60000},
+        "file": "key.v",
+        "contains": ["sync0 <= ~buttons;", "on_release <= !sync1;", "wire key_on_press;"],
+        "lacks": ["genvar"]
+      }
+    },
+    {
+      "name": "Too short a time",
+      "board": "icesugar-1-5",
+      "parameters": {"time_ms": 0.0001},
+      "expect": {"error": "The debounce time must last at least 2 clock cycles."}
+    },
+    {
+      "name": "A bad net",
+      "board": "icesugar-1-5",
+      "parameters": {"buttons_net": "2buttons"},
+      "expect": {"error": "The buttons net, 2buttons, isn't a Verilog name."}
+    }
+  ]
+}

@@ -60,6 +60,19 @@
         "ref": "github.com/gregdavill/butterstick hardware/ButterStick_r1.0/FPGA-MISC.kicad_sch"
       },
       "user_notes": "On the DDR3L bank, at 1.35 V."
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "R2",
+      "mosi": "W2",
+      "miso": "V2",
+      "wp": "Y2",
+      "hold": "W1",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "amaranth",
+        "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/butterstick.py @ f270d210e36b"
+      }
     }
   }
 }

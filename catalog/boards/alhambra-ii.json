@@ -35,6 +35,17 @@
       "active": "high",
       "source": {"kind": "schematic", "ref": "github.com/FPGAwars/Alhambra-II-FPGA schematic"}
     },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "71",
+      "clk": "70",
+      "mosi": "67",
+      "miso": "68",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/fpgawars_alhambra2.py @ c0181f6d3d2e"
+      }
+    },
     "header_d": {
       "type": "header",
       "positions": {

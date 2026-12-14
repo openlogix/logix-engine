@@ -1,0 +1,54 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "FIFO Wizard",
+  "description": "A FIFO on one clock: words come out in the order they went in, such as between a UART and the design.",
+  "group": "memory",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": [],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "width",
+      "label": "Width",
+      "type": "number",
+      "unit": "bits",
+      "min": 1,
+      "max": 128,
+      "default": 8,
+      "help": "The bits in each word."
+    },
+    {
+      "id": "depth",
+      "label": "Depth",
+      "type": "number",
+      "unit": "words",
+      "min": 2,
+      "max": 65536,
+      "default": 16,
+      "help": "How many words it holds: a power of 2."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "fifo",
+      "help": "The module's name, and its file's (fifo.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net of the clock it runs on."
+    }
+  ],
+  "ai_hints": [
+    "First-word fall-through: read_data is the oldest word while empty is 0; read takes it.",
+    "write is ignored while full, read while empty; count says how many words it holds.",
+    "For two clocks, use the Two-Clock FIFO Wizard (async_fifo) instead.",
+    "Save text as file (such as fifo.v); paste instantiation where it's used."
+  ]
+}

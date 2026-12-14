@@ -128,6 +128,19 @@
         "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9"
       }
     },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "L13",
+      "mosi": "K17",
+      "miso": "K18",
+      "wp": "L14",
+      "hold": "M14",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Arty-A7-100-Master.xdc @ c8644a9fe31c"
+      }
+    },
     "ja": {
       "type": "pmod",
       "pins": ["G13", "B11", "A11", "D12", "D13", "B18", "A18", "K16"],

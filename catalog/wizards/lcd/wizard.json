@@ -1,0 +1,94 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Character LCD Wizard",
+  "description": "Shows text on a character LCD with an HD44780 controller, such as a 16x2 or 20x4 module, through 4 data pins, asking for each character by its position.",
+  "group": "io",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "size",
+      "label": "Size",
+      "type": "choice",
+      "default": "c16x2",
+      "choices": [
+        {"value": "c8x2", "label": "8 x 2"},
+        {"value": "c16x2", "label": "16 x 2"},
+        {"value": "c20x2", "label": "20 x 2"},
+        {"value": "c40x2", "label": "40 x 2"},
+        {"value": "c16x4", "label": "16 x 4"},
+        {"value": "c20x4", "label": "20 x 4"}
+      ],
+      "help": "Characters per row, and rows."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "lcd",
+      "help": "The module's name, and its file's (lcd.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    },
+    {
+      "id": "char_net",
+      "label": "Character net",
+      "type": "net",
+      "default": "lcd_char",
+      "help": "The 8-bit net with the character at the position it asks for, such as 8'd65 for A."
+    },
+    {
+      "id": "position_net",
+      "label": "Position net",
+      "type": "net",
+      "default": "lcd_position",
+      "help": "The net that says which character it wants: 0 is the first row's first."
+    },
+    {
+      "id": "rs_net",
+      "label": "RS net",
+      "type": "net",
+      "default": "lcd_rs",
+      "help": "The net of the pin wired to the LCD's RS."
+    },
+    {
+      "id": "e_net",
+      "label": "E net",
+      "type": "net",
+      "default": "lcd_e",
+      "help": "The net of the pin wired to the LCD's E."
+    },
+    {
+      "id": "d_net",
+      "label": "Data net",
+      "type": "net",
+      "default": "lcd_d",
+      "help": "The 4-bit net of the pins wired to the LCD's D4 to D7."
+    }
+  ],
+  "ai_hints": [
+    "Wire the LCD's RW to ground; D0 to D3 stay unconnected.",
+    "Give the character from position, such as a ROM of the text or logic that shows numbers.",
+    "Most such LCDs run on 5 V but read 3.3 V inputs; check the module's data sheet.",
+    "Save text as file (such as lcd.v); paste instantiation where it's used."
+  ]
+}

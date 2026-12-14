@@ -1,0 +1,87 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "PWM Wizard",
+  "description": "Pulse-width modulation, such as to dim LEDs or drive a motor: outputs that are on for a set share of each period.",
+  "group": "io",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "frequency_khz",
+      "label": "PWM frequency",
+      "type": "number",
+      "unit": "kHz",
+      "min": 0.001,
+      "max": 10000,
+      "default": 1,
+      "help": "How many periods a second. 1 kHz suits LEDs; motors often use 20 kHz."
+    },
+    {
+      "id": "bits",
+      "label": "Resolution",
+      "type": "number",
+      "unit": "bits",
+      "min": 1,
+      "max": 16,
+      "default": 8,
+      "help": "The duty's bits: 8 bits gives 256 steps per period."
+    },
+    {
+      "id": "channels",
+      "label": "Outputs",
+      "type": "number",
+      "min": 1,
+      "max": 32,
+      "default": 1,
+      "help": "How many outputs, each with its own duty, all with the same period."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "pwm",
+      "help": "The module's name, and its file's (pwm.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    },
+    {
+      "id": "duty_net",
+      "label": "Duty net",
+      "type": "net",
+      "default": "duty",
+      "help": "The net in your design with the duty values, such as a register."
+    },
+    {
+      "id": "pwm_net",
+      "label": "PWM net",
+      "type": "net",
+      "default": "pwm",
+      "help": "The net the outputs drive, such as the board's LEDs."
+    }
+  ],
+  "ai_hints": [
+    "pwm is on for duty steps of 2^bits: 0 is off, the largest duty is one step short of on.",
+    "With several outputs, duty holds them side by side, output 0's in the lowest bits.",
+    "For an LED that is on when its pin is low, invert pwm where it drives the pin.",
+    "Save text as file (such as pwm.v); paste instantiation where it's used."
+  ]
+}

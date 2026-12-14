@@ -37,6 +37,19 @@
         "ref": "github.com/orangecrab-fpga/orangecrab-hardware hardware/orangecrab_r0.2.1 (KiCad)"
       },
       "user_notes": "On the DDR3 bank, at 1.35 V."
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "U17",
+      "mosi": "U18",
+      "miso": "T18",
+      "wp": "R18",
+      "hold": "N18",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/gsd_orangecrab.py @ c0181f6d3d2e"
+      }
     }
   }
 }

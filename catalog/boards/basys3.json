@@ -104,6 +104,19 @@
         "ref": "github.com/Digilent/digilent-xdc Basys-3-Master.xdc @ c8644a9"
       }
     },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "K19",
+      "mosi": "D18",
+      "miso": "D19",
+      "wp": "G18",
+      "hold": "F18",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/Digilent/digilent-xdc Basys-3-Master.xdc @ c8644a9fe31c"
+      }
+    },
     "ja": {
       "type": "pmod",
       "pins": ["J1", "L2", "J2", "G2", "H1", "K2", "H2", "G3"],

@@ -1,0 +1,35 @@
+{
+  "tests": [
+    {
+      "name": "115200 baud from the iCESugar's 12 MHz clock",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"cycles": 104, "baud": 115384.6, "error": 0.16},
+        "emphasized": [],
+        "file": "stream.v",
+        "contains": [
+          "module stream (",
+          "localparam [7:0] END = 8'd192;",
+          "port = serial.Serial(\"COM3\", 115200)"
+        ]
+      }
+    },
+    {
+      "name": "A baud rate too far from the clock's",
+      "board": "icesugar-1-5",
+      "parameters": {"baud": 1400000},
+      "expect": {
+        "results": {"cycles": 9},
+        "emphasized": ["baud", "error"],
+        "contains": ["Warning: The baud rate is"]
+      }
+    },
+    {
+      "name": "A clock too slow for the baud rate",
+      "board": "icesugar-1-5",
+      "parameters": {"baud": 3000000},
+      "expect": {"error": "The clock must be at least 8 times the baud rate"}
+    }
+  ]
+}

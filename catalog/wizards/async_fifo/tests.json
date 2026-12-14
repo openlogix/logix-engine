@@ -1,0 +1,38 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: 16 bytes",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"bits": 128},
+        "file": "async_fifo.v",
+        "contains": [
+          "reg [4:0] write_gray = 5'd0;",
+          "full <= write_gray_next == {~read_gray_w1[4:3], read_gray_w1[2:0]};",
+          ".read_clk  (read_clk)"
+        ]
+      }
+    },
+    {
+      "name": "4 words, the smallest",
+      "board": "icesugar-pro",
+      "parameters": {"depth": 4, "width": 12, "read_clock_net": "video_clk"},
+      "expect": {"contains": ["{~read_gray_w1[2:1], read_gray_w1[0]}", ".read_clk  (video_clk)"]}
+    },
+    {
+      "name": "Too large for the FPGA",
+      "board": "icesugar-1-5",
+      "parameters": {"width": 64, "depth": 4096},
+      "expect": {"emphasized": ["share"]}
+    },
+    {
+      "name": "Too small",
+      "board": "icesugar-1-5",
+      "parameters": {"depth": 2},
+      "expect": {
+        "error": "The depth must be a power of 2 from 4 to 65536, such as 16, 512 or 4096."
+      }
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: 16 bytes",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"bits": 128},
+        "file": "fifo.v",
+        "contains": [
+          "module fifo (",
+          "reg [7:0] mem[0:15];",
+          "assign full  = count == 5'd16;",
+          "wire [4:0] fifo_count;"
+        ]
+      }
+    },
+    {
+      "name": "512 words of 32 bits on the Arty A7",
+      "board": "arty-a7-35t",
+      "parameters": {"width": 32, "depth": 512, "module_name": "samples", "clock_net": "sys_clk"},
+      "expect": {
+        "results": {"bits": 16384},
+        "file": "samples.v",
+        "contains": [".clk       (sys_clk)", "reg [31:0] mem[0:511];"]
+      }
+    },
+    {
+      "name": "A depth that isn't a power of 2",
+      "board": "icesugar-1-5",
+      "parameters": {"depth": 100},
+      "expect": {
+        "error": "The depth must be a power of 2 from 2 to 65536, such as 16, 512 or 4096."
+      }
+    }
+  ]
+}

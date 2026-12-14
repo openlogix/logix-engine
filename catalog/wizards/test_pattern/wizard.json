@@ -1,0 +1,80 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Test Pattern Wizard",
+  "description": "Makes a pattern of values, pseudo-random or counting, and checks that the values it gets follow it, such as to test a link or a memory.",
+  "group": "debug",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "bits",
+      "label": "Bits",
+      "type": "number",
+      "min": 2,
+      "max": 64,
+      "default": 8,
+      "help": "The bits of each value."
+    },
+    {
+      "id": "pattern",
+      "label": "Pattern",
+      "type": "choice",
+      "default": "lfsr",
+      "choices": [
+        {
+          "value": "lfsr",
+          "label": "Pseudo-random (LFSR)",
+          "help": "Values that look random, every value but all 1s before it repeats: finds more faults."
+        },
+        {
+          "value": "count",
+          "label": "Counting",
+          "help": "0, 1, 2 and so on: easy to read in a waveform or on the debugger."
+        }
+      ]
+    },
+    {
+      "id": "parts",
+      "label": "Parts",
+      "type": "choice",
+      "default": "both",
+      "choices": [
+        {
+          "value": "both",
+          "label": "Generator and checker",
+          "help": "Both, such as at the two ends of a link in the same FPGA."
+        },
+        {"value": "generator", "label": "Generator only", "help": "Makes the pattern."},
+        {
+          "value": "checker",
+          "label": "Checker only",
+          "help": "Checks values that should follow the pattern."
+        }
+      ]
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "test_pattern",
+      "help": "The module's name, and its file's (test_pattern.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    }
+  ],
+  "ai_hints": [
+    "Send pattern through what's tested; feed what comes out to check_data with check_valid.",
+    "The checker follows the values it gets, so it needs no start signal or common start.",
+    "A generator and a checker made with the same bits and pattern work together.",
+    "Save text as file (such as test_pattern.v); paste instantiation where it's used."
+  ]
+}

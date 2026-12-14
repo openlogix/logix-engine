@@ -53,6 +53,19 @@
       "io_standard": "LVCMOS33",
       "source": {"kind": "schematic", "ref": "github.com/cheyao/icepi-zero hardware/v1.4 (KiCad)"},
       "ai_hints": ["No pull-ups on the board: the maker's pin file turns on the FPGA's."]
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "N8",
+      "mosi": "T8",
+      "miso": "T7",
+      "wp": "M7",
+      "hold": "N7",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "amaranth",
+        "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/icepi_zero.py @ f270d210e36b"
+      }
     }
   }
 }

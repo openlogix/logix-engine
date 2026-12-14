@@ -121,6 +121,19 @@
         "kind": "maker",
         "ref": "Lattice FPGA-EB-02017 v1.3, ECP5 Evaluation Board user guide"
       }
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "R2",
+      "mosi": "W2",
+      "miso": "V2",
+      "wp": "Y2",
+      "hold": "W1",
+      "io_standard": "LVCMOS33",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/lattice_ecp5_evn.py @ c0181f6d3d2e"
+      }
     }
   }
 }

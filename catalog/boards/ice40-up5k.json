@@ -51,6 +51,17 @@
         "ref": "github.com/amaranth-lang/amaranth-boards amaranth_boards/ice40_up5k_b_evn.py; LiteX"
       },
       "ai_hints": ["The DIP switches pull to ground when on and have no pull-ups on the board."]
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "16",
+      "clk": "15",
+      "mosi": "14",
+      "miso": "17",
+      "source": {
+        "kind": "litex",
+        "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/lattice_ice40up5k_evn.py @ c0181f6d3d2e"
+      }
     }
   }
 }

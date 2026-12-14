@@ -1,0 +1,123 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "RAM Wizard",
+  "description": "A RAM in the FPGA's block RAM, with one port or a write port and a read port, empty or filled from a file.",
+  "group": "memory",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": [],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "width",
+      "label": "Width",
+      "type": "number",
+      "unit": "bits",
+      "min": 1,
+      "max": 128,
+      "default": 8,
+      "help": "The bits in each word."
+    },
+    {
+      "id": "depth",
+      "label": "Depth",
+      "type": "number",
+      "unit": "words",
+      "min": 2,
+      "max": 16777216,
+      "default": 256,
+      "help": "How many words it holds."
+    },
+    {
+      "id": "ports",
+      "label": "Ports",
+      "type": "choice",
+      "default": "single",
+      "choices": [
+        {
+          "value": "single",
+          "label": "One port",
+          "help": "One address, to write or read a word each clock cycle."
+        },
+        {
+          "value": "dual",
+          "label": "Write port and read port",
+          "help": "Writes at one address while it reads another, such as for a buffer between two parts of a design."
+        }
+      ],
+      "help": "How the design reaches the words."
+    },
+    {
+      "id": "clocks",
+      "label": "Clocks",
+      "type": "choice",
+      "default": "one",
+      "choices": [
+        {"value": "one", "label": "One clock", "help": "Both ports run on the same clock."},
+        {
+          "value": "two",
+          "label": "A clock per port",
+          "help": "The read port runs on a clock of its own, to pass data between clock domains."
+        }
+      ],
+      "shown_when": {"ports": ["dual"]},
+      "help": "Whether the read port has a clock of its own."
+    },
+    {
+      "id": "init_file",
+      "label": "Start from file",
+      "type": "text",
+      "default": "",
+      "help": "Optional: a file in the project, such as data.hex, with the words the RAM starts with. Empty: every word starts at 0."
+    },
+    {
+      "id": "file_format",
+      "label": "File format",
+      "type": "choice",
+      "default": "hex",
+      "choices": [
+        {
+          "value": "hex",
+          "label": "Hexadecimal",
+          "help": "One word per line in hexadecimal, read with $readmemh."
+        },
+        {
+          "value": "binary",
+          "label": "Binary",
+          "help": "One word per line in binary, read with $readmemb."
+        }
+      ],
+      "help": "How the file writes its words."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "ram",
+      "help": "The module's name, and its file's (ram.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net of the clock it runs on (the write port's, with a clock per port)."
+    },
+    {
+      "id": "read_clock_net",
+      "label": "Read clock net",
+      "type": "net",
+      "default": "read_clk",
+      "shown_when": {"clocks": ["two"]},
+      "help": "The net of the read port's clock."
+    }
+  ],
+  "ai_hints": [
+    "A read gives its word one clock cycle after the address, as block RAM does.",
+    "A start file is read from the project folder, one word per line; missing words start as x.",
+    "Warns when it won't fit in the FPGA's block RAM (iCE40 UltraPlus SPRAM isn't counted).",
+    "Save text as file (such as ram.v); paste instantiation where it's used."
+  ]
+}

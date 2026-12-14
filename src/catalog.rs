@@ -1674,6 +1674,7 @@ mod tests {
             "buttons",
             "switches",
             "uart",
+            "spi_flash",
             "pmod",
             "header",
             "unclassified",
@@ -1711,6 +1712,10 @@ mod tests {
                     "type": "uart", "tx": "61", "rx": "62", "usb_interface": 1,
                     "source": {"kind": "maker", "ref": "github.com/FPGAwars/Alhambra-II-FPGA examples/picorv32/picosoc/demo.pcf"},
                     "user_notes": "The FTDI chip's second channel, USB interface 1, over the board's USB cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+                },
+                "flash": {
+                    "type": "spi_flash", "cs": "71", "clk": "70", "mosi": "67", "miso": "68",
+                    "source": {"kind": "litex", "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/fpgawars_alhambra2.py @ c0181f6d3d2e"}
                 },
                 "header_d": {
                     "type": "header",

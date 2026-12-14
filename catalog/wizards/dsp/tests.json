@@ -1,0 +1,60 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar v1.5, an SB_MAC16 placed by hand",
+      "board": "icesugar-1-5",
+      "parameters": {"numbers": "signed", "width_a": 12, "width_b": 10},
+      "expect": {
+        "file": "multiplier.v",
+        "results": {"product_bits": 22, "latency": 2, "cell": "SB_MAC16"},
+        "contains": [
+          "SB_MAC16 #(",
+          ".A         ({{4{a[11]}}, a}),",
+          "assign p = o[21:0];",
+          "wire [21:0] product;"
+        ],
+        "warnings": 0
+      }
+    },
+    {
+      "name": "iCESugar v1.5, 16 by 16 bits uses all of O",
+      "board": "icesugar-1-5",
+      "parameters": {"width_a": 16, "width_b": 16},
+      "expect": {"contains": ["assign p = o;", ".A_SIGNED                (1'b0)"]}
+    },
+    {
+      "name": "iCESugar v1.5, more than 16 bits is an error",
+      "board": "icesugar-1-5",
+      "parameters": {"width_a": 18},
+      "expect": {"error": "up to 16 by 16 bits"}
+    },
+    {
+      "name": "Alhambra II, no DSP blocks",
+      "board": "alhambra-ii",
+      "parameters": {},
+      "expect": {"results": {"cell": "logic"}, "lacks": ["SB_MAC16"], "warnings": 1}
+    },
+    {
+      "name": "iCESugar-Pro, MULT18X18D",
+      "board": "icesugar-pro",
+      "parameters": {"width_a": 18, "width_b": 18},
+      "expect": {
+        "results": {"product_bits": 36, "cell": "MULT18X18D"},
+        "contains": ["rp <= ra * rb;"],
+        "warnings": 0
+      }
+    },
+    {
+      "name": "Tang Nano 9K, MULT18X18",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {"numbers": "signed"},
+      "expect": {"results": {"cell": "MULT18X18"}, "contains": ["reg signed [15:0] ra = 16'sd0;"]}
+    },
+    {
+      "name": "Arty A7-35T, DSP48E1",
+      "board": "arty-a7-35t",
+      "parameters": {},
+      "expect": {"results": {"cell": "DSP48E1"}, "warnings": 0}
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: 256 bytes, one port, starting at 0",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"bits": 2048, "share": 1.7},
+        "emphasized": [],
+        "file": "ram.v",
+        "contains": [
+          "reg [7:0] mem[0:255];",
+          "initial for (i = 0; i < 256; i = i + 1) mem[i] = 8'd0;",
+          "read_data <= mem[addr];",
+          "wire [7:0] ram_addr;",
+          ".clk       (clk)"
+        ],
+        "lacks": ["$readmem"]
+      }
+    },
+    {
+      "name": "Write and read ports on two clocks, from a binary file",
+      "board": "icesugar-pro",
+      "parameters": {
+        "ports": "dual",
+        "clocks": "two",
+        "width": 16,
+        "depth": 1024,
+        "init_file": "data/start.bin",
+        "file_format": "binary",
+        "module_name": "buffer",
+        "read_clock_net": "pixel_clk"
+      },
+      "expect": {
+        "results": {"bits": 16384},
+        "file": "buffer.v",
+        "contains": [
+          "initial $readmemb(\"data/start.bin\", mem);",
+          "always @(posedge read_clk) begin",
+          ".read_clk  (pixel_clk)"
+        ]
+      }
+    },
+    {
+      "name": "Too large for the FPGA",
+      "board": "icesugar-1-5",
+      "parameters": {"width": 32, "depth": 8192},
+      "expect": {"results": {"share": 213.3}, "emphasized": ["share"], "contains": ["block RAM"]}
+    },
+    {
+      "name": "A bad file name",
+      "board": "icesugar-1-5",
+      "parameters": {"init_file": "my data.hex"},
+      "expect": {
+        "error": "The file, my data.hex, must be a path in the project made of letters, digits, and . _ - / only."
+      }
+    }
+  ]
+}

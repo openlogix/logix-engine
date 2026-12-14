@@ -1,0 +1,134 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "SPI Controller Wizard",
+  "description": "Talks to a chip over SPI, such as a sensor, a display or a converter: sends and receives a word at a time.",
+  "group": "communication",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "sck_hz",
+      "label": "SCK frequency",
+      "type": "number",
+      "unit": "Hz",
+      "min": 1,
+      "max": 500000000,
+      "default": 1000000,
+      "help": "SPI's clock, at most what the chip allows: the frequency made is never higher."
+    },
+    {
+      "id": "mode",
+      "label": "Mode",
+      "type": "choice",
+      "default": "mode0",
+      "choices": [
+        {
+          "value": "mode0",
+          "label": "Mode 0",
+          "help": "SCK rests at 0; data read on its rising edge. The most common."
+        },
+        {
+          "value": "mode1",
+          "label": "Mode 1",
+          "help": "SCK rests at 0; data read on its falling edge."
+        },
+        {
+          "value": "mode2",
+          "label": "Mode 2",
+          "help": "SCK rests at 1; data read on its falling edge."
+        },
+        {
+          "value": "mode3",
+          "label": "Mode 3",
+          "help": "SCK rests at 1; data read on its rising edge."
+        }
+      ],
+      "help": "The chip's datasheet gives it, or its CPOL and CPHA (mode = 2 CPOL + CPHA)."
+    },
+    {
+      "id": "bits",
+      "label": "Bits per transfer",
+      "type": "number",
+      "min": 2,
+      "max": 64,
+      "default": 8,
+      "help": "The bits sent and received in each transfer."
+    },
+    {
+      "id": "order",
+      "label": "Bit order",
+      "type": "choice",
+      "default": "msb_first",
+      "choices": [
+        {"value": "msb_first", "label": "Top bit first", "help": "As most chips send them."},
+        {
+          "value": "lsb_first",
+          "label": "Bit 0 first",
+          "help": "For the few chips that send bit 0 first."
+        }
+      ]
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "spi",
+      "help": "The module's name, and its file's (spi.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    },
+    {
+      "id": "sck_net",
+      "label": "SCK net",
+      "type": "net",
+      "default": "spi_sck",
+      "help": "The net of SPI's clock pin."
+    },
+    {
+      "id": "mosi_net",
+      "label": "MOSI net",
+      "type": "net",
+      "default": "spi_mosi",
+      "help": "The net of the pin that sends data to the chip (COPI, SDI or DIN on the chip)."
+    },
+    {
+      "id": "miso_net",
+      "label": "MISO net",
+      "type": "net",
+      "default": "spi_miso",
+      "help": "The net of the pin that receives data from the chip (CIPO, SDO or DOUT on the chip)."
+    },
+    {
+      "id": "cs_net",
+      "label": "CS net",
+      "type": "net",
+      "default": "spi_cs_n",
+      "help": "The net of the chip select pin, 0 to select the chip."
+    }
+  ],
+  "ai_hints": [
+    "Wait for ready, then pulse start for a cycle; rx_valid pulses when rx_data is in.",
+    "For a command then its data, set hold on every transfer but the last: cs_n stays low.",
+    "For a chip that only receives, leave miso on a net tied to 0.",
+    "Save text as file (such as spi.v); paste instantiation where it's used."
+  ]
+}

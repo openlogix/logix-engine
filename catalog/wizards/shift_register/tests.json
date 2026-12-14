@@ -1,0 +1,24 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: 8 bits, top bit first",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "file": "shift_register.v",
+        "contains": ["data <= {data[6:0], serial_in};", "assign serial_out = data[7];"]
+      }
+    },
+    {
+      "name": "Bit 0 first, with load and shift",
+      "board": "icesugar-1-5",
+      "parameters": {"order": "lsb_first", "bits": 10, "enable": true, "load": true},
+      "expect": {
+        "contains": [
+          "if (load) data <= data_in;",
+          "else if (shift) data <= {serial_in, data[9:1]};"
+        ]
+      }
+    }
+  ]
+}

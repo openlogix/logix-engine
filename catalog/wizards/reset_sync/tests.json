@@ -1,0 +1,28 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: a power-on reset",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"cycles": 2},
+        "file": "reset_sync.v",
+        "contains": ["always @(posedge clk) ready <= {ready[0:0], 1'b1};"],
+        "lacks": ["reset_in"]
+      }
+    },
+    {
+      "name": "An active-low button, 3 stages, active-low output",
+      "board": "arty-s7-25",
+      "parameters": {
+        "reset_input": "active_low",
+        "reset_net": "reset",
+        "stages": 3,
+        "output": "active_low"
+      },
+      "expect": {
+        "contains": ["always @(posedge clk or posedge request) begin", "assign reset_n = ready[2];"]
+      }
+    }
+  ]
+}

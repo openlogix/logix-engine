@@ -1,0 +1,33 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: a 1 kHz enable from 12 MHz",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"frequency": 1000, "error": 0, "divide": 12000},
+        "emphasized": [],
+        "file": "clock_divider.v",
+        "contains": ["assign enable = count == 14'd11999;"]
+      }
+    },
+    {
+      "name": "A divided clock, odd",
+      "board": "icesugar-pro",
+      "parameters": {"output": "clock", "frequency_hz": 5000000},
+      "expect": {"results": {"divide": 5}, "contains": ["output reg  clk_out = 1'b0"]}
+    },
+    {
+      "name": "Too fast",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency_hz": 10000000},
+      "expect": {"error": "A 12 MHz clock can be divided to 6 MHz at most. Lower the frequency."}
+    },
+    {
+      "name": "Far off",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency_hz": 5000000},
+      "expect": {"results": {"divide": 2}, "emphasized": ["frequency", "error"]}
+    }
+  ]
+}

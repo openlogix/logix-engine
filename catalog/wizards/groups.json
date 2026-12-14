@@ -6,7 +6,7 @@
   },
   "memory": {
     "name": "Memory",
-    "description": "RAMs, ROMs and FIFOs built from the FPGA's memory blocks."
+    "description": "RAMs, ROMs and FIFOs built from the FPGA's memory blocks, and the board's flash."
   },
   "io": {
     "name": "I/O",

@@ -1,0 +1,69 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "SPI Flash Wizard",
+  "description": "Reads, programs and erases the board's SPI flash, the memory the FPGA loads its design from, in the space the design leaves free.",
+  "group": "memory",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "sck_hz",
+      "label": "SCK frequency",
+      "type": "number",
+      "unit": "Hz",
+      "min": 1,
+      "max": 50000000,
+      "default": 6000000,
+      "help": "The flash's clock: up to 20 MHz suits every SPI flash. The frequency made is never higher."
+    },
+    {
+      "id": "erase_size",
+      "label": "Erase",
+      "type": "choice",
+      "default": "sector_4k",
+      "choices": [
+        {
+          "value": "sector_4k",
+          "label": "4 KB sectors",
+          "help": "The smallest a flash erases, at once."
+        },
+        {"value": "block_64k", "label": "64 KB blocks", "help": "Faster for large areas."}
+      ],
+      "help": "What one erase sets to 1s."
+    },
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "spi_flash",
+      "help": "The module's name, and its file's (spi_flash.v)."
+    },
+    {
+      "id": "clock_net",
+      "label": "Clock net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
+    }
+  ],
+  "ai_hints": [
+    "Program and erase only from the Free from address on: the FPGA's design is before it.",
+    "Erase before programming: programming only turns 1s into 0s.",
+    "A program op stays in one 256-byte page; ready waits for the flash to finish.",
+    "Save text as file (such as spi_flash.v); paste instantiation where it's used."
+  ]
+}
