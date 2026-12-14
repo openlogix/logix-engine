@@ -39,7 +39,7 @@
     {
       "name": "iCE40, SB_PLL40_PAD chosen",
       "board": "icesugar-1-5",
-      "parameters": {"output_mhz": 48, "pll_cell": "pad"},
+      "parameters": {"output_mhz": 48, "pll_cell": "SB_PLL40_PAD"},
       "expect": {
         "results": {"output_mhz": 48},
         "contains": [
@@ -54,7 +54,7 @@
       "name": "iCE40, SB_PLL40_CORE chosen",
       "board": "icesugar-1-5",
       "fpga_pins": [{"pin": "35", "function": "GBIN/PLL_PAD"}],
-      "parameters": {"output_mhz": 48, "pll_cell": "core"},
+      "parameters": {"output_mhz": 48, "pll_cell": "SB_PLL40_CORE"},
       "expect": {
         "results": {"output_mhz": 48},
         "contains": [
@@ -66,7 +66,7 @@
       }
     },
     {
-      "name": "iCE40, the PLL type follows the board's clock, whatever the input net's name",
+      "name": "iCE40, the PLL cell follows the board's clock, whatever the input net's name",
       "board": "icesugar-1-5",
       "fpga_pins": [{"pin": "35", "function": "GBIN/PLL_PAD"}],
       "parameters": {"output_mhz": 48, "input_net": "clk_ext"},

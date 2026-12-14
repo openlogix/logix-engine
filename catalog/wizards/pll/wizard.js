@@ -104,7 +104,7 @@ function defaults(context) {
     input_mhz: clock ? clock.mhz : 12,
     input_net: clock ? clock.name : "clk"
   };
-  if (context.fpga.family === "ice40") values.pll_cell = clock && isPllPad(context, clock.pin) ? "pad" : "core";
+  if (context.fpga.family === "ice40") values.pll_cell = clock && isPllPad(context, clock.pin) ? "SB_PLL40_PAD" : "SB_PLL40_CORE";
   return values;
 }
 
@@ -498,7 +498,7 @@ function run(parameters, context) {
 
   var f = context.fpga.family;
   // iCE40 only: the PLL cell, SB_PLL40_PAD or SB_PLL40_CORE.
-  var c = { pad: parameters.pll_cell === "pad" };
+  var c = { pad: parameters.pll_cell === "SB_PLL40_PAD" };
 
   var range = inputRange(context);
   if (fin < range.min || fin > range.max) {

@@ -5,7 +5,7 @@
   "group": "clocks",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -53,17 +53,17 @@
     },
     {
       "id": "pll_cell",
-      "label": "PLL type",
+      "label": "PLL cell",
       "type": "choice",
-      "default": "core",
+      "default": "SB_PLL40_CORE",
       "choices": [
         {
-          "value": "core",
+          "value": "SB_PLL40_CORE",
           "label": "SB_PLL40_CORE",
           "help": "Takes the input clock from the clock network: for a clock on any pin but the PLL's own, or one the design makes."
         },
         {
-          "value": "pad",
+          "value": "SB_PLL40_PAD",
           "label": "SB_PLL40_PAD",
           "help": "Takes the input clock straight from the PLL's own pin: only for a clock on that pin."
         }
