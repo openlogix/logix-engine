@@ -300,6 +300,40 @@
       "board": "icesugar-1-5",
       "parameters": {"output_net": "2clk"},
       "expect": {"error": "isn't a Verilog name"}
+    },
+    {
+      "name": "A module name of its own, for a second PLL",
+      "board": "icesugar-1-5",
+      "parameters": {"output_mhz": 36, "output_net": "clk_video", "module_name": "pll_video"},
+      "expect": {
+        "file": "pll_video.v",
+        "contains": [
+          "module pll_video (",
+          "wire pll_video_locked;",
+          "pll_video pll_video_i (",
+          ".clk_out(clk_video),",
+          ".locked (pll_video_locked)"
+        ],
+        "lacks": ["module pll (", "pll_i (\n    .clk_in", "wire pll_locked;"]
+      }
+    },
+    {
+      "name": "A module name that isn't a Verilog name",
+      "board": "icesugar-1-5",
+      "parameters": {"module_name": "pll-2"},
+      "expect": {"error": "isn't a Verilog name"}
+    },
+    {
+      "name": "A net named as the locked net",
+      "board": "icesugar-1-5",
+      "parameters": {"module_name": "pll2", "output_net": "pll2_locked"},
+      "expect": {"error": "the PLL's locked net"}
+    },
+    {
+      "name": "A module named as a net",
+      "board": "icesugar-1-5",
+      "parameters": {"module_name": "clk"},
+      "expect": {"error": "must differ from the nets' names"}
     }
   ]
 }

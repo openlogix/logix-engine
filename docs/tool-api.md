@@ -1369,6 +1369,7 @@ So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` i
 //     "output_mhz": 48,
 //     "input_net": "clk",
 //     "output_net": "clk_pll",
+//     "module_name": "pll",
 //     "simulation": "bypass"
 //   }
 // }
@@ -1422,7 +1423,7 @@ Output:
       "wizard": "pll",
       "name": "PLL Wizard",
       "version": 2,
-      "parameters": { "input_mhz": 12, "output_mhz": 48, "input_net": "clk", "output_net": "clk_pll", "simulation": "bypass" },
+      "parameters": { "input_mhz": 12, "output_mhz": 48, "input_net": "clk", "output_net": "clk_pll", "module_name": "pll", "simulation": "bypass" },
       "first_line": 1,
       "last_line": 45,
       "indent": "",

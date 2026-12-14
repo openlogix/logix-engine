@@ -45,6 +45,13 @@
       "help": "The net the PLL's new clock drives. The code declares it."
     },
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "pll",
+      "help": "The module's name, and its file's (pll.v). Give each PLL of a project its own, such as pll_video."
+    },
+    {
       "id": "pll_cell",
       "label": "PLL type",
       "type": "choice",
@@ -92,8 +99,9 @@
   "ai_hints": [
     "Prefer it to a hand-written PLL cell: it keeps within the FPGA's divider and VCO limits.",
     "The output is the nearest frequency the PLL can make: results give it and its error.",
-    "Clock the logic with the output net; pll_locked goes high once that clock is stable.",
-    "Save text as its file, pll.v, and paste instantiation into the module that uses the clock.",
+    "Clock the logic with the output net; <module_name>_locked goes high once it's stable.",
+    "Save text as file (such as pll.v); paste instantiation where the clock is used.",
+    "For a second PLL in a project, give it another module_name, such as pll_video.",
     "Simulation bypass, the default, runs tests at the input clock; exact, at the output's."
   ]
 }
