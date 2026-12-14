@@ -5,7 +5,7 @@
   "group": "math",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -57,13 +57,6 @@
       "type": "net",
       "default": "shift_register",
       "help": "The module's name, and its file's (shift_register.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
     }
   ],
   "ai_hints": [

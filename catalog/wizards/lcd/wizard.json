@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -41,48 +41,6 @@
       "type": "net",
       "default": "lcd",
       "help": "The module's name, and its file's (lcd.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
-    },
-    {
-      "id": "char_net",
-      "label": "Character net",
-      "type": "net",
-      "default": "lcd_char",
-      "help": "The 8-bit net with the character at the position it asks for, such as 8'd65 for A."
-    },
-    {
-      "id": "position_net",
-      "label": "Position net",
-      "type": "net",
-      "default": "lcd_position",
-      "help": "The net that says which character it wants: 0 is the first row's first."
-    },
-    {
-      "id": "rs_net",
-      "label": "RS net",
-      "type": "net",
-      "default": "lcd_rs",
-      "help": "The net of the pin wired to the LCD's RS."
-    },
-    {
-      "id": "e_net",
-      "label": "E net",
-      "type": "net",
-      "default": "lcd_e",
-      "help": "The net of the pin wired to the LCD's E."
-    },
-    {
-      "id": "d_net",
-      "label": "Data net",
-      "type": "net",
-      "default": "lcd_d",
-      "help": "The 4-bit net of the pins wired to the LCD's D4 to D7."
     }
   ],
   "ai_hints": [

@@ -8,17 +8,22 @@
         "results": {"bits": 128},
         "file": "async_fifo.v",
         "contains": [
+          "if (write_reset) begin",
+          "if (read_reset) begin",
+          "wire async_fifo_write_reset = 1'b0;",
           "reg [4:0] write_gray = 5'd0;",
           "full <= write_gray_next == {~read_gray_w1[4:3], read_gray_w1[2:0]};",
-          ".read_clk  (read_clk)"
+          ".read_clk   (async_fifo_read_clk)"
         ]
       }
     },
     {
       "name": "4 words, the smallest",
       "board": "icesugar-pro",
-      "parameters": {"depth": 4, "width": 12, "read_clock_net": "video_clk"},
-      "expect": {"contains": ["{~read_gray_w1[2:1], read_gray_w1[0]}", ".read_clk  (video_clk)"]}
+      "parameters": {"depth": 4, "width": 12},
+      "expect": {
+        "contains": ["{~read_gray_w1[2:1], read_gray_w1[0]}", ".read_clk   (async_fifo_read_clk)"]
+      }
     },
     {
       "name": "Too large for the FPGA",

@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -72,27 +72,6 @@
       "type": "net",
       "default": "seven_segment",
       "help": "The module's name, and its file's (seven_segment.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
-    },
-    {
-      "id": "segments_net",
-      "label": "Segments net",
-      "type": "net",
-      "default": "segments",
-      "help": "The net of the segments' pins: a, b, c, d, e, f, g, then the decimal point."
-    },
-    {
-      "id": "digits_net",
-      "label": "Digits net",
-      "type": "net",
-      "default": "digits",
-      "help": "The net of the digits' pins, the rightmost digit first."
     }
   ],
   "ai_hints": [

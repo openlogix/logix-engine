@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -284,15 +303,14 @@ function memoryResults(context, params, bits) {
 function available(context) { return null; }
 
 function defaults(context) {
-  var c = clocks(context);
-  return c.length ? { clock_net: c[0].name } : {};
+  // Nothing on the board changes this Wizard's starting values.
+  return {};
 }
 
 function run(params, context) {
   var name = params.module_name;
   var file = params.init_file ? params.init_file.trim() : "";
-  var bad = memoryChecks(params, file) || badName("clock net", params.clock_net) ||
-    (params.clocks === "two" ? badName("read clock net", params.read_clock_net) : null);
+  var bad = memoryChecks(params, file);
   if (bad) return { error: bad };
   var w = params.width, depth = params.depth;
   var aw = bitsFor(depth - 1);
@@ -343,17 +361,9 @@ function run(params, context) {
   }
   L.push("endmodule");
 
-  var decls = [], conns = [];
-  p.forEach(function (q) {
-    var port = q[3].replace(/ =.*/, "");
-    var net = port === "clk" || port === "write_clk" ? params.clock_net :
-      port === "read_clk" ? params.read_clock_net : name + "_" + port;
-    if (net === name + "_" + port) decls.push("wire " + range(q[2]) + net + ";");
-    conns.push([port, net]);
-  });
   var r = memoryResults(context, params, bits);
   return {
-    text: verible(L), file: name + ".v", instantiation: instantiation(decls, name, conns),
+    text: verible(L), file: name + ".v", instantiation: wiring(name, p, params.clocks === "two" ? "write_clk" : "clk"),
     results: r.results, warnings: r.warnings
   };
 }

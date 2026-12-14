@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -193,18 +212,15 @@ function verible(lines) { return alignRanges(alignAssignments(lines)).join("\n")
 function available(context) { return null; }
 
 function defaults(context) {
-  var out = {};
-  var c = clocks(context);
-  if (c.length) out.clock_net = c[0].name;
-  return out;
+  // Nothing on the board changes this Wizard's starting values.
+  return {};
 }
 
 function run(params, context) {
   var name = params.module_name;
   var input = params.reset_input;  // none, active_high or active_low
   var n = params.stages;
-  var bad = badName("module name", name) || badName("clock net", params.clock_net) ||
-    (input !== "none" && badName("reset input net", params.reset_net));
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   if (!(n >= 2 && n <= 16 && n === Math.floor(n))) return { error: "The stages must be 2 to 16." };
   var high = params.output === "active_high";
@@ -241,12 +257,13 @@ function run(params, context) {
   }
   L.push("  assign " + out + " = " + (high ? "!" : "") + "ready[" + (n - 1) + "];");
   L.push("endmodule");
-  var conns = [["clk", params.clock_net]];
-  if (input !== "none") conns.push(["reset_in", params.reset_net]);
-  conns.push([out, name + "_" + out]);
+  // reset_in's wire starts at the level that doesn't reset, so the
+  // instantiation runs as it is.
+  var wires = wiring(name, p).replace("wire " + name + "_reset_in;",
+    "wire " + name + "_reset_in = 1'b" + (input === "active_high" ? "0;  // 1 resets" : "1;  // 0 resets"));
   return {
     text: verible(L), file: name + ".v",
-    instantiation: instantiation(["wire " + name + "_" + out + ";"], name, conns),
+    instantiation: wires,
     results: [{ id: "cycles", label: "Reset cycles after the input ends", value: n }]
   };
 }

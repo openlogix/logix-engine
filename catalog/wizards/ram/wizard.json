@@ -5,7 +5,7 @@
   "group": "memory",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": [],
   "script": "wizard.js",
@@ -97,21 +97,6 @@
       "type": "net",
       "default": "ram",
       "help": "The module's name, and its file's (ram.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net of the clock it runs on (the write port's, with a clock per port)."
-    },
-    {
-      "id": "read_clock_net",
-      "label": "Read clock net",
-      "type": "net",
-      "default": "read_clk",
-      "shown_when": {"clocks": ["two"]},
-      "help": "The net of the read port's clock."
     }
   ],
   "ai_hints": [

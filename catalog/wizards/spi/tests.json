@@ -13,7 +13,7 @@
       "expect": {
         "results": {"sck_hz": 3000000, "half": 2},
         "emphasized": ["sck_hz"],
-        "contains": ["assign sck   = !level;"]
+        "contains": ["if (reset) begin", "wire spi_reset = 1'b0;", "assign sck   = !level;"]
       }
     }
   ]

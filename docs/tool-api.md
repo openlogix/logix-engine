@@ -1293,12 +1293,12 @@ Output (shortened):
       "name": "PLL Wizard",
       "description": "Makes a clock of the frequency you want from the board's clock, with the FPGA's PLL (phase-locked loop).",
       "group": "clocks",
-      "version": 2,
+      "version": 4,
       "available": true,
       "parameters": [
         { "id": "input_mhz", "label": "Input", "type": "number", "unit": "MHz", "min": 1.0, "max": 1000.0, "default": 12 },
         { "id": "output_mhz", "label": "Output", "type": "number", "unit": "MHz", "min": 1.0, "max": 1000.0, "default": 48 },
-        { "id": "output_net", "label": "Output net", "type": "net", "default": "clk_pll" }
+        { "id": "module_name", "label": "Module name", "type": "net", "default": "pll" }
       ]
     }
   ]
@@ -1363,12 +1363,10 @@ So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` i
 // To change this code, edit it with its Wizard (Logix IDE: right-click it, Edit Wizard Code).
 // {
 //   "wizard": "pll",
-//   "version": 2,
+//   "version": 4,
 //   "parameters": {
 //     "input_mhz": 12,
 //     "output_mhz": 48,
-//     "input_net": "clk",
-//     "output_net": "clk_pll",
 //     "module_name": "pll",
 //     "simulation": "bypass"
 //   }
@@ -1422,8 +1420,8 @@ Output:
     {
       "wizard": "pll",
       "name": "PLL Wizard",
-      "version": 2,
-      "parameters": { "input_mhz": 12, "output_mhz": 48, "input_net": "clk", "output_net": "clk_pll", "module_name": "pll", "simulation": "bypass" },
+      "version": 4,
+      "parameters": { "input_mhz": 12, "output_mhz": 48, "module_name": "pll", "simulation": "bypass" },
       "first_line": 1,
       "last_line": 45,
       "indent": "",

@@ -10,7 +10,7 @@
         "contains": [
           "reg signed [3:0] quarters = 4'd0;",
           "count <= up ? count + 8'd1 : count - 8'd1;",
-          "wire encoder_a;"
+          "wire rotary_encoder_a;"
         ]
       }
     },
@@ -29,12 +29,6 @@
       "board": "sipeed-tang-nano-9k",
       "parameters": {"steps_per_detent": "two", "count_bits": 16},
       "expect": {"contains": ["reg signed [2:0] quarters = 3'd0;", "count = 16'd0"]}
-    },
-    {
-      "name": "A bad net name",
-      "board": "icesugar-1-5",
-      "parameters": {"a_net": "1a"},
-      "expect": {"error": "The A net, 1a,"}
     }
   ]
 }

@@ -28,8 +28,7 @@
         "depth": 1024,
         "init_file": "data/start.bin",
         "file_format": "binary",
-        "module_name": "buffer",
-        "read_clock_net": "pixel_clk"
+        "module_name": "buffer"
       },
       "expect": {
         "results": {"bits": 16384},
@@ -37,7 +36,7 @@
         "contains": [
           "initial $readmemb(\"data/start.bin\", mem);",
           "always @(posedge read_clk) begin",
-          ".read_clk  (pixel_clk)"
+          ".read_clk  (buffer_read_clk)"
         ]
       }
     },

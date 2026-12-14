@@ -11,7 +11,7 @@
           "output reg  [4:0] position = 5'd0,",
           "localparam POWER = 20'd599999;",
           "default: row_start = 7'd64;",
-          "wire [7:0] lcd_char;"
+          "wire [7:0] lcd_character;"
         ]
       }
     },
@@ -33,12 +33,6 @@
       "board": "icesugar-1-5",
       "parameters": {"clock_mhz": 0.5},
       "expect": {"error": "1 MHz or more"}
-    },
-    {
-      "name": "A bad net name",
-      "board": "icesugar-1-5",
-      "parameters": {"e_net": "1e"},
-      "expect": {"error": "The E net, 1e,"}
     }
   ]
 }

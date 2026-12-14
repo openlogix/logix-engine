@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -197,7 +216,6 @@ function defaults(context) {
   var c = clocks(context);
   if (c.length) {
     out.clock_mhz = c[0].mhz;
-    out.clock_net = c[0].name;
   }
   return out;
 }
@@ -210,8 +228,7 @@ function roundTo(x, d) {
 
 function run(params, context) {
   var name = params.module_name;
-  var bad = badName("module name", name) || badName("clock net", params.clock_net) ||
-    badName("sample net", params.sample_net);
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   var hz = params.clock_mhz * 1e6;
   var want = params.frequency;
@@ -249,10 +266,11 @@ function run(params, context) {
       " (" + fmt(hz / full, 6) + " Hz a step)."
   ]);
   L.push("module " + name + " (");
-  L = L.concat(ports([
+  var portList = [
     ["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"],
     ["output", "wire", b, "sample", signed ? "Signed" : "Unsigned"]
-  ]));
+  ];
+  L = L.concat(ports(portList));
   L.push(");");
   L.push("  localparam STEP = " + dec(step, p) + ";");
   L.push("  reg " + range(p) + "phase = " + dec(0, p) + ";");
@@ -278,8 +296,7 @@ function run(params, context) {
   L.push("endmodule");
   var out = {
     text: verible(L), file: name + ".v",
-    instantiation: instantiation(["wire " + range(b) + params.sample_net + ";"], name,
-      [["clk", params.clock_net], ["sample", params.sample_net]]),
+    instantiation: wiring(name, portList),
     results: [
       { id: "frequency", label: "Frequency", value: roundTo(got, 6), unit: "Hz" },
       { id: "error", label: "Error", value: roundTo(err, 6), unit: "Hz" },

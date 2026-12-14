@@ -5,7 +5,7 @@
   "group": "math",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -44,34 +44,6 @@
       "type": "net",
       "default": "multiplier",
       "help": "The module's name, and its file's (multiplier.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
-    },
-    {
-      "id": "a_net",
-      "label": "A net",
-      "type": "net",
-      "default": "a",
-      "help": "The net with the first number."
-    },
-    {
-      "id": "b_net",
-      "label": "B net",
-      "type": "net",
-      "default": "b",
-      "help": "The net with the second number."
-    },
-    {
-      "id": "product_net",
-      "label": "Product net",
-      "type": "net",
-      "default": "product",
-      "help": "The net that gets the product, 2 cycles after A and B."
     }
   ],
   "ai_hints": [

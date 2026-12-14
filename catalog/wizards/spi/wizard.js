@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -196,16 +215,13 @@ function defaults(context) {
   var c = clocks(context);
   if (c.length) {
     out.clock_mhz = c[0].mhz;
-    out.clock_net = c[0].name;
   }
   return out;
 }
 
 function run(params, context) {
   var name = params.module_name;
-  var bad = badName("module name", name) || badName("clock net", params.clock_net) ||
-    badName("SCK net", params.sck_net) || badName("MOSI net", params.mosi_net) ||
-    badName("MISO net", params.miso_net) || badName("CS net", params.cs_net);
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   var n = params.bits;
   if (!(n >= 2 && n <= 64 && n === Math.floor(n))) return { error: "The bits must be 2 to 64." };
@@ -234,6 +250,7 @@ function run(params, context) {
   ].concat(warnings.map(function (w) { return "Warning: " + w; })));
   var p = [
     ["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"],
+    ["input", "wire", 1, "reset", "1: stop, back to its start"],
     ["input", "wire", 1, "start", "1: start a transfer, if ready"],
     ["input", "wire", n, "tx_data", "The bits to send"],
     ["input", "wire", 1, "hold", "1: keep cs_n low after this transfer"],
@@ -267,50 +284,47 @@ function run(params, context) {
     "{miso, rx_bits[" + top + ":1]};");
   L.push("  always @(posedge clk) begin");
   L.push("    rx_valid <= 1'b0;");
-  L.push("    if (!busy) begin");
-  L.push("      if (start) begin");
-  L.push("        busy     <= 1'b1;");
-  L.push("        selected <= 1'b1;");
-  L.push("        keep     <= hold;");
-  L.push("        tx_bits  <= tx_data;");
-  L.push("        step     <= " + dec(0, tw) + ";");
-  L.push("        count    <= " + dec(0, cw) + ";");
-  L.push("      end");
-  L.push("    end else if (count != " + dec(half - 1, cw) + ") begin");
-  L.push("      count <= count + " + dec(1, cw) + ";");
+  L.push("    if (reset) begin");
+  L.push("      busy     <= 1'b0;");
+  L.push("      selected <= 1'b0;");
+  L.push("      level    <= 1'b0;");
   L.push("    end else begin");
-  L.push("      count <= " + dec(0, cw) + ";");
-  L.push("      step  <= step + " + dec(1, tw) + ";");
-  L.push("      if (step < " + dec(2 * n, tw) + ") begin");
-  L.push("        level <= !level;");
-  L.push("        if (!step[0]) begin  // SCK's first edge");
-  L.push("          " + (cpha ? "if (step != " + dec(0, tw) + ") " + shiftTx : shiftRx));
-  L.push("        end else begin  // SCK's second edge");
-  L.push("          " + (cpha ? shiftRx : shiftTx));
+  L.push("      if (!busy) begin");
+  L.push("        if (start) begin");
+  L.push("          busy     <= 1'b1;");
+  L.push("          selected <= 1'b1;");
+  L.push("          keep     <= hold;");
+  L.push("          tx_bits  <= tx_data;");
+  L.push("          step     <= " + dec(0, tw) + ";");
+  L.push("          count    <= " + dec(0, cw) + ";");
   L.push("        end");
-  L.push("      end else if (step == " + dec(2 * n, tw) + ") begin");
-  L.push("        rx_data  <= rx_bits;");
-  L.push("        rx_valid <= 1'b1;");
-  L.push("        selected <= keep;");
-  L.push("        if (keep) busy <= 1'b0;");
+  L.push("      end else if (count != " + dec(half - 1, cw) + ") begin");
+  L.push("        count <= count + " + dec(1, cw) + ";");
   L.push("      end else begin");
-  L.push("        busy <= 1'b0;  // After cs_n has been high for a half period");
+  L.push("        count <= " + dec(0, cw) + ";");
+  L.push("        step  <= step + " + dec(1, tw) + ";");
+  L.push("        if (step < " + dec(2 * n, tw) + ") begin");
+  L.push("          level <= !level;");
+  L.push("          if (!step[0]) begin  // SCK's first edge");
+  L.push("            " + (cpha ? "if (step != " + dec(0, tw) + ") " + shiftTx : shiftRx));
+  L.push("          end else begin  // SCK's second edge");
+  L.push("            " + (cpha ? shiftRx : shiftTx));
+  L.push("          end");
+  L.push("        end else if (step == " + dec(2 * n, tw) + ") begin");
+  L.push("          rx_data  <= rx_bits;");
+  L.push("          rx_valid <= 1'b1;");
+  L.push("          selected <= keep;");
+  L.push("          if (keep) busy <= 1'b0;");
+  L.push("        end else begin");
+  L.push("          busy <= 1'b0;  // After cs_n has been high for a half period");
+  L.push("        end");
   L.push("      end");
   L.push("    end");
   L.push("  end");
   L.push("endmodule");
 
-  var decls = [], conns = [["clk", params.clock_net]];
-  var sig = function (port, width) {
-    decls.push("wire " + range(width) + name + "_" + port + ";");
-    conns.push([port, name + "_" + port]);
-  };
-  sig("start", 1); sig("tx_data", n); sig("hold", 1); sig("ready", 1);
-  sig("rx_data", n); sig("rx_valid", 1);
-  conns.push(["sck", params.sck_net], ["mosi", params.mosi_net], ["miso", params.miso_net],
-    ["cs_n", params.cs_net]);
   var r = {
-    text: verible(L), file: name + ".v", instantiation: instantiation(decls, name, conns),
+    text: verible(L), file: name + ".v", instantiation: wiring(name, p),
     results: [
       { id: "sck_hz", label: "SCK", value: Number(fmt(real, 1)), unit: "Hz", emphasize: off },
       { id: "half", label: "Clock cycles per half period", value: half }

@@ -7,7 +7,11 @@
       "expect": {
         "results": {"on": "SB_RGBA_DRV", "current": 2, "pwm": 46.88},
         "file": "rgb_led_driver.v",
-        "contains": [".RGB1    (led[0]),", "RGB0 green, RGB1 red, RGB2 blue", "wire [7:0] red;"],
+        "contains": [
+          ".RGB1    (led[0]),",
+          "RGB0 green, RGB1 red, RGB2 blue",
+          "wire [7:0] rgb_led_driver_red;"
+        ],
         "lacks": ["wire [2:0] rgb_led;"]
       }
     },
@@ -33,18 +37,18 @@
     {
       "name": "Arty: plain pins, active high, on and off",
       "board": "arty-a7-35t",
-      "parameters": {"bits": 1, "led_net": "ld1"},
+      "parameters": {"bits": 1},
       "expect": {
         "results": {"on": "Pins"},
-        "contains": ["assign led = lit;", "lit <= {blue, green, red};"],
+        "contains": ["assign led = lit;", "lit <= {blue, green, red};", ".led  (ld0)"],
         "lacks": ["count"]
       }
     },
     {
-      "name": "An LED of its own, active low, on an ECP5",
+      "name": "No RGB LED on the board, active low, on an ECP5",
       "board": "icesugar-pro",
-      "parameters": {"led_net": "my_led", "active": "low"},
-      "expect": {"contains": ["assign led = ~lit;", "wire [2:0] my_led;"]}
+      "parameters": {"active": "low"},
+      "expect": {"contains": ["assign led = ~lit;", "wire [2:0] rgb_led_driver_led;"]}
     },
     {
       "name": "A slow clock flickers",

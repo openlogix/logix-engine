@@ -5,7 +5,7 @@
   "group": "memory",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": [],
   "script": "wizard.js",
@@ -36,20 +36,6 @@
       "type": "net",
       "default": "async_fifo",
       "help": "The module's name, and its file's (async_fifo.v)."
-    },
-    {
-      "id": "write_clock_net",
-      "label": "Write clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net of the clock the writing side runs on."
-    },
-    {
-      "id": "read_clock_net",
-      "label": "Read clock net",
-      "type": "net",
-      "default": "read_clk",
-      "help": "The net of the clock the reading side runs on."
     }
   ],
   "ai_hints": [

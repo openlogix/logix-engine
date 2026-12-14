@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -67,26 +67,12 @@
       "type": "net",
       "default": "debounce",
       "help": "The module's name, and its file's (debounce.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
-    },
-    {
-      "id": "buttons_net",
-      "label": "Buttons net",
-      "type": "net",
-      "default": "buttons",
-      "help": "The net of the buttons' pins, such as the board's buttons."
     }
   ],
   "ai_hints": [
     "pressed is 1 while a button is pressed, whatever its pins' level; one bit per button.",
     "on_press and on_release (optional) are 1 for one clock cycle: use them to count presses.",
-    "Defaults come from the board's buttons (or switches): their count, level and net.",
+    "Defaults come from the board's buttons (or switches): their count and level.",
     "Save text as file (such as debounce.v); paste instantiation where it's used."
   ]
 }

@@ -5,7 +5,7 @@
   "group": "communication",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -36,27 +36,6 @@
       "type": "net",
       "default": "i2c",
       "help": "The module's name, and its file's (i2c.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
-    },
-    {
-      "id": "scl_net",
-      "label": "SCL net",
-      "type": "net",
-      "default": "i2c_scl",
-      "help": "The net of I2C's clock pin."
-    },
-    {
-      "id": "sda_net",
-      "label": "SDA net",
-      "type": "net",
-      "default": "i2c_sda",
-      "help": "The net of I2C's data pin."
     }
   ],
   "ai_hints": [

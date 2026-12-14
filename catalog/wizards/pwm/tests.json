@@ -3,7 +3,7 @@
     {
       "name": "iCESugar, the default: 8 bits at 1 kHz from 12 MHz",
       "board": "icesugar-1-5",
-      "parameters": {"duty_net": "level"},
+      "parameters": {},
       "expect": {
         "results": {"frequency": 0.997, "error": 0.27, "divide": 47},
         "emphasized": [],
@@ -11,7 +11,7 @@
         "contains": [
           "wire step = divide == 6'd46;",
           "always @(posedge clk) pwm <= count < duty;",
-          ".duty(level)"
+          ".duty(pwm_duty)"
         ]
       }
     },

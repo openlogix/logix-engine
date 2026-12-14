@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -196,12 +215,6 @@ function defaults(context) {
   var c = clocks(context);
   if (c.length) {
     out.clock_mhz = c[0].mhz;
-    out.clock_net = c[0].name;
-  }
-  var u = resource(context, "uart");
-  if (u) {
-    out.tx_net = u.name + "_tx";
-    out.rx_net = u.name + "_rx";
   }
   return out;
 }
@@ -255,8 +268,7 @@ function run(params, context) {
   var clockHz = params.clock_mhz * 1e6;
   var baud = params.baud;
 
-  var bad = badName("module name", name) || badName("clock net", params.clock_net) ||
-    badName("TX net", params.tx_net) || badName("RX net", params.rx_net);
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   if (!(clockHz > 0) || !(baud > 0)) return { error: "The clock and the baud rate must be more than 0." };
 
@@ -291,6 +303,7 @@ function run(params, context) {
 
   var p = [
     ["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"],
+    ["input", "wire", 1, "reset", "1: stop, drop what it holds"],
     ["input", "wire", 8, "tx_data", "A byte to send"],
     ["input", "wire", 1, "tx_end", "1: tx_data is its frame's last byte"],
     ["input", "wire", 1, "tx_valid", "1: send tx_data, if tx_ready"],
@@ -325,30 +338,35 @@ function run(params, context) {
   L.push("  assign tx_ready = tx_count == 2'd0;");
   L.push("  assign tx = tx_idle ? 1'b1 : tx_bits[0];");
   L.push("  always @(posedge clk) begin");
-  L.push("    if (tx_ready) begin");
-  L.push("      if (tx_valid) begin");
-  L.push("        case (tx_kind)");
-  L.push("          2'b00:   tx_queue <= {16'd0, tx_data};");
-  L.push("          2'b01:   tx_queue <= {8'd0, END, tx_data};");
-  L.push("          2'b10:   tx_queue <= {8'd0, tx_code, ESC};");
-  L.push("          default: tx_queue <= {END, tx_code, ESC};");
-  L.push("        endcase");
-  L.push("        tx_count <= 2'd1 + {1'b0, tx_escape} + {1'b0, tx_end};");
-  L.push("      end");
-  L.push("    end else if (tx_idle) begin");
-  L.push("      tx_bits  <= {1'b1, tx_queue[7:0], 1'b0};");
-  L.push("      tx_queue <= tx_queue >> 8;");
-  L.push("      tx_count <= tx_count - 2'd1;");
-  L.push("      tx_left  <= 4'd10;");
-  L.push("      tx_cycle <= " + dec(0, cw) + ";");
-  L.push("    end");
-  L.push("    if (!tx_idle) begin");
-  L.push("      if (tx_cycle == " + dec(cycles - 1, cw) + ") begin");
-  L.push("        tx_bits  <= tx_bits >> 1;");
-  L.push("        tx_left  <= tx_left - 4'd1;");
+  L.push("    if (reset) begin");
+  L.push("      tx_count <= 2'd0;");
+  L.push("      tx_left  <= 4'd0;");
+  L.push("    end else begin");
+  L.push("      if (tx_ready) begin");
+  L.push("        if (tx_valid) begin");
+  L.push("          case (tx_kind)");
+  L.push("            2'b00:   tx_queue <= {16'd0, tx_data};");
+  L.push("            2'b01:   tx_queue <= {8'd0, END, tx_data};");
+  L.push("            2'b10:   tx_queue <= {8'd0, tx_code, ESC};");
+  L.push("            default: tx_queue <= {END, tx_code, ESC};");
+  L.push("          endcase");
+  L.push("          tx_count <= 2'd1 + {1'b0, tx_escape} + {1'b0, tx_end};");
+  L.push("        end");
+  L.push("      end else if (tx_idle) begin");
+  L.push("        tx_bits  <= {1'b1, tx_queue[7:0], 1'b0};");
+  L.push("        tx_queue <= tx_queue >> 8;");
+  L.push("        tx_count <= tx_count - 2'd1;");
+  L.push("        tx_left  <= 4'd10;");
   L.push("        tx_cycle <= " + dec(0, cw) + ";");
-  L.push("      end else begin");
-  L.push("        tx_cycle <= tx_cycle + " + dec(1, cw) + ";");
+  L.push("      end");
+  L.push("      if (!tx_idle) begin");
+  L.push("        if (tx_cycle == " + dec(cycles - 1, cw) + ") begin");
+  L.push("          tx_bits  <= tx_bits >> 1;");
+  L.push("          tx_left  <= tx_left - 4'd1;");
+  L.push("          tx_cycle <= " + dec(0, cw) + ";");
+  L.push("        end else begin");
+  L.push("          tx_cycle <= tx_cycle + " + dec(1, cw) + ";");
+  L.push("        end");
   L.push("      end");
   L.push("    end");
   L.push("  end");
@@ -370,57 +388,54 @@ function run(params, context) {
   L.push("    rx_valid <= 1'b0;");
   L.push("    rx_end   <= 1'b0;");
   L.push("    rx_error <= 1'b0;");
-  L.push("    if (rx_left == 4'd0) begin");
-  L.push("      if (low && !rx_low[2]) begin");
-  L.push("        rx_left <= 4'd10;");
-  L.push("        rx_wait <= " + dec(Math.floor(cycles / 2) - 1, cw) + ";");
-  L.push("      end");
-  L.push("    end else if (rx_wait != " + dec(0, cw) + ") begin");
-  L.push("      rx_wait <= rx_wait - " + dec(1, cw) + ";");
+  L.push("    if (reset) begin");
+  L.push("      rx_left    <= 4'd0;");
+  L.push("      rx_escaped <= 1'b0;");
+  L.push("      rx_any     <= 1'b0;");
   L.push("    end else begin");
-  L.push("      rx_wait <= " + dec(cycles - 1, cw) + ";");
-  L.push("      rx_left <= rx_left - 4'd1;");
-  L.push("      if (rx_left == 4'd10) begin");
-  L.push("        if (!low) rx_left <= 4'd0;  // A glitch, not a start bit");
-  L.push("      end else if (rx_left != 4'd1) begin");
-  L.push("        rx_bits <= {!low, rx_bits[7:1]};");
-  L.push("      end else if (low) begin");
-  L.push("        rx_error <= 1'b1;  // No stop bit");
-  L.push("      end else if (rx_bits == END) begin");
-  L.push("        rx_end     <= rx_any;");
-  L.push("        rx_any     <= 1'b0;");
-  L.push("        rx_escaped <= 1'b0;");
-  L.push("      end else if (rx_bits == ESC) begin");
-  L.push("        rx_escaped <= 1'b1;");
+  L.push("      if (rx_left == 4'd0) begin");
+  L.push("        if (low && !rx_low[2]) begin");
+  L.push("          rx_left <= 4'd10;");
+  L.push("          rx_wait <= " + dec(Math.floor(cycles / 2) - 1, cw) + ";");
+  L.push("        end");
+  L.push("      end else if (rx_wait != " + dec(0, cw) + ") begin");
+  L.push("        rx_wait <= rx_wait - " + dec(1, cw) + ";");
   L.push("      end else begin");
-  L.push("        if (!rx_escaped) rx_data <= rx_bits;");
-  L.push("        else if (rx_bits == 8'd220) rx_data <= END;");
-  L.push("        else if (rx_bits == 8'd221) rx_data <= ESC;");
-  L.push("        else rx_data <= rx_bits;");
-  L.push("        rx_valid   <= 1'b1;");
-  L.push("        rx_any     <= 1'b1;");
-  L.push("        rx_escaped <= 1'b0;");
+  L.push("        rx_wait <= " + dec(cycles - 1, cw) + ";");
+  L.push("        rx_left <= rx_left - 4'd1;");
+  L.push("        if (rx_left == 4'd10) begin");
+  L.push("          if (!low) rx_left <= 4'd0;  // A glitch, not a start bit");
+  L.push("        end else if (rx_left != 4'd1) begin");
+  L.push("          rx_bits <= {!low, rx_bits[7:1]};");
+  L.push("        end else if (low) begin");
+  L.push("          rx_error <= 1'b1;  // No stop bit");
+  L.push("        end else if (rx_bits == END) begin");
+  L.push("          rx_end     <= rx_any;");
+  L.push("          rx_any     <= 1'b0;");
+  L.push("          rx_escaped <= 1'b0;");
+  L.push("        end else if (rx_bits == ESC) begin");
+  L.push("          rx_escaped <= 1'b1;");
+  L.push("        end else begin");
+  L.push("          if (!rx_escaped) rx_data <= rx_bits;");
+  L.push("          else if (rx_bits == 8'd220) rx_data <= END;");
+  L.push("          else if (rx_bits == 8'd221) rx_data <= ESC;");
+  L.push("          else rx_data <= rx_bits;");
+  L.push("          rx_valid   <= 1'b1;");
+  L.push("          rx_any     <= 1'b1;");
+  L.push("          rx_escaped <= 1'b0;");
+  L.push("        end");
   L.push("      end");
   L.push("    end");
   L.push("  end");
   L.push("endmodule");
 
-  var decls = [
-    "wire [7:0] " + name + "_tx_data;", "wire " + name + "_tx_end;", "wire " + name + "_tx_valid;",
-    "wire " + name + "_tx_ready;", "wire [7:0] " + name + "_rx_data;", "wire " + name + "_rx_valid;",
-    "wire " + name + "_rx_end;", "wire " + name + "_rx_error;"
-  ];
-  var conns = [["clk", params.clock_net], ["tx_data", name + "_tx_data"], ["tx_end", name + "_tx_end"],
-    ["tx_valid", name + "_tx_valid"], ["tx_ready", name + "_tx_ready"], ["tx", params.tx_net],
-    ["rx", params.rx_net], ["rx_data", name + "_rx_data"], ["rx_valid", name + "_rx_valid"],
-    ["rx_end", name + "_rx_end"], ["rx_error", name + "_rx_error"]];
 
   var results = [
     { id: "cycles", label: "Clock cycles per bit", value: cycles },
     { id: "baud", label: "Baud rate", value: Number(fmt(real, 1)), unit: "baud", emphasize: tooFar },
     { id: "error", label: "Error", value: Number(fmt(errorPct, 2)), unit: "%", emphasize: tooFar }
   ];
-  var r = { text: verible(L), file: name + ".v", instantiation: instantiation(decls, name, conns), results: results };
+  var r = { text: verible(L), file: name + ".v", instantiation: wiring(name, p), results: results };
   if (warnings.length) r.warnings = warnings;
   return r;
 }

@@ -115,6 +115,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -252,7 +271,6 @@ function defaults(context) {
   var c = clocks(context);
   if (c.length) {
     out.clock_mhz = c[0].mhz;
-    out.clock_net = c[0].name;
     // As fast as the clock allows, up to 20 MHz, which every SPI flash takes:
     // a frequency it makes exactly (rounded up to 0.1 Hz).
     var hz = c[0].mhz * 1e6;
@@ -265,7 +283,7 @@ function run(params, context) {
   var why = available(context);
   if (why) return { error: why };
   var name = params.module_name;
-  var bad = badName("module name", name) || badName("clock net", params.clock_net);
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   var clockHz = params.clock_mhz * 1e6, asked = params.sck_hz;
   if (!(clockHz > 0) || !(asked > 0)) return { error: "The clock and SCK's frequency must be more than 0." };
@@ -303,6 +321,7 @@ function run(params, context) {
   ].concat(warnings.map(function (w) { return "Warning: " + w; })));
   var p = [
     ["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"],
+    ["input", "wire", 1, "reset", "1: stop, start again"],
     ["input", "wire", 1, "start", "1: start op, if ready"],
     ["input", "wire", 2, "op", "0: read, 1: program, 2: erase"],
     ["input", "wire", 24, "address", "The first byte's address"],
@@ -383,131 +402,135 @@ function run(params, context) {
   L.push("  always @(posedge clk) begin");
   L.push("    rd_valid <= 1'b0;");
   L.push("    wr_taken <= 1'b0;");
-  L.push("    if (shifting) begin");
-  L.push("      if (count != " + dec(half - 1, cw) + ") begin");
-  L.push("        count <= count + " + dec(1, cw) + ";");
-  L.push("      end else begin");
-  L.push("        count <= " + dec(0, cw) + ";");
-  L.push("        edges <= edges - 5'd1;");
-  L.push("        level <= !level;");
-  L.push("        if (!level) rx <= {rx[6:0], miso};  // SCK rises: read");
-  L.push("        else if (edges != 5'd1) tx <= {tx[6:0], 1'b0};  // SCK falls");
-  L.push("      end");
-  L.push("    end else if (phase == HEADER || phase == DATA) begin");
-  L.push("      // A byte has gone: the next one, or the gap.");
-  L.push("      if (phase == DATA) begin");
-  L.push("        left <= left - 24'd1;");
-  L.push("        busy_bit <= rx[0];");
-  L.push("        if (to_user) begin");
-  L.push("          rd_data  <= rx;");
-  L.push("          rd_valid <= 1'b1;");
-  L.push("        end");
-  L.push("      end else begin");
-  L.push("        header_left <= header_left - 3'd1;");
-  L.push("        header      <= {header[23:0], 8'd0};");
-  L.push("      end");
-  L.push("      edges <= 5'd16;");
-  L.push("      if (phase == HEADER && header_left != 3'd1) begin");
-  L.push("        tx <= header[23:16];");
-  L.push("      end else if (phase == HEADER ? left != 24'd0 : left != 24'd1) begin");
-  L.push("        phase    <= DATA;");
-  L.push("        tx       <= writing ? wr_data : 8'd0;");
-  L.push("        wr_taken <= writing;");
-  L.push("      end else begin");
-  L.push("        phase    <= GAP;  // A byte's time with cs_n high");
-  L.push("        selected <= 1'b0;");
-  L.push("        tx       <= 8'd0;");
-  L.push("      end");
-  L.push("    end else if (phase == GAP) begin");
-  L.push("      phase <= NONE;");
+  L.push("    if (reset) begin");
+  L.push("      stage    <= START;");
+  L.push("      phase    <= NONE;");
+  L.push("      edges    <= 5'd0;");
+  L.push("      count    <= " + dec(0, cw) + ";");
+  L.push("      level    <= 1'b0;");
+  L.push("      selected <= 1'b0;");
+  L.push("      timer    <= " + dec(0, ww) + ";");
   L.push("    end else begin");
-  L.push("      // Between transfers: what comes next.");
-  L.push("      case (stage)");
-  L.push("        START: begin  // Clocks with cs_n high, for the FPGA's startup");
-  L.push("          phase <= GAP;");
-  L.push("          edges <= 5'd16;");
-  L.push("          stage <= WAKE_UP;");
+  L.push("      if (shifting) begin");
+  L.push("        if (count != " + dec(half - 1, cw) + ") begin");
+  L.push("          count <= count + " + dec(1, cw) + ";");
+  L.push("        end else begin");
+  L.push("          count <= " + dec(0, cw) + ";");
+  L.push("          edges <= edges - 5'd1;");
+  L.push("          level <= !level;");
+  L.push("          if (!level) rx <= {rx[6:0], miso};  // SCK rises: read");
+  L.push("          else if (edges != 5'd1) tx <= {tx[6:0], 1'b0};  // SCK falls");
   L.push("        end");
-  L.push("        WAKE_UP: begin  // Release from power-down");
-  L.push("          header <= {8'd171, 24'd0};");
-  L.push("          left   <= 24'd0;");
-  L.push("          stage  <= WAKING;");
-  L.push("          phase  <= HEADER;");
-  L.push("          header_left <= 3'd1;");
-  L.push("          selected    <= 1'b1;");
-  L.push("          edges  <= 5'd16;");
-  L.push("          tx     <= 8'd171;");
+  L.push("      end else if (phase == HEADER || phase == DATA) begin");
+  L.push("        // A byte has gone: the next one, or the gap.");
+  L.push("        if (phase == DATA) begin");
+  L.push("          left <= left - 24'd1;");
+  L.push("          busy_bit <= rx[0];");
+  L.push("          if (to_user) begin");
+  L.push("            rd_data  <= rx;");
+  L.push("            rd_valid <= 1'b1;");
+  L.push("          end");
+  L.push("        end else begin");
+  L.push("          header_left <= header_left - 3'd1;");
+  L.push("          header      <= {header[23:0], 8'd0};");
   L.push("        end");
-  L.push("        WAKING: begin");
-  L.push("          if (timer != " + dec(wake, ww) + ") timer <= timer + " + dec(1, ww) + ";");
-  L.push("          else stage <= IDLE;");
+  L.push("        edges <= 5'd16;");
+  L.push("        if (phase == HEADER && header_left != 3'd1) begin");
+  L.push("          tx <= header[23:16];");
+  L.push("        end else if (phase == HEADER ? left != 24'd0 : left != 24'd1) begin");
+  L.push("          phase    <= DATA;");
+  L.push("          tx       <= writing ? wr_data : 8'd0;");
+  L.push("          wr_taken <= writing;");
+  L.push("        end else begin");
+  L.push("          phase    <= GAP;  // A byte's time with cs_n high");
+  L.push("          selected <= 1'b0;");
+  L.push("          tx       <= 8'd0;");
   L.push("        end");
-  L.push("        IDLE: begin");
-  L.push("          if (start) begin");
-  L.push("            kind     <= op;");
-  L.push("            where    <= address;");
-  L.push("            size     <= length;");
-  L.push("            writing  <= 1'b0;");
-  L.push("            to_user  <= op == 2'd0;");
-  L.push("            phase    <= HEADER;");
-  L.push("            selected <= 1'b1;");
-  L.push("            edges    <= 5'd16;");
-  L.push("            if (op == 2'd0) begin  // Read");
-  L.push("              header      <= {8'd3, address};");
-  L.push("              header_left <= 3'd4;");
-  L.push("              left        <= length;");
-  L.push("              tx          <= 8'd3;");
-  L.push("            end else begin  // Write enable, before program and erase");
-  L.push("              header      <= {8'd6, 24'd0};");
-  L.push("              header_left <= 3'd1;");
-  L.push("              left        <= 24'd0;");
-  L.push("              tx          <= 8'd6;");
-  L.push("              stage       <= COMMAND;");
+  L.push("      end else if (phase == GAP) begin");
+  L.push("        phase <= NONE;");
+  L.push("      end else begin");
+  L.push("        // Between transfers: what comes next.");
+  L.push("        case (stage)");
+  L.push("          START: begin  // Clocks with cs_n high, for the FPGA's startup");
+  L.push("            phase <= GAP;");
+  L.push("            edges <= 5'd16;");
+  L.push("            stage <= WAKE_UP;");
+  L.push("          end");
+  L.push("          WAKE_UP: begin  // Release from power-down");
+  L.push("            header <= {8'd171, 24'd0};");
+  L.push("            left   <= 24'd0;");
+  L.push("            stage  <= WAKING;");
+  L.push("            phase  <= HEADER;");
+  L.push("            header_left <= 3'd1;");
+  L.push("            selected    <= 1'b1;");
+  L.push("            edges  <= 5'd16;");
+  L.push("            tx     <= 8'd171;");
+  L.push("          end");
+  L.push("          WAKING: begin");
+  L.push("            if (timer != " + dec(wake, ww) + ") timer <= timer + " + dec(1, ww) + ";");
+  L.push("            else stage <= IDLE;");
+  L.push("          end");
+  L.push("          IDLE: begin");
+  L.push("            if (start) begin");
+  L.push("              kind     <= op;");
+  L.push("              where    <= address;");
+  L.push("              size     <= length;");
+  L.push("              writing  <= 1'b0;");
+  L.push("              to_user  <= op == 2'd0;");
+  L.push("              phase    <= HEADER;");
+  L.push("              selected <= 1'b1;");
+  L.push("              edges    <= 5'd16;");
+  L.push("              if (op == 2'd0) begin  // Read");
+  L.push("                header      <= {8'd3, address};");
+  L.push("                header_left <= 3'd4;");
+  L.push("                left        <= length;");
+  L.push("                tx          <= 8'd3;");
+  L.push("              end else begin  // Write enable, before program and erase");
+  L.push("                header      <= {8'd6, 24'd0};");
+  L.push("                header_left <= 3'd1;");
+  L.push("                left        <= 24'd0;");
+  L.push("                tx          <= 8'd6;");
+  L.push("                stage       <= COMMAND;");
+  L.push("              end");
   L.push("            end");
   L.push("          end");
-  L.push("        end");
-  L.push("        COMMAND: begin");
-  L.push("          phase       <= HEADER;");
-  L.push("          selected    <= 1'b1;");
-  L.push("          edges       <= 5'd16;");
-  L.push("          header_left <= 3'd4;");
-  L.push("          stage       <= POLL;");
-  L.push("          if (kind == 2'd1) begin  // Page program");
-  L.push("            header  <= {8'd2, where};");
-  L.push("            left    <= size;");
-  L.push("            writing <= 1'b1;");
-  L.push("            tx      <= 8'd2;");
-  L.push("          end else begin  // Erase");
-  L.push("            header <= {" + dec(erase, 8) + ", where};");
-  L.push("            left   <= 24'd0;");
-  L.push("            tx     <= " + dec(erase, 8) + ";");
+  L.push("          COMMAND: begin");
+  L.push("            phase       <= HEADER;");
+  L.push("            selected    <= 1'b1;");
+  L.push("            edges       <= 5'd16;");
+  L.push("            header_left <= 3'd4;");
+  L.push("            stage       <= POLL;");
+  L.push("            if (kind == 2'd1) begin  // Page program");
+  L.push("              header  <= {8'd2, where};");
+  L.push("              left    <= size;");
+  L.push("              writing <= 1'b1;");
+  L.push("              tx      <= 8'd2;");
+  L.push("            end else begin  // Erase");
+  L.push("              header <= {" + dec(erase, 8) + ", where};");
+  L.push("              left   <= 24'd0;");
+  L.push("              tx     <= " + dec(erase, 8) + ";");
+  L.push("            end");
   L.push("          end");
-  L.push("        end");
-  L.push("        POLL: begin  // Read the status register");
-  L.push("          header      <= {8'd5, 24'd0};");
-  L.push("          header_left <= 3'd1;");
-  L.push("          left        <= 24'd1;");
-  L.push("          writing     <= 1'b0;");
-  L.push("          phase       <= HEADER;");
-  L.push("          selected    <= 1'b1;");
-  L.push("          edges       <= 5'd16;");
-  L.push("          tx          <= 8'd5;");
-  L.push("          stage       <= CHECK;");
-  L.push("        end");
-  L.push("        default: stage <= busy_bit ? POLL : IDLE;  // CHECK");
-  L.push("      endcase");
+  L.push("          POLL: begin  // Read the status register");
+  L.push("            header      <= {8'd5, 24'd0};");
+  L.push("            header_left <= 3'd1;");
+  L.push("            left        <= 24'd1;");
+  L.push("            writing     <= 1'b0;");
+  L.push("            phase       <= HEADER;");
+  L.push("            selected    <= 1'b1;");
+  L.push("            edges       <= 5'd16;");
+  L.push("            tx          <= 8'd5;");
+  L.push("            stage       <= CHECK;");
+  L.push("          end");
+  L.push("          default: stage <= busy_bit ? POLL : IDLE;  // CHECK");
+  L.push("        endcase");
+  L.push("      end");
   L.push("    end");
   L.push("  end");
   L.push("endmodule");
 
-  var decls = [], conns = [["clk", params.clock_net]];
-  var sig = function (port, width) {
-    decls.push("wire " + range(width) + name + "_" + port + ";");
-    conns.push([port, name + "_" + port]);
-  };
-  sig("start", 1); sig("op", 2); sig("address", 24); sig("length", 24); sig("wr_data", 8);
-  sig("wr_taken", 1); sig("ready", 1); sig("rd_data", 8); sig("rd_valid", 1);
-  var pin = function (port, field) { conns.push([port, flash.name + "_" + field]); };
+  var fixed = {};
+  var pin = function (port, field) { fixed[port] = flash.name + "_" + field; };
   pin("cs_n", "cs");
   if (!cell) pin("sck", "clk");
   pin("mosi", "mosi");
@@ -520,7 +543,7 @@ function run(params, context) {
   ];
   if (end) results.push({ id: "free_from", label: "Free from address", value: hex(end) });
   var r = {
-    text: verible(L), file: name + ".v", instantiation: instantiation(decls, name, conns),
+    text: verible(L), file: name + ".v", instantiation: wiring(name, p, "clk", fixed),
     results: results
   };
   if (warnings.length) r.warnings = warnings;

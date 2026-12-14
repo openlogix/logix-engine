@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -50,34 +50,6 @@
       "type": "net",
       "default": "ws2812",
       "help": "The module's name, and its file's (ws2812.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
-    },
-    {
-      "id": "color_net",
-      "label": "Color net",
-      "type": "net",
-      "default": "led_color",
-      "help": "The 24-bit net with the color of the LED index names, {red, green, blue}."
-    },
-    {
-      "id": "index_net",
-      "label": "Index net",
-      "type": "net",
-      "default": "led_index",
-      "help": "The net that says which LED's color it wants, 0 for the first."
-    },
-    {
-      "id": "data_net",
-      "label": "Data net",
-      "type": "net",
-      "default": "led_data",
-      "help": "The net of the pin wired to the first LED's data input."
     }
   ],
   "ai_hints": [

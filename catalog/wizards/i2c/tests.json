@@ -8,7 +8,11 @@
         "results": {"scl_hz": 100000, "quarter": 30},
         "emphasized": [],
         "file": "i2c.v",
-        "contains": ["localparam integer QUARTER = 30;"]
+        "contains": [
+          "if (reset) begin",
+          "localparam integer QUARTER = 30;",
+          "wire i2c_reset = 1'b0;"
+        ]
       }
     },
     {

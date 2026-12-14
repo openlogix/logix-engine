@@ -8,7 +8,13 @@
         "file": "spi_flash.v",
         "results": {"sck_hz": 6000000, "half": 1, "free_from": "0x20000"},
         "emphasized": [],
-        "contains": ["assign sck    = level;", "assign wp_n   = 1'b1;", "{8'd32, where}"],
+        "contains": [
+          "if (reset) begin",
+          "wire spi_flash_reset = 1'b0;",
+          "assign sck    = level;",
+          "assign wp_n   = 1'b1;",
+          "{8'd32, where}"
+        ],
         "lacks": ["USRMCLK", "STARTUPE2"]
       }
     },

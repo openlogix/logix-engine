@@ -11,7 +11,7 @@
           "SB_MAC16 #(",
           ".A         ({{4{a[11]}}, a}),",
           "assign p = o[21:0];",
-          "wire [21:0] product;"
+          "wire [21:0] multiplier_p;"
         ],
         "warnings": 0
       }

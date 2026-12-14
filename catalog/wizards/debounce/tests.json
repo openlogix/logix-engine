@@ -11,7 +11,7 @@
           "input  wire [3:0] buttons,",
           "sync0 <= buttons;",
           "begin : button",
-          ".buttons(sw)"
+          ".buttons(debounce_buttons)"
         ],
         "lacks": ["on_press"]
       }
@@ -24,8 +24,7 @@
         "active": "low",
         "pulses": true,
         "time_ms": 5,
-        "module_name": "key",
-        "buttons_net": "key_pin"
+        "module_name": "key"
       },
       "expect": {
         "results": {"cycles": 60000},
@@ -39,12 +38,6 @@
       "board": "icesugar-1-5",
       "parameters": {"time_ms": 0.0001},
       "expect": {"error": "The debounce time must last at least 2 clock cycles."}
-    },
-    {
-      "name": "A bad net",
-      "board": "icesugar-1-5",
-      "parameters": {"buttons_net": "2buttons"},
-      "expect": {"error": "The buttons net, 2buttons, isn't a Verilog name."}
     }
   ]
 }

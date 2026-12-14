@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -197,13 +216,11 @@ function defaults(context) {
   var c = clocks(context);
   if (c.length) {
     out.clock_mhz = c[0].mhz;
-    out.clock_net = c[0].name;
   }
   var b = resource(context, "buttons") || resource(context, "switches");
   if (b) {
     out.inputs = b.r.pins.length;
     out.active = b.r.active || "high";
-    out.buttons_net = b.name;
   }
   return out;
 }
@@ -211,8 +228,7 @@ function defaults(context) {
 function run(params, context) {
   var name = params.module_name;
   var n = params.inputs;
-  var bad = badName("module name", name) || badName("clock net", params.clock_net) ||
-    badName("buttons net", params.buttons_net);
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   if (!(n >= 1 && n <= 32 && n === Math.floor(n))) return { error: "The buttons must be 1 to 32." };
   var cycles = Math.round(params.clock_mhz * 1000 * params.time_ms);
@@ -288,15 +304,8 @@ function run(params, context) {
   }
   L.push("endmodule");
 
-  var wr = one ? "" : "[" + (n - 1) + ":0] ";
-  var decls = ["wire " + wr + name + "_pressed;"];
-  var conns = [["clk", params.clock_net], ["buttons", params.buttons_net], ["pressed", name + "_pressed"]];
-  if (pulses) {
-    decls.push("wire " + wr + name + "_on_press;", "wire " + wr + name + "_on_release;");
-    conns.push(["on_press", name + "_on_press"], ["on_release", name + "_on_release"]);
-  }
   return {
-    text: verible(L), file: name + ".v", instantiation: instantiation(decls, name, conns),
+    text: verible(L), file: name + ".v", instantiation: wiring(name, p),
     results: [{ id: "cycles", label: "Clock cycles", value: cycles }]
   };
 }

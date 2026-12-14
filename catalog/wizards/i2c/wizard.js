@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -196,15 +215,13 @@ function defaults(context) {
   var c = clocks(context);
   if (c.length) {
     out.clock_mhz = c[0].mhz;
-    out.clock_net = c[0].name;
   }
   return out;
 }
 
 function run(params, context) {
   var name = params.module_name;
-  var bad = badName("module name", name) || badName("clock net", params.clock_net) ||
-    badName("SCL net", params.scl_net) || badName("SDA net", params.sda_net);
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   var clockHz = params.clock_mhz * 1e6, asked = params.scl_hz;
   if (!(clockHz > 0) || !(asked > 0)) return { error: "The clock and SCL's frequency must be more than 0." };
@@ -226,6 +243,7 @@ function run(params, context) {
   ].concat(warnings.map(function (w) { return "Warning: " + w; })));
   var p = [
     ["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"],
+    ["input", "wire", 1, "reset", "1: stop, back to its start"],
     ["input", "wire", 1, "go", "1: start command, if ready"],
     ["input", "wire", 2, "command", "0 start, 1 write, 2 read, 3 stop"],
     ["input", "wire", 8, "tx_data", "The byte to write"],
@@ -260,57 +278,55 @@ function run(params, context) {
   L.push("    scl_in <= {scl_in[0], scl};");
   L.push("    sda_in <= {sda_in[0], sda};");
   L.push("    done   <= 1'b0;");
-  L.push("    if (!busy) begin");
-  L.push("      if (go) begin");
-  L.push("        busy  <= 1'b1;");
-  L.push("        op    <= command;");
-  L.push("        step  <= 2'd0;");
-  L.push("        bit_n <= 4'd0;");
-  L.push("        count <= " + dec(0, cw) + ";");
-  L.push("        // A read sends 1s, which let the target drive SDA, then its ACK.");
-  L.push("        bits  <= command == 2'd1 ? {tx_data, 1'b1} : {8'd255, !ack_read};");
-  L.push("      end");
-  L.push("    end else if (count != " + dec(quarter - 1, cw) + ") begin");
-  L.push("      // In the third quarter, SCL is let go: wait while a target holds it.");
-  L.push("      if (step != 2'd2 || scl_in[1]) count <= count + " + dec(1, cw) + ";");
+  L.push("    if (reset) begin");
+  L.push("      busy    <= 1'b0;");
+  L.push("      scl_low <= 1'b0;");
+  L.push("      sda_low <= 1'b0;");
   L.push("    end else begin");
-  L.push("      count <= " + dec(0, cw) + ";");
-  L.push("      step  <= step + 2'd1;");
-  L.push("      case (step)");
-  L.push("        2'd0: sda_low <= op == 2'd0 ? 1'b0 : op == 2'd3 ? 1'b1 : !bits[8];");
-  L.push("        2'd1: scl_low <= 1'b0;");
-  L.push("        2'd2: begin");
-  L.push("          // Start: SDA falls while SCL is high. Stop: SDA rises.");
-  L.push("          if (op == 2'd0) sda_low <= 1'b1;");
-  L.push("          if (op == 2'd3) sda_low <= 1'b0;");
-  L.push("          if (op == 2'd1 && bit_n == 4'd8) acked <= !sda_in[1];");
-  L.push("          if (op == 2'd2 && bit_n != 4'd8) got <= {got[6:0], sda_in[1]};");
+  L.push("      if (!busy) begin");
+  L.push("        if (go) begin");
+  L.push("          busy  <= 1'b1;");
+  L.push("          op    <= command;");
+  L.push("          step  <= 2'd0;");
+  L.push("          bit_n <= 4'd0;");
+  L.push("          count <= " + dec(0, cw) + ";");
+  L.push("          // A read sends 1s, which let the target drive SDA, then its ACK.");
+  L.push("          bits  <= command == 2'd1 ? {tx_data, 1'b1} : {8'd255, !ack_read};");
   L.push("        end");
-  L.push("        default: begin");
-  L.push("          if (op != 2'd3) scl_low <= 1'b1;");
-  L.push("          bits  <= {bits[7:0], 1'b0};");
-  L.push("          bit_n <= bit_n + 4'd1;");
-  L.push("          if (op == 2'd0 || op == 2'd3 || bit_n == 4'd8) begin");
-  L.push("            busy <= 1'b0;");
-  L.push("            done <= 1'b1;");
-  L.push("            if (op == 2'd2) rx_data <= got;");
+  L.push("      end else if (count != " + dec(quarter - 1, cw) + ") begin");
+  L.push("        // In the third quarter, SCL is let go: wait while a target holds it.");
+  L.push("        if (step != 2'd2 || scl_in[1]) count <= count + " + dec(1, cw) + ";");
+  L.push("      end else begin");
+  L.push("        count <= " + dec(0, cw) + ";");
+  L.push("        step  <= step + 2'd1;");
+  L.push("        case (step)");
+  L.push("          2'd0: sda_low <= op == 2'd0 ? 1'b0 : op == 2'd3 ? 1'b1 : !bits[8];");
+  L.push("          2'd1: scl_low <= 1'b0;");
+  L.push("          2'd2: begin");
+  L.push("            // Start: SDA falls while SCL is high. Stop: SDA rises.");
+  L.push("            if (op == 2'd0) sda_low <= 1'b1;");
+  L.push("            if (op == 2'd3) sda_low <= 1'b0;");
+  L.push("            if (op == 2'd1 && bit_n == 4'd8) acked <= !sda_in[1];");
+  L.push("            if (op == 2'd2 && bit_n != 4'd8) got <= {got[6:0], sda_in[1]};");
   L.push("          end");
-  L.push("        end");
-  L.push("      endcase");
+  L.push("          default: begin");
+  L.push("            if (op != 2'd3) scl_low <= 1'b1;");
+  L.push("            bits  <= {bits[7:0], 1'b0};");
+  L.push("            bit_n <= bit_n + 4'd1;");
+  L.push("            if (op == 2'd0 || op == 2'd3 || bit_n == 4'd8) begin");
+  L.push("              busy <= 1'b0;");
+  L.push("              done <= 1'b1;");
+  L.push("              if (op == 2'd2) rx_data <= got;");
+  L.push("            end");
+  L.push("          end");
+  L.push("        endcase");
+  L.push("      end");
   L.push("    end");
   L.push("  end");
   L.push("endmodule");
 
-  var decls = [], conns = [["clk", params.clock_net]];
-  var sig = function (port, width) {
-    decls.push("wire " + range(width) + name + "_" + port + ";");
-    conns.push([port, name + "_" + port]);
-  };
-  sig("go", 1); sig("command", 2); sig("tx_data", 8); sig("ack_read", 1); sig("ready", 1);
-  sig("done", 1); sig("rx_data", 8); sig("acked", 1);
-  conns.push(["scl", params.scl_net], ["sda", params.sda_net]);
   var r = {
-    text: verible(L), file: name + ".v", instantiation: instantiation(decls, name, conns),
+    text: verible(L), file: name + ".v", instantiation: wiring(name, p),
     results: [
       { id: "scl_hz", label: "SCL, at most", value: Number(fmt(real, 1)), unit: "Hz" },
       { id: "quarter", label: "Clock cycles per quarter period", value: quarter }
