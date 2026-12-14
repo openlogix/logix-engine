@@ -147,6 +147,88 @@ fn ice40_sections(text: &str) -> HashMap<String, Vec<FpgaPin>> {
     sections
 }
 
+/// The package pins an iCE40's PLLs take their input from (the PLL pads):
+/// where a clock on one of them can drive a PLL directly (SB_PLL40_PAD and
+/// its kin), from logix-core's icebox chip database. Each `.extra_cell x y
+/// PLL` section names its pad's I/O as `PLLOUT_A x y z`, the same
+/// coordinates as the pad's line, `<pin> x y z`, in the package's `.pins`
+/// section. Empty for an FPGA without a PLL (the LP384) or a package that
+/// doesn't bond the pad.
+pub fn ice40_pll_pads(core: &Path, fpga: &FpgaDefinition) -> Result<Vec<String>, ToolError> {
+    static CACHE: FileCache<PllSections> = OnceLock::new();
+    let device = &fpga.nextpnr_device;
+    let db = ice40_chipdb(device)
+        .ok_or_else(|| ToolError::engine(format!("No icebox chip database for iCE40 {device}.")))?;
+    let path = core
+        .join(crate::build::TOOLCHAIN)
+        .join(format!("share/icebox/chipdb-{db}.txt"));
+    let parsed = cached(&CACHE, &path, |path| {
+        Ok(ice40_pll_sections(&String::from_utf8_lossy(&read_file(
+            path,
+        )?)))
+    })?;
+    let (pads, packages) = &*parsed;
+    let package = fpga.nextpnr_package.clone().unwrap_or_default();
+    let pins = packages.get(&package).or_else(|| {
+        (!package.contains(':') && db == "8k")
+            .then(|| packages.get(&format!("{package}:4k")))
+            .flatten()
+    });
+    let mut found: Vec<String> = pins
+        .into_iter()
+        .flatten()
+        .filter(|(_, at)| pads.contains(at))
+        .map(|(pin, _)| pin.clone())
+        .collect();
+    found.sort_by(|a, b| natural(a, b));
+    found.dedup();
+    Ok(found)
+}
+
+/// A chip database's PLL pads' coordinates, and each package's pins with
+/// their coordinates.
+type PllSections = (
+    Vec<[String; 3]>,
+    HashMap<String, Vec<(String, [String; 3])>>,
+);
+
+/// A chip database's PLL pads' coordinates (`PLLOUT_A x y z` in its PLL
+/// cells), and each package's pins with their coordinates.
+fn ice40_pll_sections(text: &str) -> PllSections {
+    let mut pads = Vec::new();
+    let mut packages: HashMap<String, Vec<(String, [String; 3])>> = HashMap::new();
+    enum On {
+        Nothing,
+        Pll,
+        Pins(String),
+    }
+    let mut on = On::Nothing;
+    for line in text.lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        if line.starts_with('.') {
+            on = match words.as_slice() {
+                [".pins", package, ..] => On::Pins(package.to_string()),
+                [".extra_cell", _, _, "PLL", ..] => On::Pll,
+                _ => On::Nothing,
+            };
+            continue;
+        }
+        match (&on, words.as_slice()) {
+            (On::Pll, ["PLLOUT_A", x, y, z]) => {
+                pads.push([x.to_string(), y.to_string(), z.to_string()])
+            }
+            (On::Pins(package), [pin, x, y, z, ..]) => {
+                packages.entry(package.clone()).or_default().push((
+                    pin.to_string(),
+                    [x.to_string(), y.to_string(), z.to_string()],
+                ))
+            }
+            _ => {}
+        }
+    }
+    (pads, packages)
+}
+
 /// Project Trellis's device folder for an ECP5 nextpnr device: 25k is
 /// LFE5U-25F, um-25k LFE5UM-25F, um5g-25k LFE5UM5G-25F.
 fn ecp5_device(device: &str) -> Option<String> {
@@ -614,5 +696,24 @@ mod tests {
         assert_eq!(pins, ["2", "35"]);
         assert_eq!(sections["tq144:4k"].len(), 1);
         assert_eq!(sections.len(), 2);
+    }
+
+    #[test]
+    fn ice40_pll_pad_coordinates() {
+        let text = ".pins sg48\n2 8 0 0\n35 12 31 1\n.extra_cell 12 31 PLL\n\
+            BYPASS 15 31 fabout\nPLLOUT_A 12 31 1\nPLLOUT_B 13 31 0\n.extra_cell 0 0 WARMBOOT\n\
+            PLLOUT_A 1 1 1\n";
+        let (pads, packages) = ice40_pll_sections(text);
+        assert_eq!(pads, [["12".to_string(), "31".into(), "1".into()]]);
+        let at = |pin: &str| {
+            packages["sg48"]
+                .iter()
+                .find(|(p, _)| p == pin)
+                .unwrap()
+                .1
+                .clone()
+        };
+        assert!(pads.contains(&at("35")));
+        assert!(!pads.contains(&at("2")));
     }
 }

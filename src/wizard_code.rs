@@ -1,0 +1,313 @@
+//! A Wizard's code, marked so it can be opened in its Wizard again
+//! (docs/tool-api.md, Wizards): run_wizard puts the code a Wizard makes
+//! between a begin line and an end line, with the Wizard's ID, the version
+//! of its parameters and their values as JSON in comments after the begin
+//! line, and a checksum of the code on the end line. find_wizard_code reads
+//! them back from a file's text, so a frontend can fill the Wizard's form
+//! with the values the code was made with, tell code changed by hand, and
+//! replace the lines in place. Every Wizard makes Verilog, so the markers
+//! are `//` comments.
+//!
+//! ```text
+//! // ---- Open Logix PLL Wizard: begin ----
+//! // To change this code, edit it with its Wizard (Logix IDE: Tools > Wizards > Edit Wizard Code).
+//! // {
+//! //   "wizard": "pll",
+//! //   "version": 1,
+//! //   "parameters": {
+//! //     "input_mhz": 12
+//! //   }
+//! // }
+//! (the code)
+//! // ---- Open Logix PLL Wizard: end (#3f9a) ----
+//! ```
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::wizards::Wizard;
+
+/// The line after the begin line, for people who open the file.
+const HINT: &str = "// To change this code, edit it with its Wizard (Logix IDE: Tools > Wizards > Edit Wizard Code).";
+
+static BEGIN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(\s*)// ---- Open Logix (.+?): begin ----\s*$").unwrap());
+static END: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\s*// ---- Open Logix (.+?): end \(#([0-9a-f]{4})\) ----\s*$").unwrap()
+});
+
+/// The checksum of a block's code: the first 4 hex digits of the SHA-256
+/// of its lines, each trimmed (so indenting the block isn't a change),
+/// joined by "\n".
+fn checksum<'a>(lines: impl IntoIterator<Item = &'a str>) -> String {
+    let joined: Vec<&str> = lines.into_iter().map(str::trim).collect();
+    let digest = Sha256::digest(joined.join("\n").as_bytes());
+    format!("{:02x}{:02x}", digest[0], digest[1])
+}
+
+/// `text` (a Wizard's code) between the markers, with the Wizard's ID, its
+/// version and every parameter's value (`parameters`, in the form's order).
+pub fn wrap(wizard: &Wizard, parameters: &Map<String, Value>, text: &str) -> String {
+    let values = json!({
+        "wizard": wizard.id,
+        "version": wizard.version(),
+        "parameters": parameters,
+    });
+    let pretty = serde_json::to_string_pretty(&values).unwrap_or_default();
+    let code: Vec<&str> = text
+        .trim_end_matches(['\n', '\r'])
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect();
+    let mut out = Vec::new();
+    out.push(format!("// ---- Open Logix {}: begin ----", wizard.name()));
+    out.push(HINT.to_string());
+    out.extend(pretty.lines().map(|l| format!("// {l}")));
+    out.extend(code.iter().map(|l| l.to_string()));
+    out.push(format!(
+        "// ---- Open Logix {}: end (#{}) ----",
+        wizard.name(),
+        checksum(code.iter().copied())
+    ));
+    out.join("\n") + "\n"
+}
+
+/// One Wizard's code found in a text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct WizardCode {
+    /// The Wizard's ID, such as pll: run_wizard's wizard. Empty when its
+    /// values can't be read (problem).
+    pub wizard: String,
+    /// The Wizard's name, from the begin line, such as PLL Wizard.
+    pub name: String,
+    /// The version of the Wizard's parameters the code was made with
+    /// (get_wizards gives the current one).
+    pub version: u32,
+    /// The parameters' values the code was made with, by ID, for
+    /// run_wizard.
+    pub parameters: Map<String, Value>,
+    /// Its begin line, counted from 1.
+    pub first_line: usize,
+    /// Its end line, counted from 1: replace first_line to last_line,
+    /// both included, with run_wizard's text to make it again.
+    pub last_line: usize,
+    /// The spaces or tabs before the begin line: put them before each
+    /// line of the new text so it lines up as the old one did.
+    pub indent: String,
+    /// True when the code was changed after the Wizard made it (its
+    /// checksum doesn't match): making it again loses those changes, so
+    /// ask first.
+    pub edited: bool,
+    /// Why the block can't be opened in its Wizard, such as values that
+    /// aren't JSON or a missing end line. The other fields are then only
+    /// what could be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+
+/// Every Wizard's code in `text`, in order.
+pub fn find(text: &str) -> Vec<WizardCode> {
+    let lines: Vec<&str> = text
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let Some(begin) = BEGIN.captures(lines[i]) else {
+            i += 1;
+            continue;
+        };
+        let mut block = WizardCode {
+            wizard: String::new(),
+            name: begin[2].to_string(),
+            version: 0,
+            parameters: Map::new(),
+            first_line: i + 1,
+            last_line: i + 1,
+            indent: begin[1].to_string(),
+            edited: false,
+            problem: None,
+        };
+        // The end line: the first one after the begin line, unless another
+        // begin line comes first.
+        let end = (i + 1..lines.len())
+            .find(|&j| END.is_match(lines[j]) || BEGIN.is_match(lines[j]))
+            .filter(|&j| END.is_match(lines[j]));
+        let Some(end) = end else {
+            block.problem = Some(format!(
+                "The {}'s code has no end line (\"// ---- Open Logix {}: end ... ----\").",
+                block.name, block.name
+            ));
+            out.push(block);
+            i += 1;
+            continue;
+        };
+        block.last_line = end + 1;
+        let (values, code_start) = read_values(&lines[i + 1..end]);
+        match values {
+            Ok(v) => {
+                block.wizard = v
+                    .get("wizard")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                block.version = v
+                    .get("version")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok())
+                    .unwrap_or(0);
+                block.parameters = v
+                    .get("parameters")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                if block.wizard.is_empty() || block.version == 0 {
+                    block.problem = Some(format!(
+                        "The {}'s values have no \"wizard\" or \"version\".",
+                        block.name
+                    ));
+                }
+            }
+            Err(e) => {
+                block.problem = Some(format!("The {}'s values can't be read: {e}", block.name))
+            }
+        }
+        let end_names = END.captures(lines[end]).unwrap();
+        if end_names[1] != block.name && block.problem.is_none() {
+            block.problem = Some(format!(
+                "The {}'s code ends with the {}'s end line.",
+                block.name, &end_names[1]
+            ));
+        }
+        let code = &lines[i + 1 + code_start..end];
+        block.edited = checksum(code.iter().copied()) != end_names[2];
+        out.push(block);
+        i = end + 1;
+    }
+    out
+}
+
+/// The JSON object written in comments at the start of `lines` (the lines
+/// between the begin and end lines, the hint first), and where the code
+/// after it starts.
+fn read_values(lines: &[&str]) -> (Result<Map<String, Value>, String>, usize) {
+    let comment = |l: &str| {
+        let t = l.trim_start().strip_prefix("//")?;
+        Some(t.strip_prefix(' ').unwrap_or(t).to_string())
+    };
+    let Some(start) = lines
+        .iter()
+        .position(|l| comment(l).is_some_and(|c| c.trim_end() == "{"))
+        .filter(|&s| lines[..s].iter().all(|l| comment(l).is_some()))
+    else {
+        return (
+            Err("no values (a \"// {\" line) after its begin line".into()),
+            0,
+        );
+    };
+    let mut json = String::new();
+    for (k, l) in lines.iter().enumerate().skip(start) {
+        let Some(c) = comment(l) else { break };
+        json.push_str(&c);
+        json.push('\n');
+        // The object's closing brace is the only one at its start.
+        if c.trim_end() == "}" {
+            let read = serde_json::from_str::<Map<String, Value>>(&json).map_err(|e| e.to_string());
+            return (read, k + 1);
+        }
+    }
+    (
+        Err("its values have no closing \"// }\" line".into()),
+        start,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn block(code: &str) -> String {
+        [
+            "// ---- Open Logix PLL Wizard: begin ----",
+            HINT,
+            "// {",
+            "//   \"wizard\": \"pll\",",
+            "//   \"version\": 1,",
+            "//   \"parameters\": {",
+            "//     \"output_mhz\": 48,",
+            "//     \"output_net\": \"clk_pll\"",
+            "//   }",
+            "// }",
+            code,
+            &format!(
+                "// ---- Open Logix PLL Wizard: end (#{}) ----",
+                checksum(code.split('\n'))
+            ),
+        ]
+        .join("\n")
+    }
+
+    #[test]
+    fn reads_back_what_it_wrote() {
+        let text = format!("module top;\n{}\nendmodule\n", block("wire a;\nwire b;"));
+        let found = find(&text);
+        assert_eq!(found.len(), 1);
+        let b = &found[0];
+        assert_eq!(
+            (b.wizard.as_str(), b.name.as_str(), b.version),
+            ("pll", "PLL Wizard", 1)
+        );
+        assert_eq!(b.parameters["output_mhz"], json!(48));
+        assert_eq!((b.first_line, b.last_line), (2, 14));
+        assert!(!b.edited);
+        assert_eq!(b.problem, None);
+    }
+
+    #[test]
+    fn indenting_and_new_values_are_not_edits_but_code_is() {
+        let indented: String = block("wire a;\nwire b;")
+            .lines()
+            .map(|l| format!("    {l}\r\n"))
+            .collect();
+        let b = &find(&indented)[0];
+        assert_eq!(b.indent, "    ");
+        assert!(!b.edited);
+        let values = block("wire a;").replace("48", "50");
+        let b = &find(&values)[0];
+        assert_eq!(b.parameters["output_mhz"], json!(50));
+        assert!(!b.edited);
+        let changed = block("wire a;").replace("wire a;", "wire c;");
+        assert!(find(&changed)[0].edited);
+    }
+
+    #[test]
+    fn says_what_is_wrong() {
+        let no_end = block("wire a;")
+            .lines()
+            .take(11)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            find(&no_end)[0]
+                .problem
+                .as_deref()
+                .unwrap()
+                .contains("no end line")
+        );
+        let bad = block("wire a;").replace("\"version\": 1,", "\"version\": 1");
+        assert!(
+            find(&bad)[0]
+                .problem
+                .as_deref()
+                .unwrap()
+                .contains("can't be read")
+        );
+        assert!(find("module top;\nendmodule\n").is_empty());
+    }
+}

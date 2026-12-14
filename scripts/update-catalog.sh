@@ -1,9 +1,9 @@
 #!/bin/bash
 # Updates catalog/, the copy of Logix Catalog (github.com/openlogix/logix-catalog)
 # that the tests read (releases download the logix-catalog package instead), to
-# a commit of that repo: a branch, tag or commit (default: main). Never edit
-# catalog/ by hand: change boards in logix-catalog,
-# then run this. catalog/SOURCE.json records the commit and its date. For
+# a commit of that repo (its boards, FPGAs and Wizards): a branch, tag or
+# commit (default: main). Never edit catalog/ by hand: change boards and
+# Wizards in logix-catalog, then run this. catalog/SOURCE.json records the commit and its date. For
 # trying a local catalog clone in a running engine, set
 # LOGIX_DEV_CATALOG_FOLDER=<clone> instead.
 #
@@ -24,6 +24,7 @@ rm -rf catalog
 mkdir -p catalog/schemas
 cp -R "$tmp/catalog/boards" catalog/boards
 cp -R "$tmp/catalog/fpgas" catalog/fpgas
+cp -R "$tmp/catalog/wizards" catalog/wizards
 cp "$tmp/catalog/schemas/"*.json catalog/schemas/
 cp "$tmp/catalog/LICENSE-MIT" "$tmp/catalog/LICENSE-APACHE" catalog/
 printf '{\n  "repo": "https://github.com/openlogix/logix-catalog",\n  "commit": "%s",\n  "date": "%s"\n}\n' "$commit" "$date" > catalog/SOURCE.json

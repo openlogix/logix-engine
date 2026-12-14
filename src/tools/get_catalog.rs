@@ -473,7 +473,7 @@ mod tests {
             (
                 "RGB LED".into(),
                 "R 40, G 39, B 41".into(),
-                "Active low. Boards from newer batches swap green and blue from the schematic, as listed here; older ones follow the schematic (blue 39, green 41). If blinky lights blue instead of green, yours is an older one.".into()
+                "Active low. Ultra bright. Boards from newer batches swap green and blue from the schematic, as listed here; older ones follow the schematic (blue 39, green 41). If blinky lights blue instead of green, yours is an older one.".into()
             )
         );
         assert_eq!(words("sw").0, "Switches");

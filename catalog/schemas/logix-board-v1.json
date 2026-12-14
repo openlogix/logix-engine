@@ -128,6 +128,10 @@
           ],
           "description": "The logic level that turns it on. Left out when not known."
         },
+        "ultra_bright": {
+          "const": true,
+          "description": "An LED so bright it's hard on the eyes at full power: designs should dim it, such as with PWM at a low duty. Left out otherwise."
+        },
         "io_standard": {
           "$ref": "#/$defs/IoStandard"
         },
@@ -173,6 +177,10 @@
             "low"
           ],
           "description": "The logic level that turns it on. Left out when not known."
+        },
+        "ultra_bright": {
+          "const": true,
+          "description": "An LED so bright it's hard on the eyes at full power: designs should dim it, such as with PWM at a low duty. Left out otherwise."
         },
         "io_standard": {
           "$ref": "#/$defs/IoStandard"
@@ -239,6 +247,10 @@
             "low"
           ],
           "description": "The logic level that turns it on. Left out when not known."
+        },
+        "ultra_bright": {
+          "const": true,
+          "description": "An LED so bright it's hard on the eyes at full power: designs should dim it, such as with PWM at a low duty. Left out otherwise."
         },
         "io_standard": {
           "$ref": "#/$defs/IoStandard"

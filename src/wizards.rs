@@ -1,0 +1,1008 @@
+//! Wizards (docs/tool-api.md, get_wizards and run_wizard): modules for a
+//! design made from what the user chooses, such as a PLL from the
+//! frequencies wanted. They are data in Logix Catalog, `wizards/<id>/`,
+//! downloaded with the catalog, so a new Wizard needs no engine release
+//! (Logix Catalog's docs/wizards.md owns the format and the script API).
+//!
+//! A Wizard is its `wizard.json` and either a script, which the engine runs
+//! in QuickJS, or a fixed Verilog file, which it gives as it is. The engine
+//! checks what it can without the script (the board's FPGA family, the
+//! resource types the board must have), checks the parameters against
+//! `wizard.json`, and builds the context the script gets from the resolved
+//! board. It writes no files: it returns the text, and the client decides
+//! where it goes.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use indexmap::IndexMap;
+use rquickjs::{Context, Runtime};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::board::ResolvedBoard;
+use crate::errors::ToolError;
+use crate::resources::Resource;
+
+/// The newest Wizard script API this engine runs. A Wizard written for a
+/// newer one is left out (an older engine, a newer catalog).
+pub const API: u32 = 1;
+
+/// A script's time limit, for each call. Wizards are small: a script that
+/// runs this long is stuck.
+const TIME_LIMIT: Duration = Duration::from_secs(2);
+
+/// A script's memory limit.
+const MEMORY_LIMIT: usize = 64 << 20;
+
+/// What a script may not use: its output must depend only on its inputs.
+const SANDBOX: &str = "delete globalThis.Date;\
+    Math.random = function () { throw new Error(\"Wizards can't use random numbers.\"); };";
+
+/// One field of a Wizard's form, as `wizard.json` gives it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Parameter {
+    /// Its key in run_wizard's parameters.
+    pub id: String,
+    /// Its label in the form.
+    pub label: String,
+    /// number: a number; net: a Verilog name; choice: one of choices; text:
+    /// one line of text; boolean: true or false.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// The number's unit, such as MHz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    /// The smallest number allowed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    /// The largest number allowed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    /// Its starting value for this board: wizard.json's, or a better one
+    /// the Wizard gives for the board (such as the board's clock).
+    pub default: Value,
+    /// A choice's options, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<Choice>,
+    /// A short help line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
+    /// The families it's for, when not all of the Wizard's: on the others
+    /// it's left out of the form and of what the script gets. get_wizards
+    /// gives only a board's own parameters, so it doesn't say.
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub families: Vec<String>,
+    /// When it's in the form: each key names a choice parameter before it,
+    /// with the values it's shown for. Hosts hide it otherwise, and
+    /// run_wizard leaves its value out of what the script gets and of the
+    /// code's marks.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub shown_when: BTreeMap<String, Vec<String>>,
+}
+
+impl Parameter {
+    /// True when it's for this FPGA family.
+    pub fn for_family(&self, family: &str) -> bool {
+        self.families.is_empty() || self.families.iter().any(|f| f == family)
+    }
+
+    /// True when its shown_when holds for the values chosen so far.
+    pub fn shown(&self, values: &Map<String, Value>) -> bool {
+        self.shown_when.iter().all(|(id, allowed)| {
+            values
+                .get(id)
+                .and_then(Value::as_str)
+                .is_some_and(|v| allowed.iter().any(|a| a == v))
+        })
+    }
+}
+
+/// One option of a choice parameter.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Choice {
+    /// The value run_wizard takes.
+    pub value: String,
+    /// Its label in the form.
+    pub label: String,
+    /// A short help line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
+}
+
+/// A group of Wizards, by what they do, such as Clocks.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct Group {
+    /// The group's ID, such as clocks.
+    pub id: String,
+    /// Its name for people, such as Clocks.
+    pub name: String,
+    /// One line saying what its Wizards do.
+    pub description: String,
+}
+
+/// A Wizard's `wizard.json`.
+#[derive(Debug, Clone, Deserialize)]
+struct Definition {
+    name: String,
+    description: String,
+    group: String,
+    api: u32,
+    /// The version of its parameters (wizard_code writes it into the
+    /// code); 1 when the file has none.
+    #[serde(default = "first_version")]
+    version: u32,
+    families: Vec<String>,
+    #[serde(default)]
+    requires: Vec<String>,
+    #[serde(default)]
+    script: Option<String>,
+    #[serde(default)]
+    file: Option<String>,
+    #[serde(default)]
+    parameters: Vec<Parameter>,
+}
+
+fn first_version() -> u32 {
+    1
+}
+
+/// What a Wizard runs: its script, or the fixed module it gives.
+#[derive(Debug, Clone)]
+enum Source {
+    Script { name: String, code: String },
+    File { name: String, text: String },
+}
+
+/// One Wizard, read from the catalog.
+#[derive(Debug, Clone)]
+pub struct Wizard {
+    /// Its ID, its folder's name, such as pll.
+    pub id: String,
+    def: Definition,
+    source: Source,
+}
+
+impl Wizard {
+    pub fn name(&self) -> &str {
+        &self.def.name
+    }
+    pub fn description(&self) -> &str {
+        &self.def.description
+    }
+    pub fn group(&self) -> &str {
+        &self.def.group
+    }
+    /// The version of its parameters, as wizard_code writes it.
+    pub fn version(&self) -> u32 {
+        self.def.version
+    }
+    /// The fixed module's file name, for a Wizard without a script.
+    pub fn fixed_file(&self) -> Option<&str> {
+        match &self.source {
+            Source::File { name, .. } => Some(name),
+            Source::Script { .. } => None,
+        }
+    }
+}
+
+/// The catalog's Wizards and their groups.
+#[derive(Debug, Clone, Default)]
+pub struct Wizards {
+    /// Every group, in groups.json's order.
+    pub groups: Vec<Group>,
+    /// The Wizards, by group (in the groups' order), then by name.
+    pub wizards: Vec<Wizard>,
+}
+
+impl Wizards {
+    /// The Wizard with this ID.
+    pub fn get(&self, id: &str) -> Result<&Wizard, ToolError> {
+        self.wizards.iter().find(|w| w.id == id).ok_or_else(|| {
+            ToolError::request(format!(
+                "{id:?} isn't a Wizard. Use get_wizards to list them."
+            ))
+        })
+    }
+
+    /// The groups that have a Wizard, in order.
+    pub fn used_groups(&self) -> Vec<Group> {
+        self.groups
+            .iter()
+            .filter(|g| self.wizards.iter().any(|w| w.def.group == g.id))
+            .cloned()
+            .collect()
+    }
+}
+
+/// The Wizards of the catalog in `catalog`, its `wizards/` folder. A
+/// catalog without one has none. A Wizard this engine can't use (a newer
+/// script API, a group it doesn't list, a file it can't read) is left out
+/// and logged, so the others still work.
+pub fn load(catalog: &Path) -> Result<Wizards, ToolError> {
+    let folder = catalog.join("wizards");
+    if !folder.is_dir() {
+        return Ok(Wizards::default());
+    }
+    let read =
+        |path: &Path| std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()));
+    let groups_path = folder.join("groups.json");
+    let groups: IndexMap<String, Value> = read(&groups_path)
+        .and_then(|t| serde_json::from_str(&t).map_err(|e| format!("groups.json: {e}")))
+        .map_err(|e| {
+            ToolError::setup(format!(
+                "Can't read the catalog's Wizard groups: {e}. The logix-catalog package may be damaged."
+            ))
+        })?;
+    let groups: Vec<Group> = groups
+        .into_iter()
+        .filter(|(id, _)| id != "$schema")
+        .filter_map(|(id, v)| {
+            Some(Group {
+                name: v.get("name")?.as_str()?.to_string(),
+                description: v.get("description")?.as_str()?.to_string(),
+                id,
+            })
+        })
+        .collect();
+
+    let mut ids: Vec<String> = std::fs::read_dir(&folder)
+        .map_err(|e| ToolError::setup(format!("Can't read {}: {e}", folder.display())))?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| e.file_name().to_str().map(String::from))
+        .collect();
+    ids.sort();
+    let mut wizards = Vec::new();
+    for id in ids {
+        let dir = folder.join(&id);
+        let loaded = (|| -> Result<Option<Wizard>, String> {
+            let def: Definition = serde_json::from_str(&read(&dir.join("wizard.json"))?)
+                .map_err(|e| format!("wizard.json: {e}"))?;
+            if def.api > API {
+                log::info!(
+                    "wizards/{id}: left out: it needs Wizard API {}, this engine has {API}",
+                    def.api
+                );
+                return Ok(None);
+            }
+            if !groups.iter().any(|g| g.id == def.group) {
+                return Err(format!("unknown group {:?}", def.group));
+            }
+            let source = match (&def.script, &def.file) {
+                (Some(s), None) => Source::Script {
+                    name: format!("wizards/{id}/{s}"),
+                    code: read(&dir.join(s))?,
+                },
+                (None, Some(f)) if def.parameters.is_empty() => Source::File {
+                    name: f.clone(),
+                    text: read(&dir.join(f))?,
+                },
+                (None, Some(_)) => return Err("a fixed module has no parameters".into()),
+                _ => return Err("it needs a script or a file, not both".into()),
+            };
+            Ok(Some(Wizard {
+                id: id.clone(),
+                def,
+                source,
+            }))
+        })();
+        match loaded {
+            Ok(Some(w)) => wizards.push(w),
+            Ok(None) => {}
+            Err(e) => log::warn!("wizards/{id}: left out: {e}"),
+        }
+    }
+    let order = |w: &Wizard| groups.iter().position(|g| g.id == w.def.group);
+    wizards.sort_by(|a, b| {
+        order(a)
+            .cmp(&order(b))
+            .then_with(|| a.def.name.cmp(&b.def.name))
+    });
+    Ok(Wizards { groups, wizards })
+}
+
+/// The context a Wizard's script gets (Logix Catalog's docs/wizards.md):
+/// the board's family, FPGA and clocks. `pll_pads` are the package pins an
+/// iCE40's PLLs take their input from (fpga_pins::ice40_pll_pads); a clock
+/// on one gets `pll_pad: true`.
+pub fn context(board: &ResolvedBoard, pll_pads: &[String]) -> Value {
+    let fpga = &board.fpga;
+    let mut f = Map::new();
+    f.insert(
+        "id".into(),
+        board.fpga_id.clone().unwrap_or_default().into(),
+    );
+    f.insert("part_number".into(), fpga.part_number.clone().into());
+    f.insert("nextpnr_device".into(), fpga.nextpnr_device.clone().into());
+    if let Some(p) = &fpga.packer_device {
+        f.insert("packer_device".into(), p.clone().into());
+    }
+    let clocks: Vec<Value> = board
+        .resources
+        .iter()
+        .filter_map(|(name, r)| match r {
+            Resource::Clock(c) => {
+                let mut clock = serde_json::json!({ "name": name, "pin": c.pin, "mhz": c.mhz });
+                if pll_pads.contains(&c.pin) {
+                    clock["pll_pad"] = true.into();
+                }
+                Some(clock)
+            }
+            _ => None,
+        })
+        .collect();
+    serde_json::json!({
+        "family": fpga.family.id(),
+        "fpga": f,
+        "board": {
+            "id": board.board_id.clone().unwrap_or_default(),
+            "name": board.name,
+            "clocks": clocks,
+        },
+    })
+}
+
+/// A resource's type, as board files and `requires` name it, such as clock.
+fn resource_type(r: &Resource) -> String {
+    serde_json::to_value(r)
+        .ok()
+        .and_then(|v| v.get("type")?.as_str().map(String::from))
+        .unwrap_or_default()
+}
+
+/// Why the Wizard can't be used for this board, from wizard.json alone:
+/// the FPGA's family, or a resource type the board lacks.
+pub fn declared_reason(wizard: &Wizard, board: &ResolvedBoard) -> Option<String> {
+    let family = board.fpga.family;
+    if !wizard.def.families.iter().any(|f| f == family.id()) {
+        return Some(format!(
+            "The {} doesn't work on {} FPGAs.",
+            wizard.def.name,
+            family.full_label()
+        ));
+    }
+    let types: Vec<String> = board.resources.values().map(resource_type).collect();
+    for need in &wizard.def.requires {
+        if !types.contains(need) {
+            return Some(format!(
+                "The {} needs a board with a {}, and {} has none.",
+                wizard.def.name,
+                need.replace('_', " "),
+                board.name
+            ));
+        }
+    }
+    None
+}
+
+/// A Wizard as get_wizards lists it for a board: whether it can be used,
+/// and its parameters with their defaults for the board.
+pub struct Offer {
+    pub reason: Option<String>,
+    pub parameters: Vec<Parameter>,
+}
+
+/// What get_wizards says of a Wizard for this board: runs its script's
+/// available() and defaults() when wizard.json doesn't already rule it out.
+pub fn offer(wizard: &Wizard, context: &Value, board: &ResolvedBoard) -> Offer {
+    let family = board.fpga.family.id();
+    let mut parameters: Vec<Parameter> = wizard
+        .def
+        .parameters
+        .iter()
+        .filter(|p| p.for_family(family))
+        .cloned()
+        .collect();
+    if let Some(reason) = declared_reason(wizard, board) {
+        return Offer {
+            reason: Some(reason),
+            parameters,
+        };
+    }
+    let Source::Script { name, code } = &wizard.source else {
+        return Offer {
+            reason: None,
+            parameters,
+        };
+    };
+    let ctx = context.to_string();
+    let answers = run_script(
+        name,
+        code,
+        &[("available", vec![ctx.clone()]), ("defaults", vec![ctx])],
+    );
+    let reason = match &answers {
+        Ok(a) => match &a[0] {
+            Value::Null => None,
+            Value::String(s) if !s.is_empty() => Some(s.clone()),
+            other => Some(format!(
+                "The {} said {other} for this board.",
+                wizard.def.name
+            )),
+        },
+        Err(e) => Some(format!("The {} failed: {e}", wizard.def.name)),
+    };
+    if reason.is_none()
+        && let Ok(a) = &answers
+        && let Value::Object(better) = &a[1]
+    {
+        for p in &mut parameters {
+            if let Some(v) = better.get(&p.id)
+                && check_value(p, v).is_ok()
+            {
+                p.default = v.clone();
+            }
+        }
+    }
+    Offer { reason, parameters }
+}
+
+/// What run_wizard returns from a Wizard.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Output {
+    /// The Verilog: lines to paste, or a whole file (with file).
+    pub text: String,
+    /// The file name text is meant for, such as pll.v, when it's a file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// How to use the file's module: lines to paste where it's needed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instantiation: Option<String>,
+    /// What the Wizard worked out, such as the frequency the PLL really
+    /// makes, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub results: Vec<WizardResult>,
+    /// Lines the user should read, such as a frequency outside the PLL's
+    /// range.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
+/// One thing a Wizard worked out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct WizardResult {
+    /// Its ID, such as output_mhz.
+    pub id: String,
+    /// Its label for people, such as "Frequency".
+    pub label: String,
+    /// Its value: a number or a text.
+    pub value: Value,
+    /// Its unit, such as MHz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    /// True when people should notice it, such as a frequency other than
+    /// the one asked for: hosts show it emphasized.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub emphasize: bool,
+}
+
+/// Runs a Wizard for a board with the parameters given (the others take
+/// their defaults for the board). A value given for a parameter of other
+/// families only is ignored, so code made for one board opens on another,
+/// and so is one its shown_when hides.
+pub fn run(
+    wizard: &Wizard,
+    context: &Value,
+    board: &ResolvedBoard,
+    given: &BTreeMap<String, Value>,
+) -> Result<Output, ToolError> {
+    for id in given.keys() {
+        if !wizard.def.parameters.iter().any(|p| &p.id == id) {
+            let known: Vec<&str> = wizard
+                .def
+                .parameters
+                .iter()
+                .map(|p| p.id.as_str())
+                .collect();
+            return Err(ToolError::request(format!(
+                "The {} has no parameter {id:?}. Its parameters: {}.",
+                wizard.def.name,
+                if known.is_empty() {
+                    "none".into()
+                } else {
+                    known.join(", ")
+                }
+            )));
+        }
+    }
+    let offer = offer(wizard, context, board);
+    if let Some(reason) = offer.reason {
+        return Err(ToolError::request(reason));
+    }
+    let (name, code) = match &wizard.source {
+        Source::File { name, text } => {
+            return Ok(Output {
+                text: crate::wizard_code::wrap(wizard, &Map::new(), text),
+                file: Some(name.clone()),
+                instantiation: None,
+                results: Vec::new(),
+                warnings: Vec::new(),
+            });
+        }
+        Source::Script { name, code } => (name, code),
+    };
+    let mut parameters = Map::new();
+    for p in &offer.parameters {
+        if !p.shown(&parameters) {
+            continue;
+        }
+        let v = given.get(&p.id).unwrap_or(&p.default);
+        check_value(p, v)
+            .map_err(|e| ToolError::request(format!("{} ({}): {e}", p.label, p.id)))?;
+        parameters.insert(p.id.clone(), v.clone());
+    }
+    let answers = run_script(
+        name,
+        code,
+        &[(
+            "run",
+            vec![
+                Value::Object(parameters.clone()).to_string(),
+                context.to_string(),
+            ],
+        )],
+    )
+    .map_err(|e| ToolError::engine(format!("The {} failed: {e}", wizard.def.name)))?;
+    let answer = answers.into_iter().next().unwrap_or(Value::Null);
+    if let Some(e) = answer.get("error").and_then(Value::as_str) {
+        return Err(ToolError::request(e.to_string()));
+    }
+    let out: Output = serde_json::from_value(answer).map_err(|e| {
+        ToolError::engine(format!(
+            "The {} gave an output the engine can't read: {e}",
+            wizard.def.name
+        ))
+    })?;
+    Ok(Output {
+        text: crate::wizard_code::wrap(wizard, &parameters, &out.text),
+        ..out
+    })
+}
+
+/// Whether a value fits a parameter.
+fn check_value(p: &Parameter, v: &Value) -> Result<(), String> {
+    match p.kind.as_str() {
+        "number" => {
+            let n = v.as_f64().ok_or("it must be a number")?;
+            if let Some(min) = p.min
+                && n < min
+            {
+                return Err(format!("{n} is below {min}"));
+            }
+            if let Some(max) = p.max
+                && n > max
+            {
+                return Err(format!("{n} is above {max}"));
+            }
+            Ok(())
+        }
+        "net" => {
+            let s = v.as_str().ok_or("it must be a net name")?;
+            let mut chars = s.chars();
+            let first_ok = chars
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
+            if first_ok && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$') {
+                Ok(())
+            } else {
+                Err(format!(
+                    "{s:?} isn't a Verilog name: letters, digits and _, starting with a letter or _"
+                ))
+            }
+        }
+        "choice" => {
+            let s = v.as_str().ok_or("it must be one of its choices")?;
+            if p.choices.iter().any(|c| c.value == s) {
+                Ok(())
+            } else {
+                let all: Vec<&str> = p.choices.iter().map(|c| c.value.as_str()).collect();
+                Err(format!("{s:?} isn't one of {}", all.join(", ")))
+            }
+        }
+        "text" => match v.as_str() {
+            Some(s) if !s.contains('\n') => Ok(()),
+            Some(_) => Err("it must be one line".into()),
+            None => Err("it must be a text".into()),
+        },
+        "boolean" => v
+            .as_bool()
+            .map(|_| ())
+            .ok_or_else(|| "it must be true or false".into()),
+        // A type this engine doesn't know: the script checks it.
+        _ => Ok(()),
+    }
+}
+
+/// Runs a Wizard's script in a fresh sandbox and calls its functions in
+/// turn, each with its arguments as JSON texts, returning each answer.
+/// The sandbox has no files, network, time or random numbers, a memory
+/// limit and a time limit for each call. It's dropped afterwards, so a
+/// script stopped at its time limit leaves nothing behind.
+fn run_script(name: &str, code: &str, calls: &[(&str, Vec<String>)]) -> Result<Vec<Value>, String> {
+    let rt = Runtime::new().map_err(|e| e.to_string())?;
+    rt.set_memory_limit(MEMORY_LIMIT);
+    rt.set_max_stack_size(512 << 10);
+    let deadline = std::sync::Arc::new(std::sync::Mutex::new(Instant::now() + TIME_LIMIT));
+    let d = deadline.clone();
+    rt.set_interrupt_handler(Some(Box::new(move || Instant::now() > *d.lock().unwrap())));
+    let ctx = Context::full(&rt).map_err(|e| e.to_string())?;
+    let stopped = |e: String| {
+        if Instant::now() > *deadline.lock().unwrap() {
+            "it ran too long".to_string()
+        } else {
+            e
+        }
+    };
+    ctx.with(|ctx| -> Result<Vec<Value>, String> {
+        let fail = |e: rquickjs::Error| -> String {
+            let caught = ctx.catch();
+            let message = caught
+                .as_exception()
+                .map(|x| {
+                    let m = x.message().unwrap_or_default();
+                    match x.stack() {
+                        Some(s) if !s.is_empty() => format!("{m}\n{s}"),
+                        _ => m,
+                    }
+                })
+                .or_else(|| caught.as_string().and_then(|s| s.to_string().ok()))
+                .unwrap_or_else(|| e.to_string());
+            stopped(message)
+        };
+        ctx.eval::<(), _>(SANDBOX).map_err(fail)?;
+        let mut options = rquickjs::context::EvalOptions::default();
+        options.global = true;
+        options.strict = false;
+        ctx.eval_with_options::<(), _>(code, options).map_err(fail)?;
+        let mut answers = Vec::new();
+        for (function, args) in calls {
+            *deadline.lock().unwrap() = Instant::now() + TIME_LIMIT;
+            let globals = ctx.globals();
+            for (i, a) in args.iter().enumerate() {
+                globals.set(format!("__arg{i}"), a.as_str()).map_err(fail)?;
+            }
+            let list: Vec<String> = (0..args.len()).map(|i| format!("JSON.parse(__arg{i})")).collect();
+            let call = format!(
+                "(function () {{ if (typeof {function} !== 'function') \
+                 throw new Error('{name} has no {function}()'); \
+                 var r = {function}({}); return r === undefined ? 'null' : JSON.stringify(r); }})()",
+                list.join(", ")
+            );
+            let text: String = ctx.eval(call).map_err(fail)?;
+            answers.push(serde_json::from_str(&text).map_err(|e| e.to_string())?);
+        }
+        Ok(answers)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn script(code: &str, calls: &[(&str, Vec<String>)]) -> Result<Vec<Value>, String> {
+        run_script("test.js", code, calls)
+    }
+
+    #[test]
+    fn calls_functions_with_json() {
+        let out = script(
+            "function run(p, c) { return { text: p.a + c.b + '\\n' }; }",
+            &[("run", vec!["{\"a\":1}".into(), "{\"b\":2}".into()])],
+        )
+        .unwrap();
+        assert_eq!(out, [serde_json::json!({ "text": "3\n" })]);
+    }
+
+    #[test]
+    fn no_time_or_random_numbers() {
+        let e = script("function run() { return Date.now(); }", &[("run", vec![])]).unwrap_err();
+        assert!(e.contains("Date"), "{e}");
+        let e = script(
+            "function run() { return Math.random(); }",
+            &[("run", vec![])],
+        )
+        .unwrap_err();
+        assert!(e.contains("random"), "{e}");
+    }
+
+    #[test]
+    fn stops_a_stuck_script() {
+        let t = Instant::now();
+        let e = script("function run() { for (;;) {} }", &[("run", vec![])]).unwrap_err();
+        assert_eq!(e, "it ran too long");
+        assert!(t.elapsed() < TIME_LIMIT * 3);
+    }
+
+    #[test]
+    fn reports_errors_and_missing_functions() {
+        let e = script(
+            "function run() { throw new Error('bad'); }",
+            &[("run", vec![])],
+        )
+        .unwrap_err();
+        assert!(e.starts_with("bad"), "{e}");
+        let e = script("var x = 1;", &[("available", vec!["{}".into()])]).unwrap_err();
+        assert!(e.contains("has no available()"), "{e}");
+    }
+
+    #[test]
+    fn checks_values() {
+        let p: Parameter = serde_json::from_value(serde_json::json!({
+            "id": "n", "label": "N", "type": "number", "min": 1, "max": 10, "default": 2
+        }))
+        .unwrap();
+        assert!(check_value(&p, &5.into()).is_ok());
+        assert!(check_value(&p, &11.into()).is_err());
+        assert!(check_value(&p, &"5".into()).is_err());
+        let net: Parameter = serde_json::from_value(serde_json::json!({
+            "id": "net", "label": "Net", "type": "net", "default": "clk"
+        }))
+        .unwrap();
+        assert!(check_value(&net, &"clk_pll".into()).is_ok());
+        assert!(check_value(&net, &"2clk".into()).is_err());
+        assert!(check_value(&net, &"clk pll".into()).is_err());
+    }
+
+    fn icesugar() -> ResolvedBoard {
+        let custom = crate::custom_boards::load(None).unwrap();
+        crate::board::resolve("icesugar-1-5", &None, &custom).unwrap()
+    }
+
+    #[test]
+    fn pll_on_the_icesugar() {
+        let all = load(&crate::catalog::test_copy_folder()).unwrap();
+        assert!(all.used_groups().iter().any(|g| g.id == "clocks"));
+        let pll = all.get("pll").unwrap();
+        let board = icesugar();
+        // Pin 35, the board's clock, is a PLL pad (fpga_pins::ice40_pll_pads).
+        let ctx = context(&board, &["35".to_string()]);
+        assert_eq!(ctx["board"]["clocks"][0]["pll_pad"], true);
+        let offer = offer(pll, &ctx, &board);
+        assert_eq!(offer.reason, None);
+        let input = offer
+            .parameters
+            .iter()
+            .find(|p| p.id == "input_mhz")
+            .unwrap();
+        assert_eq!(input.default, serde_json::json!(12));
+        let given = BTreeMap::from([("output_mhz".to_string(), serde_json::json!(48))]);
+        let out = run(pll, &ctx, &board, &given).unwrap();
+        assert!(out.text.contains("SB_PLL40_PAD"), "{}", out.text);
+        let got = out.results.iter().find(|r| r.id == "output_mhz").unwrap();
+        assert_eq!(got.value, serde_json::json!(48));
+        // Bad values are request errors that say why.
+        let bad = BTreeMap::from([("output_net".to_string(), serde_json::json!("2x"))]);
+        assert!(run(pll, &ctx, &board, &bad).is_err());
+        let unknown = BTreeMap::from([("speed".to_string(), serde_json::json!(1))]);
+        assert!(run(pll, &ctx, &board, &unknown).is_err());
+        let far = BTreeMap::from([("output_mhz".to_string(), serde_json::json!(5000))]);
+        assert!(run(pll, &ctx, &board, &far).is_err());
+        // The code is marked with every value, so it can be opened again.
+        assert!(
+            out.text
+                .starts_with("// ---- Open Logix PLL Wizard: begin ----\n")
+        );
+        let found = crate::wizard_code::find(&format!("module top;\n{}endmodule\n", out.text));
+        assert_eq!(found.len(), 1, "{}", out.text);
+        let b = &found[0];
+        assert_eq!((b.wizard.as_str(), b.version, b.edited), ("pll", 1, false));
+        assert_eq!(b.problem, None);
+        assert_eq!(b.first_line, 2);
+        assert_eq!(b.last_line, out.text.lines().count() + 1);
+        let ids: Vec<&str> = b.parameters.keys().map(String::as_str).collect();
+        let order: Vec<&str> = pll.def.parameters.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, order);
+        assert_eq!(b.parameters["output_mhz"], serde_json::json!(48));
+    }
+
+    /// The PLL input is for iCE40 FPGAs only: other boards don't get it,
+    /// and a value given for it there is ignored.
+    #[test]
+    fn parameters_for_some_families_only() {
+        let all = load(&crate::catalog::test_copy_folder()).unwrap();
+        let pll = all.get("pll").unwrap();
+        let has = |o: &Offer| o.parameters.iter().any(|p| p.id == "pll_input");
+        let ice = icesugar();
+        assert!(has(&offer(pll, &context(&ice, &[]), &ice)));
+        let custom = crate::custom_boards::load(None).unwrap();
+        let ecp5 = crate::board::resolve("icesugar-pro", &None, &custom).unwrap();
+        let ctx = context(&ecp5, &[]);
+        assert!(!has(&offer(pll, &ctx, &ecp5)));
+        let given = BTreeMap::from([("pll_input".to_string(), serde_json::json!("pin"))]);
+        let out = run(pll, &ctx, &ecp5, &given).unwrap();
+        assert!(!out.text.contains("pll_input"), "{}", out.text);
+        // On the iCESugar, the clock network can be chosen for its clock.
+        let net = BTreeMap::from([("pll_input".to_string(), serde_json::json!("network"))]);
+        let ctx = context(&ice, &["35".to_string()]);
+        let out = run(pll, &ctx, &ice, &net).unwrap();
+        assert!(out.text.contains("SB_PLL40_CORE"), "{}", out.text);
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        assert!(
+            out.results
+                .iter()
+                .any(|r| r.id == "pll_input" && r.value == "Clock network")
+        );
+    }
+
+    #[test]
+    fn hidden_parameters_are_left_out() {
+        let all = load(&crate::catalog::test_copy_folder()).unwrap();
+        let pll = all.get("pll").unwrap();
+        let ice = icesugar();
+        let ctx = context(&ice, &["35".to_string()]);
+        let net = pll
+            .def
+            .parameters
+            .iter()
+            .find(|p| p.id == "input_net")
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(net).unwrap()["shown_when"],
+            serde_json::json!({ "code": ["snippet"] })
+        );
+        let given = BTreeMap::from([
+            ("code".to_string(), serde_json::json!("module")),
+            ("input_net".to_string(), serde_json::json!("clk_a")),
+            ("output_net".to_string(), serde_json::json!("clk_b")),
+        ]);
+        let out = run(pll, &ctx, &ice, &given).unwrap();
+        let both = format!("{}{}", out.text, out.instantiation.unwrap_or_default());
+        assert!(!both.contains("clk_a") && !both.contains("clk_b"), "{both}");
+        assert!(!out.text.contains("input_net"), "{}", out.text);
+        assert!(both.contains(".clk_out(clk_pll)"), "{both}");
+    }
+
+    /// Each Wizard's tests.json, the catalog's own tests (its
+    /// tools/test_wizards.mjs runs them in Node), run here in QuickJS, so
+    /// the engine runs Wizards as the catalog tested them.
+    #[test]
+    fn catalog_wizard_tests_in_quickjs() {
+        let folder = crate::catalog::test_copy_folder();
+        let catalog = crate::catalog::get();
+        let all = load(&folder).unwrap();
+        let mut count = 0;
+        for w in &all.wizards {
+            let Source::Script { name, code } = &w.source else {
+                continue;
+            };
+            let tests: Value = serde_json::from_str(
+                &std::fs::read_to_string(folder.join("wizards").join(&w.id).join("tests.json"))
+                    .unwrap(),
+            )
+            .unwrap();
+            for t in tests["tests"].as_array().unwrap() {
+                count += 1;
+                let what = format!("{}: {}", w.id, t["name"]);
+                let board = t["board"].as_str().map(|id| &catalog.boards[id]);
+                let fpga_id = t["fpga"]
+                    .as_str()
+                    .map(str::to_string)
+                    .or_else(|| board.map(|b| b.fpga_id.clone()))
+                    .unwrap();
+                let f = &catalog.fpgas[&fpga_id];
+                let mut fields = serde_json::json!({ "id": fpga_id, "part_number": f.part_number, "nextpnr_device": f.nextpnr_device });
+                if let Some(p) = &f.packer_device {
+                    fields["packer_device"] = p.clone().into();
+                }
+                let mut clocks: Vec<Value> = board
+                    .map(|b| {
+                        b.resources
+                            .iter()
+                            .filter_map(|(n, r)| match r {
+                                Resource::Clock(c) => Some(
+                                    serde_json::json!({ "name": n, "pin": c.pin, "mhz": c.mhz }),
+                                ),
+                                _ => None,
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if let Some(c) = t["clocks"].as_array() {
+                    clocks = c.clone();
+                }
+                let ctx = serde_json::json!({
+                    "family": f.family.id(),
+                    "fpga": fields,
+                    "board": { "id": t["board"].as_str().unwrap_or(""), "name": board.map(|b| b.name.clone()).unwrap_or_default(), "clocks": clocks },
+                });
+                let c = ctx.to_string();
+                let [why, defaults] = &run_script(
+                    name,
+                    code,
+                    &[
+                        ("available", vec![c.clone()]),
+                        ("defaults", vec![c.clone()]),
+                    ],
+                )
+                .unwrap_or_else(|e| panic!("{what}: {e}"))[..] else {
+                    unreachable!()
+                };
+                let expect = &t["expect"];
+                if let Some(u) = expect["unavailable"].as_str() {
+                    assert!(why.as_str().is_some_and(|w| w.contains(u)), "{what}: {why}");
+                    continue;
+                }
+                assert!(why.is_null(), "{what}: unavailable: {why}");
+                // As offer(): only the parameters for the board's family.
+                let mine: Vec<&Parameter> = w
+                    .def
+                    .parameters
+                    .iter()
+                    .filter(|p| p.for_family(f.family.id()))
+                    .collect();
+                let mut params = Map::new();
+                for p in &mine {
+                    params.insert(p.id.clone(), p.default.clone());
+                }
+                if let Some(m) = defaults.as_object() {
+                    for p in &mine {
+                        if let Some(v) = m.get(&p.id) {
+                            params.insert(p.id.clone(), v.clone());
+                        }
+                    }
+                }
+                if let Some(m) = t["parameters"].as_object() {
+                    for id in m.keys() {
+                        assert!(
+                            mine.iter().any(|p| &p.id == id),
+                            "{what}: {id} isn't for this family"
+                        );
+                    }
+                    params.extend(m.clone());
+                }
+                // As run(): a parameter its shown_when hides is left out.
+                let mut shown = Map::new();
+                for p in &mine {
+                    if p.shown(&shown)
+                        && let Some(v) = params.get(&p.id)
+                    {
+                        shown.insert(p.id.clone(), v.clone());
+                    }
+                }
+                let params = shown;
+                let out = &run_script(
+                    name,
+                    code,
+                    &[("run", vec![Value::Object(params).to_string(), c])],
+                )
+                .unwrap_or_else(|e| panic!("{what}: {e}"))[0];
+                if let Some(e) = expect["error"].as_str() {
+                    assert!(
+                        out["error"].as_str().is_some_and(|x| x.contains(e)),
+                        "{what}: {out}"
+                    );
+                    continue;
+                }
+                assert!(out["error"].is_null(), "{what}: {out}");
+                for (id, v) in expect["results"].as_object().into_iter().flatten() {
+                    let r = out["results"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|r| &r["id"] == id)
+                        .unwrap();
+                    assert_eq!(&r["value"], v, "{what}: {id}");
+                }
+                let text = format!(
+                    "{}{}",
+                    out["text"].as_str().unwrap(),
+                    out["instantiation"].as_str().unwrap_or("")
+                );
+                for s in expect["contains"].as_array().into_iter().flatten() {
+                    assert!(text.contains(s.as_str().unwrap()), "{what}: no {s}");
+                }
+                for s in expect["lacks"].as_array().into_iter().flatten() {
+                    assert!(!text.contains(s.as_str().unwrap()), "{what}: has {s}");
+                }
+                if !expect["file"].is_null() {
+                    assert_eq!(out["file"], expect["file"], "{what}");
+                }
+            }
+        }
+        assert!(count > 0);
+    }
+}

@@ -1,0 +1,310 @@
+{
+  "tests": [
+    {
+      "name": "iCE40, the clock on the PLL's own pin, as icepll",
+      "board": "icesugar-1-5",
+      "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
+      "parameters": {"output_mhz": 48},
+      "expect": {
+        "results": {"output_mhz": 48, "pll_input": "PLL's own pin"},
+        "emphasized": [],
+        "contains": [
+          "PLL input Automatic: the board's clock, clk, is wired to that pin.",
+          "SB_PLL40_PAD #(",
+          ".DIVR            (4'd0)",
+          ".DIVF            (7'd63)",
+          ".DIVQ            (3'd4)",
+          ".FILTER_RANGE    (3'd1)",
+          ".PACKAGEPIN",
+          ".EXTFEEDBACK     ()",
+          "assign clk_pll = clk;"
+        ],
+        "lacks": ["Default parameters", "FEEDBACK_PATH"]
+      }
+    },
+    {
+      "name": "iCE40, a clock on another pin",
+      "board": "icesugar-1-5",
+      "parameters": {"output_mhz": 36},
+      "expect": {
+        "results": {"output_mhz": 36, "pll_input": "Clock network"},
+        "contains": [
+          "PLL input Automatic: the board has no clock on the PLL's own pin.",
+          "SB_PLL40_CORE #(",
+          ".DIVR            (4'd0)",
+          ".DIVF            (7'd47)",
+          ".DIVQ            (3'd4)",
+          ".REFERENCECLK"
+        ]
+      }
+    },
+    {
+      "name": "iCE40, the PLL's own pin chosen",
+      "board": "icesugar-1-5",
+      "parameters": {"output_mhz": 48, "pll_input": "pin"},
+      "expect": {
+        "results": {"output_mhz": 48, "pll_input": "PLL's own pin"},
+        "contains": [
+          "SB_PLL40_PAD #(",
+          ".PACKAGEPIN",
+          "The input clock comes in on the PLL's own pin."
+        ],
+        "lacks": ["Automatic", "Warning"]
+      }
+    },
+    {
+      "name": "iCE40, the clock network chosen",
+      "board": "icesugar-1-5",
+      "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
+      "parameters": {"output_mhz": 48, "pll_input": "network"},
+      "expect": {
+        "results": {"output_mhz": 48, "pll_input": "Clock network"},
+        "contains": [
+          "SB_PLL40_CORE #(",
+          ".REFERENCECLK",
+          "The input clock comes through the clock network."
+        ],
+        "lacks": ["Automatic", "Warning"]
+      }
+    },
+    {
+      "name": "iCE40, Automatic follows the board's clock, whatever the input net's name",
+      "board": "icesugar-1-5",
+      "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
+      "parameters": {"output_mhz": 48, "input_net": "clk_ext"},
+      "expect": {
+        "results": {"output_mhz": 48, "pll_input": "PLL's own pin"},
+        "contains": ["SB_PLL40_PAD #(", ".PACKAGEPIN      (clk_ext)"],
+        "lacks": ["Warning"]
+      }
+    },
+    {
+      "name": "iCE40, a module of its own: the nets are hidden, so the lines that use it start with the board clock and clk_pll",
+      "board": "icesugar-1-5",
+      "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
+      "parameters": {
+        "output_mhz": 48,
+        "code": "module",
+        "input_net": "clk_a",
+        "output_net": "clk_b"
+      },
+      "expect": {
+        "results": {"output_mhz": 48},
+        "contains": ["module pll", ".clk_in (clk)", ".clk_out(clk_pll)"],
+        "lacks": ["clk_a", "clk_b"]
+      }
+    },
+    {
+      "name": "iCE40, a module of its own, exact in simulation",
+      "board": "icesugar-1-5",
+      "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
+      "parameters": {"output_mhz": 30, "code": "module", "simulation": "exact"},
+      "expect": {
+        "results": {"output_mhz": 30},
+        "contains": [
+          "`timescale 1ns / 1ps",
+          "module pll",
+          ".DIVR            (4'd0)",
+          ".DIVF            (7'd79)",
+          ".DIVQ            (3'd5)",
+          "pll pll_i ("
+        ],
+        "file": "pll.v"
+      }
+    },
+    {
+      "name": "iCE40 HX, an inexact output, as icepll",
+      "fpga": "ice40hx8k-ct256",
+      "clocks": [{"name": "clk", "pin": "J3", "mhz": 12}],
+      "parameters": {"output_mhz": 100},
+      "expect": {
+        "results": {"output_mhz": 100.5},
+        "emphasized": ["output_mhz", "error"],
+        "contains": [
+          ".DIVR            (4'd0)",
+          ".DIVF            (7'd66)",
+          ".DIVQ            (3'd3)",
+          ".FILTER_RANGE    (3'd1)"
+        ]
+      }
+    },
+    {
+      "name": "iCE40, an output out of the PLL's range: the closest, with a warning",
+      "board": "icesugar-1-5",
+      "parameters": {"output_mhz": 300},
+      "expect": {"contains": ["// Warning: The output"]}
+    },
+    {
+      "name": "iCE40 LP384, no PLL",
+      "fpga": "ice40lp384-qn32",
+      "clocks": [{"name": "clk", "pin": "1", "mhz": 12}],
+      "parameters": {},
+      "expect": {"unavailable": "no PLL"}
+    },
+    {
+      "name": "ECP5, as ecppll",
+      "board": "colorlight-5a-75b-v61",
+      "parameters": {"output_mhz": 100},
+      "expect": {
+        "results": {"output_mhz": 100},
+        "contains": [
+          "EHXPLLL #(",
+          ".CLKI_DIV     (1)",
+          ".CLKFB_DIV    (4)",
+          ".CLKOP_DIV    (6)",
+          ".CLKOP_CPHASE (2)"
+        ]
+      }
+    },
+    {
+      "name": "ECP5, an inexact output, as ecppll",
+      "board": "colorlight-5a-75b-v61",
+      "parameters": {"output_mhz": 7},
+      "expect": {
+        "results": {"output_mhz": 7.142857},
+        "contains": [
+          ".CLKI_DIV     (7)",
+          ".CLKFB_DIV    (2)",
+          ".CLKOP_DIV    (85)",
+          ".CLKOP_CPHASE (42)",
+          "outside the PLL's range"
+        ]
+      }
+    },
+    {
+      "name": "GW1N-1, as gowin_pll",
+      "board": "sipeed-tang-nano",
+      "parameters": {"output_mhz": 48},
+      "expect": {
+        "results": {"output_mhz": 48},
+        "contains": ["rPLL #(", ".IDIV_SEL  (0)", ".FBDIV_SEL (1)", ".ODIV_SEL  (16)"]
+      }
+    },
+    {
+      "name": "GW1NZ-1, as gowin_pll",
+      "board": "sipeed-tang-nano-1k",
+      "parameters": {"output_mhz": 48},
+      "expect": {
+        "results": {"output_mhz": 48},
+        "contains": [".IDIV_SEL  (8)", ".FBDIV_SEL (15)", ".ODIV_SEL  (16)"]
+      }
+    },
+    {
+      "name": "GW1NS-4, PLLVR, as gowin_pll",
+      "board": "sipeed-tang-nano-4k",
+      "parameters": {"output_mhz": 48},
+      "expect": {
+        "results": {"output_mhz": 48},
+        "contains": ["PLLVR #(", ".IDIV_SEL  (8)", ".FBDIV_SEL (15)", ".ODIV_SEL  (16)", ".VREN"]
+      }
+    },
+    {
+      "name": "GW1N-9C, a module of its own, as gowin_pll",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {"output_mhz": 48, "code": "module"},
+      "expect": {
+        "results": {"output_mhz": 48},
+        "contains": ["module pll", ".IDIV_SEL  (8)", ".FBDIV_SEL (15)", ".ODIV_SEL  (16)"],
+        "file": "pll.v"
+      }
+    },
+    {
+      "name": "GW2A-18C, an inexact output, as gowin_pll",
+      "board": "sipeed-tang-nano-20k",
+      "parameters": {"output_mhz": 100},
+      "expect": {
+        "results": {"output_mhz": 100.285714},
+        "contains": [".IDIV_SEL  (6)", ".FBDIV_SEL (25)", ".ODIV_SEL  (8)"]
+      }
+    },
+    {
+      "name": "GW2A-18, as gowin_pll",
+      "board": "sipeed-tang-primer-20k-dock",
+      "parameters": {"output_mhz": 74.25},
+      "expect": {
+        "results": {"output_mhz": 74.25},
+        "contains": [".IDIV_SEL  (3)", ".FBDIV_SEL (10)", ".ODIV_SEL  (8)"]
+      }
+    },
+    {
+      "name": "GW5A-25, PLLA (no board in the catalog yet)",
+      "fpga": "gw5a-ev25pg256cc1-i0",
+      "clocks": [{"name": "clk", "pin": "T7", "mhz": 50}],
+      "parameters": {"output_mhz": 48},
+      "expect": {
+        "results": {"output_mhz": 48},
+        "contains": [
+          "PLLA #(",
+          ".IDIV_SEL      (1)",
+          ".FBDIV_SEL     (1)",
+          ".MDIV_SEL      (24)",
+          ".ODIV0_SEL     (25)"
+        ]
+      }
+    },
+    {
+      "name": "Artix-7",
+      "board": "arty-a7-35t",
+      "parameters": {"output_mhz": 48},
+      "expect": {
+        "results": {"output_mhz": 48},
+        "contains": [
+          "PLLE2_BASE #(",
+          ".DIVCLK_DIVIDE  (1)",
+          ".CLKFBOUT_MULT  (12)",
+          ".CLKOUT0_DIVIDE (25)",
+          "BUFG",
+          "clk100mhz"
+        ]
+      }
+    },
+    {
+      "name": "Artix-7, an inexact output, a module of its own, exact in simulation",
+      "board": "alchitry-au",
+      "parameters": {"output_mhz": 148.5, "code": "module", "simulation": "exact"},
+      "expect": {
+        "results": {"output_mhz": 148.571429},
+        "contains": [
+          ".DIVCLK_DIVIDE  (5)",
+          ".CLKFBOUT_MULT  (52)",
+          ".CLKOUT0_DIVIDE (7)",
+          "`timescale 1ns / 1ps"
+        ],
+        "file": "pll.v"
+      }
+    },
+    {
+      "name": "Spartan-7, the default clock is the one the PLL takes",
+      "board": "arty-s7-50",
+      "parameters": {"output_mhz": 48},
+      "expect": {"results": {"output_mhz": 48}, "contains": ["clk100mhz", ".CLKOUT0_DIVIDE (25)"]}
+    },
+    {
+      "name": "Spartan-7, a clock too slow for the PLL",
+      "board": "arty-s7-50",
+      "parameters": {"input_mhz": 12, "input_net": "clk12mhz", "output_mhz": 48},
+      "expect": {"error": "19 to 800 MHz in"}
+    },
+    {
+      "name": "Zynq-7000, nothing in simulation",
+      "board": "pynq-z1",
+      "parameters": {"output_mhz": 50, "simulation": "none"},
+      "expect": {
+        "results": {"output_mhz": 50},
+        "contains": [".DIVCLK_DIVIDE  (1)", ".CLKFBOUT_MULT  (12)", ".CLKOUT0_DIVIDE (30)"]
+      }
+    },
+    {
+      "name": "The same net twice",
+      "board": "icesugar-1-5",
+      "parameters": {"output_net": "clk"},
+      "expect": {"error": "different names"}
+    },
+    {
+      "name": "A net that isn't a Verilog name",
+      "board": "icesugar-1-5",
+      "parameters": {"output_net": "2clk"},
+      "expect": {"error": "isn't a Verilog name"}
+    }
+  ]
+}

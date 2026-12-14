@@ -1,0 +1,109 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "PLL Wizard",
+  "description": "Makes a clock of the frequency you want from the board's clock, with the FPGA's PLL (phase-locked loop).",
+  "group": "clocks",
+  "api": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "input_mhz",
+      "label": "Input clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "help": "The frequency of the clock the PLL starts from, such as the board's clock."
+    },
+    {
+      "id": "output_mhz",
+      "label": "Wanted clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 48,
+      "help": "The frequency you want. The Wizard finds the closest the PLL can make."
+    },
+    {
+      "id": "code",
+      "label": "Code style",
+      "type": "choice",
+      "default": "snippet",
+      "choices": [
+        {"value": "snippet", "label": "Direct instantiation"},
+        {
+          "value": "module",
+          "label": "Wrapper module",
+          "help": "A module of its own, pll.v, to add to the project, and the lines that use it."
+        }
+      ],
+      "help": "How you get the code."
+    },
+    {
+      "id": "input_net",
+      "label": "Input net",
+      "type": "net",
+      "default": "clk",
+      "help": "The net of the input clock in your design.",
+      "shown_when": {"code": ["snippet"]}
+    },
+    {
+      "id": "pll_input",
+      "label": "PLL input",
+      "type": "choice",
+      "default": "auto",
+      "choices": [
+        {
+          "value": "auto",
+          "label": "Automatic",
+          "help": "The PLL's own pin when the board's clock is wired to it, the clock network otherwise."
+        },
+        {
+          "value": "pin",
+          "label": "PLL's own pin",
+          "help": "SB_PLL40_PAD: only for a clock on the pin wired to the PLL."
+        },
+        {
+          "value": "network",
+          "label": "Clock network",
+          "help": "SB_PLL40_CORE: for a clock on any other pin, or made by the design."
+        }
+      ],
+      "help": "Where the PLL takes its input clock from. Each way builds only for its kind of pin.",
+      "families": ["ice40"]
+    },
+    {
+      "id": "output_net",
+      "label": "Output net",
+      "type": "net",
+      "default": "clk_pll",
+      "help": "The net of the new clock.",
+      "shown_when": {"code": ["snippet"]}
+    },
+    {
+      "id": "simulation",
+      "label": "In simulation",
+      "type": "choice",
+      "default": "bypass",
+      "choices": [
+        {"value": "bypass", "label": "Pass the input clock through"},
+        {
+          "value": "exact",
+          "label": "Make the exact clock",
+          "help": "An ideal clock of the PLL's frequency, locked after 8 input clocks."
+        },
+        {
+          "value": "none",
+          "label": "Nothing",
+          "help": "Only the FPGA's PLL cell, which most simulators don't have."
+        }
+      ],
+      "help": "What the module does when it's simulated, where the FPGA's PLL isn't there."
+    }
+  ]
+}
