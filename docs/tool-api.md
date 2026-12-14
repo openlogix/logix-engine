@@ -1211,7 +1211,7 @@ Only pins the FPGA's I/O can use are listed: power, ground and configuration-onl
 | --- | --- | --- |
 | `fpga_id` | string | The FPGA's ID, as given |
 | `part_number` | string | The vendor's part number, such as `ICE40UP5K-SG48` |
-| `pins` | list of objects | The package pins, in natural order (`A2` before `A10`), each with `pin` (its name) and, where the database gives one, `function` (what the pin is: for iCE40 `GBIN` for a global buffer input and `PLL_PAD` for a PLL's input pin, joined by `/` when both apply, as `GBIN/PLL_PAD`; for Gowin its I/O and functions, such as `IOL5A/JTAGSEL_N`; for Xilinx its function, such as `IO_L1P_T0_34`). ECP5 pins have no `function` |
+| `pins` | list of objects | The package pins, in natural order (`A2` before `A10`), each with `pin` (its name) and, where the database gives one, `function` (what the pin is: for iCE40 `GBIN` for a global buffer input and `PLL_PAD` for a PLL's input pin, only where the package can use that PLL (icebox's chip databases lock it in some packages, such as the HX1K's VQ100 and the LP1K's CM36, which so have none), joined by `/` when both apply, as `GBIN/PLL_PAD`; for Gowin its I/O and functions, such as `IOL5A/JTAGSEL_N`; for Xilinx its function, such as `IO_L1P_T0_34`). ECP5 pins have no `function` |
 
 **Errors:** a request error for an FPGA that isn't in the catalog. Setup errors when logix-core can't be downloaded or is damaged. Engine errors.
 
