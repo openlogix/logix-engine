@@ -1034,7 +1034,14 @@ impl Catalog {
             if let Some(problem) = schema_problem(&schema) {
                 return Err(format!("boards/{id}.json: {problem}"));
             }
-            let map = serde_json::Value::Object(map);
+            let mut map = serde_json::Value::Object(map);
+            let dropped = crate::resources::drop_unknown_types(&mut map);
+            if !dropped.is_empty() {
+                log::info!(
+                    "boards/{id}.json: ignored resources of a type this engine doesn't know: {}",
+                    dropped.join(", ")
+                );
+            }
             log_unknown_fields(&format!("boards/{id}.json"), board_schema(), &map);
             let mut b: BoardDefinition =
                 serde_json::from_value(map).map_err(|e| format!("boards/{id}.json: {e}"))?;
@@ -1902,6 +1909,25 @@ mod tests {
     }
 
     #[test]
+    fn every_resource_type_of_the_catalog_is_known() {
+        // The catalog drops resources of a type it doesn't know (a newer
+        // release's), so check here that this engine knows every type of the
+        // catalog it's tested with: a new type needs this engine to read it.
+        let known = crate::resources::known_types();
+        let mut unknown = Vec::new();
+        for (id, text) in json_files(&test_copy_folder().join("boards")).unwrap() {
+            let board: serde_json::Value = serde_json::from_str(&text).unwrap();
+            for (name, r) in board["resources"].as_object().into_iter().flatten() {
+                let t = r["type"].as_str().unwrap_or_default();
+                if !known.iter().any(|k| k == t) {
+                    unknown.push(format!("{id}: {name}: {t}"));
+                }
+            }
+        }
+        assert!(unknown.is_empty(), "unknown resource types: {unknown:?}");
+    }
+
+    #[test]
     fn the_catalog_comes_from_logix_catalog() {
         let schema: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(test_copy_folder().join("schemas/logix-board-v1.json"))
@@ -1938,6 +1964,14 @@ mod tests {
             .replace(r#""name": "X""#, r#""name": "X", "weight_g": 20"#)
             .replace(r#""tested": true"#, r#""tested": true, "speed": "fast""#);
         assert!(Catalog::parse(&[("x", &newer)], fpgas).is_ok());
+        // So are its resources of a type this engine doesn't know: the board
+        // is read without them.
+        let newer = ok.replace(
+            r#""name": "X""#,
+            r#""name": "X", "resources": {"led": {"type": "leds", "pins": ["39"]}, "lcd": {"type": "lcd", "pins": ["16"]}}"#,
+        );
+        let c = Catalog::parse(&[("x", &newer)], fpgas).unwrap();
+        assert_eq!(c.boards["x"].resources.keys().collect::<Vec<_>>(), ["led"]);
         let other =
             board("\"$schema\": \"https://www.openlogix.org/schemas/logix-boards-v1.json\", ");
         assert!(

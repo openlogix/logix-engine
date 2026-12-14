@@ -1144,7 +1144,7 @@
               }
             },
             "resources": {
-              "description": "What the board wires to FPGA pins, by port name, each of a type with\nits own fields: clock (pin, mhz), leds, buttons and switches (pins,\nactive), rgb_led (red, green, blue, active), led_matrix (leds,\ncolors, active), uart (tx, rx), pmod (its 8 signal pins), header,\nand unclassified (every wired pin no other resource lists). A name\nwith one pin is a plain port, with several a vector, bit 0 first.\nThe order of resources means nothing. A resource's requires lists\nwhat must be done for it to work, such as a jumper a clock needs (a\nsetup). For creating designs and pin files for the board, such as a\nblinky. Omitted when none are known; a type a board doesn't list is unknown,\nunless the board has an unclassified resource.",
+              "description": "What the board wires to FPGA pins, by port name, each of a type with\nits own fields: clock (pin, mhz), leds, buttons and switches (pins,\nactive), rgb_led (red, green, blue, active), led_matrix (leds,\ncolors, active), uart (tx, rx), spi_flash (cs, clk, mosi, miso, wp,\nhold), pmod (its 8 signal pins), header,\nand unclassified (every wired pin no other resource lists). A name\nwith one pin is a plain port, with several a vector, bit 0 first.\nThe order of resources means nothing. A resource's requires lists\nwhat must be done for it to work, such as a jumper a clock needs (a\nsetup). For creating designs and pin files for the board, such as a\nblinky. Omitted when none are known; a type a board doesn't list is unknown,\nunless the board has an unclassified resource.",
               "type": "object",
               "additionalProperties": {
                 "$ref": "#/$defs/Resource"
@@ -1553,6 +1553,20 @@
                 }
               },
               "$ref": "#/$defs/Uart",
+              "required": [
+                "type"
+              ]
+            },
+            {
+              "description": "An SPI flash memory: cs, clk, mosi, miso, wp, hold.",
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "spi_flash"
+                }
+              },
+              "$ref": "#/$defs/SpiFlash",
               "required": [
                 "type"
               ]
@@ -2122,6 +2136,114 @@
           "required": [
             "tx",
             "rx"
+          ]
+        },
+        "SpiFlash": {
+          "description": "An SPI flash memory, as the FPGA sees it: the FPGA drives cs, clk\nand mosi (the flash's data in, IO0) and reads miso (its data out,\nIO1). Usually the flash the FPGA loads its design from.",
+          "type": "object",
+          "properties": {
+            "cs": {
+              "type": "string"
+            },
+            "clk": {
+              "description": "Left out when the flash's clock is the FPGA's configuration\nclock pin, which a design reaches only through the FPGA's own\nprimitive (ECP5's USRMCLK, Xilinx 7-series' STARTUPE2).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mosi": {
+              "type": "string"
+            },
+            "miso": {
+              "type": "string"
+            },
+            "wp": {
+              "description": "The flash's write protect, IO2 in quad mode.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "hold": {
+              "description": "The flash's hold, IO3 in quad mode.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "io_standard": {
+              "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/IoStandard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source": {
+              "description": "Where the facts come from.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "requires": {
+              "description": "What must be done for it to work, such as a jumper a clock\nneeds (a setup) or a pin to drive (a drive). Omitted when\nnothing.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Requirement"
+              }
+            },
+            "user_notes": {
+              "description": "Warnings and missing information for users.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type_label": {
+              "description": "The resource's type for people, such as \"Clock\", \"LEDs\" or\n\"RGB LED\" (plural when it has several pins). Only in results\n(get_catalog): in a board file it's a problem.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pins_text": {
+              "description": "Its pins for people, labeled where a type has several kinds,\nsuch as \"R 39, G 40, B 41\" or \"TX 6, RX 7\". Only in results.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "notes_text": {
+              "description": "Its notes for people, as one text: the clock's frequency,\nthe active level, the I/O standard, what it needs (\"Needs:\n…\") and user_notes, such as \"12 MHz. Active low\". Only in\nresults; omitted when there are none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ai_hints": {
+              "description": "Hints for AI agents, and people, writing designs that use\nthis resource: only what its other fields can't express, such\nas an LED on the FPGA's RGB LED driver pins. Advice to weigh,\nnot instructions. Short lines, always last. Omitted when none.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "cs",
+            "mosi",
+            "miso"
           ]
         },
         "Pins": {
