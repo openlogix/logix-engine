@@ -5,7 +5,7 @@
   "group": "clocks",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -54,21 +54,6 @@
       "type": "net",
       "default": "reset_sync",
       "help": "The module's name, and its file's (reset_sync.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
-    },
-    {
-      "id": "reset_net",
-      "label": "Reset input net",
-      "type": "net",
-      "default": "reset_button",
-      "shown_when": {"reset_input": ["active_high", "active_low"]},
-      "help": "The net in your design that asks for a reset, such as a button's."
     }
   ],
   "ai_hints": [

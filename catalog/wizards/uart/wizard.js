@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -191,12 +210,11 @@ function verible(lines) { return alignRanges(alignAssignments(lines)).join("\n")
 // A FIFO module with one clock, first-word fall-through: read_data shows
 // the oldest word whenever empty is 0, and read takes it. `depth` is a
 // power of 2. Its lines, from "module" to "endmodule".
-function fifoModule(name, width, depth) {
-  var a = bitsFor(depth - 1);
+function fifoPorts(width, depth) {
   var c = bitsFor(depth);
-  var L = ["module " + name + " ("];
-  L = L.concat(ports([
+  return [
     ["input", "wire", 1, "clk", ""],
+    ["input", "wire", 1, "reset", "1: empty it"],
     ["input", "wire", width, "write_data", ""],
     ["input", "wire", 1, "write", "1: store write_data"],
     ["output", "wire", 1, "full", ""],
@@ -204,7 +222,14 @@ function fifoModule(name, width, depth) {
     ["output", "wire", 1, "empty", ""],
     ["input", "wire", 1, "read", "1: take read_data"],
     ["output", "reg", c, "count = " + dec(0, c), "The words it holds"]
-  ]));
+  ];
+}
+
+function fifoModule(name, width, depth) {
+  var a = bitsFor(depth - 1);
+  var c = bitsFor(depth);
+  var L = ["module " + name + " ("];
+  L = L.concat(ports(fifoPorts(width, depth)));
   L.push(");");
   L.push("  reg " + range(width) + "mem[0:" + (depth - 1) + "];");
   L.push("  reg " + range(a) + "write_addr = " + dec(0, a) + ";");
@@ -216,19 +241,25 @@ function fifoModule(name, width, depth) {
   L.push("  wire load = (!read_valid || take) && count > read_valid;");
   L.push("  assign full  = count == " + dec(depth, c) + ";");
   L.push("  assign empty = !read_valid;");
+  L.push("  // The memory and read_data, which reset leaves as they are.");
   L.push("  always @(posedge clk) begin");
-  L.push("    if (put) begin");
-  L.push("      mem[write_addr] <= write_data;");
-  L.push("      write_addr <= write_addr + " + dec(1, a) + ";");
+  L.push("    if (put) mem[write_addr] <= write_data;");
+  L.push("    if (load) read_data <= mem[read_addr];");
+  L.push("  end");
+  L.push("  always @(posedge clk) begin");
+  L.push("    if (reset) begin");
+  L.push("      write_addr <= " + dec(0, a) + ";");
+  L.push("      read_addr <= " + dec(0, a) + ";");
+  L.push("      read_valid <= 1'b0;");
+  L.push("      count <= " + dec(0, c) + ";");
+  L.push("    end else begin");
+  L.push("      if (put) write_addr <= write_addr + " + dec(1, a) + ";");
+  L.push("      if (load) read_addr <= read_addr + " + dec(1, a) + ";");
+  L.push("      if (load) read_valid <= 1'b1;");
+  L.push("      else if (take) read_valid <= 1'b0;");
+  L.push("      if (put && !take) count <= count + " + dec(1, c) + ";");
+  L.push("      else if (take && !put) count <= count - " + dec(1, c) + ";");
   L.push("    end");
-  L.push("    if (load) begin");
-  L.push("      read_data <= mem[read_addr];");
-  L.push("      read_addr <= read_addr + " + dec(1, a) + ";");
-  L.push("    end");
-  L.push("    if (load) read_valid <= 1'b1;");
-  L.push("    else if (take) read_valid <= 1'b0;");
-  L.push("    if (put && !take) count <= count + " + dec(1, c) + ";");
-  L.push("    else if (take && !put) count <= count - " + dec(1, c) + ";");
   L.push("  end");
   L.push("endmodule");
   return L;
@@ -256,12 +287,6 @@ function defaults(context) {
   var c = clocks(context);
   if (c.length) {
     out.clock_mhz = c[0].mhz;
-    out.clock_net = c[0].name;
-  }
-  var u = resource(context, "uart");
-  if (u) {
-    out.tx_net = u.name + "_tx";
-    out.rx_net = u.name + "_rx";
   }
   return out;
 }
@@ -276,8 +301,7 @@ function run(params, context) {
   var txFifo = hasTx && depth > 0;
   var rxFifo = hasRx && depth > 0;
 
-  var bad = badName("module name", name) || badName("clock net", params.clock_net) ||
-    (hasTx && badName("TX net", params.tx_net)) || (hasRx && badName("RX net", params.rx_net));
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   if (!(clockHz > 0) || !(baud > 0)) return { error: "The clock and the baud rate must be more than 0." };
 
@@ -308,7 +332,8 @@ function run(params, context) {
     (txFifo && rxFifo ? "to send and those received." : txFifo ? "to send." : "received.")] : [])
     .concat(warnings.map(function (w) { return "Warning: " + w; }))));
 
-  var p = [["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"]];
+  var p = [["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"],
+    ["input", "wire", 1, "reset", "1: stop, drop what it holds"]];
   if (hasTx) {
     p.push(["input", "wire", 8, "tx_data", "The byte to send"]);
     p.push(["input", "wire", 1, "tx_valid", "1: send tx_data, if tx_ready"]);
@@ -345,7 +370,7 @@ function run(params, context) {
       L.push("  wire tx_take;");
       L.push("  assign tx_ready = !tx_full;");
       L.push("  " + fifoName + " tx_fifo (");
-      L = L.concat(connections("      ", [["clk", "clk"], ["write_data", "tx_data"], ["write", "tx_valid"],
+      L = L.concat(connections("      ", [["clk", "clk"], ["reset", "reset"], ["write_data", "tx_data"], ["write", "tx_valid"],
         ["full", "tx_full"], ["read_data", "tx_byte"], ["empty", "tx_empty"], ["read", "tx_take"], ["count", ""]]));
       L.push("  );");
       data = "tx_byte";
@@ -363,7 +388,10 @@ function run(params, context) {
     }
     L.push("  assign tx = " + ready + " ? 1'b1 : tx_bits[0];");
     L.push("  always @(posedge clk) begin");
-    L.push("    if (" + ready + ") begin");
+    L.push("    if (reset) begin");
+    L.push("      tx_left  <= 4'd0;");
+    L.push("      tx_cycle <= " + dec(0, cw) + ";");
+    L.push("    end else if (" + ready + ") begin");
     L.push("      if (" + valid + ") begin");
     L.push("        tx_bits  <= {1'b1, " + data + ", 1'b0};");
     L.push("        tx_left  <= 4'd10;");
@@ -400,7 +428,9 @@ function run(params, context) {
     L.push("    rx_low <= {rx_low[1:0], !rx};");
     L.push("    " + got + " <= 1'b0;");
     L.push("    rx_error <= 1'b0;");
-    L.push("    if (rx_left == 4'd0) begin");
+    L.push("    if (reset) begin");
+    L.push("      rx_left <= 4'd0;");
+    L.push("    end else if (rx_left == 4'd0) begin");
     L.push("      if (low && !rx_low[2]) begin");
     L.push("        rx_left <= 4'd10;");
     L.push("        rx_wait <= " + dec(Math.floor(cycles / 2) - 1, cw) + ";");
@@ -427,7 +457,7 @@ function run(params, context) {
       L.push("  wire rx_empty;");
       L.push("  assign rx_valid = !rx_empty;");
       L.push("  " + fifoName + " rx_fifo (");
-      L = L.concat(connections("      ", [["clk", "clk"], ["write_data", "rx_byte"], ["write", "rx_got"],
+      L = L.concat(connections("      ", [["clk", "clk"], ["reset", "reset"], ["write_data", "rx_byte"], ["write", "rx_got"],
         ["full", "rx_full"], ["read_data", "rx_data"], ["empty", "rx_empty"], ["read", "rx_read"], ["count", ""]]));
       L.push("  );");
     }
@@ -439,29 +469,13 @@ function run(params, context) {
     L = L.concat(fifoModule(fifoName, 8, depth));
   }
 
-  var decls = [], conns = [["clk", params.clock_net]];
-  if (hasTx) {
-    decls.push("wire [7:0] " + name + "_tx_data;", "wire " + name + "_tx_valid;", "wire " + name + "_tx_ready;");
-    conns.push(["tx_data", name + "_tx_data"], ["tx_valid", name + "_tx_valid"],
-      ["tx_ready", name + "_tx_ready"], ["tx", params.tx_net]);
-  }
-  if (hasRx) {
-    decls.push("wire [7:0] " + name + "_rx_data;", "wire " + name + "_rx_valid;");
-    conns.push(["rx", params.rx_net], ["rx_data", name + "_rx_data"], ["rx_valid", name + "_rx_valid"]);
-    if (rxFifo) {
-      decls.push("wire " + name + "_rx_read;", "wire " + name + "_rx_lost;");
-      conns.push(["rx_read", name + "_rx_read"], ["rx_lost", name + "_rx_lost"]);
-    }
-    decls.push("wire " + name + "_rx_error;");
-    conns.push(["rx_error", name + "_rx_error"]);
-  }
 
   var results = [
     { id: "cycles", label: "Clock cycles per bit", value: cycles },
     { id: "baud", label: "Baud rate", value: Number(fmt(real, 1)), unit: "baud", emphasize: tooFar },
     { id: "error", label: "Error", value: Number(fmt(errorPct, 2)), unit: "%", emphasize: tooFar }
   ];
-  var r = { text: verible(L), file: name + ".v", instantiation: instantiation(decls, name, conns), results: results };
+  var r = { text: verible(L), file: name + ".v", instantiation: wiring(name, p), results: results };
   if (warnings.length) r.warnings = warnings;
   return r;
 }

@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -197,28 +216,18 @@ function defaults(context) {
   var c = clocks(context);
   if (c.length) {
     out.clock_mhz = c[0].mhz;
-    out.clock_net = c[0].name;
   }
   var l = resource(context, "leds");
   if (l) {
     out.active = l.r.active || "high";
-    if (l.r.pins.length === 1) out.led_net = l.name;
   }
   return out;
 }
 
 function run(params, context) {
   var name = params.module_name;
-  var bad = badName("module name", name) || badName("clock net", params.clock_net) ||
-    badName("LED net", params.led_net);
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
-  var r = (context.board.resources || {})[params.led_net];
-  if (r && r.pins && r.pins.length > 1) {
-    return {
-      error: params.led_net + " has " + r.pins.length + " pins: give a net of one bit, such as " +
-        "heartbeat, and assign it to one of them (assign " + params.led_net + "[0] = heartbeat;)."
-    };
-  }
   var clockHz = params.clock_mhz * 1e6;
   var beat = params.style === "beat";
   // A period is 16 slices: blink lights the first 8, beat slices 0 and 2.
@@ -235,10 +244,11 @@ function run(params, context) {
     "While it beats, the design is loaded and its clock runs."
   ]);
   L.push("module " + name + " (");
-  L = L.concat(ports([
+  var p = [
     ["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"],
     ["output", "wire", 1, "led", "The LED, lit when " + (low ? "0" : "1")]
-  ]));
+  ];
+  L = L.concat(ports(p));
   L.push(");");
   L.push("  // Each period is 16 slices of " + divide + " cycles.");
   if (divide > 1) {
@@ -259,10 +269,9 @@ function run(params, context) {
   L.push("  wire lit = " + (beat ? "slice == 4'd0 || slice == 4'd2" : "!slice[3]") + ";");
   L.push("  assign led = " + (low ? "!lit" : "lit") + ";");
   L.push("endmodule");
-  var decls = r ? [] : ["wire " + params.led_net + ";"];
   return {
     text: verible(L), file: name + ".v",
-    instantiation: instantiation(decls, name, [["clk", params.clock_net], ["led", params.led_net]]),
+    instantiation: wiring(name, p),
     results: [
       { id: "rate", label: "Rate", value: Math.round(actual * 1000) / 1000, unit: "Hz", emphasize: error > 1 },
       { id: "error", label: "Error", value: Math.round(error * 100) / 100, unit: "%", emphasize: error > 1 }

@@ -976,7 +976,7 @@ mod tests {
         let got = out.results.iter().find(|r| r.id == "output_mhz").unwrap();
         assert_eq!(got.value, serde_json::json!(48));
         // Bad values are request errors that say why.
-        let bad = BTreeMap::from([("output_net".to_string(), serde_json::json!("2x"))]);
+        let bad = BTreeMap::from([("module_name".to_string(), serde_json::json!("2x"))]);
         assert!(run(pll, &ctx, &board, &bad).is_err());
         let unknown = BTreeMap::from([("speed".to_string(), serde_json::json!(1))]);
         assert!(run(pll, &ctx, &board, &unknown).is_err());
@@ -990,7 +990,7 @@ mod tests {
         let found = crate::wizard_code::find(&format!("module top;\n{}endmodule\n", out.text));
         assert_eq!(found.len(), 1, "{}", out.text);
         let b = &found[0];
-        assert_eq!((b.wizard.as_str(), b.version, b.edited), ("pll", 3, false));
+        assert_eq!((b.wizard.as_str(), b.version, b.edited), ("pll", 4, false));
         assert_eq!(b.problem, None);
         assert_eq!(b.first_line, 2);
         assert_eq!(b.last_line, out.text.lines().count() + 1);

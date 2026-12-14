@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -282,12 +301,11 @@ function memoryResults(context, params, bits) {
 // A FIFO module with one clock, first-word fall-through: read_data shows
 // the oldest word whenever empty is 0, and read takes it. `depth` is a
 // power of 2. Its lines, from "module" to "endmodule".
-function fifoModule(name, width, depth) {
-  var a = bitsFor(depth - 1);
+function fifoPorts(width, depth) {
   var c = bitsFor(depth);
-  var L = ["module " + name + " ("];
-  L = L.concat(ports([
+  return [
     ["input", "wire", 1, "clk", ""],
+    ["input", "wire", 1, "reset", "1: empty it"],
     ["input", "wire", width, "write_data", ""],
     ["input", "wire", 1, "write", "1: store write_data"],
     ["output", "wire", 1, "full", ""],
@@ -295,7 +313,14 @@ function fifoModule(name, width, depth) {
     ["output", "wire", 1, "empty", ""],
     ["input", "wire", 1, "read", "1: take read_data"],
     ["output", "reg", c, "count = " + dec(0, c), "The words it holds"]
-  ]));
+  ];
+}
+
+function fifoModule(name, width, depth) {
+  var a = bitsFor(depth - 1);
+  var c = bitsFor(depth);
+  var L = ["module " + name + " ("];
+  L = L.concat(ports(fifoPorts(width, depth)));
   L.push(");");
   L.push("  reg " + range(width) + "mem[0:" + (depth - 1) + "];");
   L.push("  reg " + range(a) + "write_addr = " + dec(0, a) + ";");
@@ -307,19 +332,25 @@ function fifoModule(name, width, depth) {
   L.push("  wire load = (!read_valid || take) && count > read_valid;");
   L.push("  assign full  = count == " + dec(depth, c) + ";");
   L.push("  assign empty = !read_valid;");
+  L.push("  // The memory and read_data, which reset leaves as they are.");
   L.push("  always @(posedge clk) begin");
-  L.push("    if (put) begin");
-  L.push("      mem[write_addr] <= write_data;");
-  L.push("      write_addr <= write_addr + " + dec(1, a) + ";");
+  L.push("    if (put) mem[write_addr] <= write_data;");
+  L.push("    if (load) read_data <= mem[read_addr];");
+  L.push("  end");
+  L.push("  always @(posedge clk) begin");
+  L.push("    if (reset) begin");
+  L.push("      write_addr <= " + dec(0, a) + ";");
+  L.push("      read_addr <= " + dec(0, a) + ";");
+  L.push("      read_valid <= 1'b0;");
+  L.push("      count <= " + dec(0, c) + ";");
+  L.push("    end else begin");
+  L.push("      if (put) write_addr <= write_addr + " + dec(1, a) + ";");
+  L.push("      if (load) read_addr <= read_addr + " + dec(1, a) + ";");
+  L.push("      if (load) read_valid <= 1'b1;");
+  L.push("      else if (take) read_valid <= 1'b0;");
+  L.push("      if (put && !take) count <= count + " + dec(1, c) + ";");
+  L.push("      else if (take && !put) count <= count - " + dec(1, c) + ";");
   L.push("    end");
-  L.push("    if (load) begin");
-  L.push("      read_data <= mem[read_addr];");
-  L.push("      read_addr <= read_addr + " + dec(1, a) + ";");
-  L.push("    end");
-  L.push("    if (load) read_valid <= 1'b1;");
-  L.push("    else if (take) read_valid <= 1'b0;");
-  L.push("    if (put && !take) count <= count + " + dec(1, c) + ";");
-  L.push("    else if (take && !put) count <= count - " + dec(1, c) + ";");
   L.push("  end");
   L.push("endmodule");
   return L;
@@ -343,14 +374,14 @@ function fifoChecks(params, least) {
 function available(context) { return null; }
 
 function defaults(context) {
-  var c = clocks(context);
-  return c.length ? { clock_net: c[0].name } : {};
+  // Nothing on the board changes this Wizard's starting values.
+  return {};
 }
 
 
 function run(params, context) {
   var name = params.module_name;
-  var bad = fifoChecks(params, 2) || badName("clock net", params.clock_net);
+  var bad = fifoChecks(params, 2);
   if (bad) return { error: bad };
   var w = params.width, depth = params.depth;
   var L = comment("", [
@@ -359,16 +390,9 @@ function run(params, context) {
       "fall-through), and read takes it."
   ]);
   L = L.concat(fifoModule(name, w, depth));
-  var c = bitsFor(depth);
-  var decls = [], conns = [["clk", params.clock_net]];
-  [["write_data", w], ["write", 1], ["full", 1], ["read_data", w], ["empty", 1], ["read", 1], ["count", c]]
-    .forEach(function (q) {
-      decls.push("wire " + range(q[1]) + name + "_" + q[0] + ";");
-      conns.push([q[0], name + "_" + q[0]]);
-    });
   var r = memoryResults(context, params, w * depth);
   return {
-    text: verible(L), file: name + ".v", instantiation: instantiation(decls, name, conns),
+    text: verible(L), file: name + ".v", instantiation: wiring(name, fifoPorts(w, depth)),
     results: r.results, warnings: r.warnings
   };
 }

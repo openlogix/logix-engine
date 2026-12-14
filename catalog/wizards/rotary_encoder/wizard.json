@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -48,27 +48,6 @@
       "type": "net",
       "default": "rotary_encoder",
       "help": "The module's name, and its file's (rotary_encoder.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
-    },
-    {
-      "id": "a_net",
-      "label": "A net",
-      "type": "net",
-      "default": "encoder_a",
-      "help": "The net of the encoder's A pin (sometimes called CLK)."
-    },
-    {
-      "id": "b_net",
-      "label": "B net",
-      "type": "net",
-      "default": "encoder_b",
-      "help": "The net of the encoder's B pin (sometimes called DT)."
     }
   ],
   "ai_hints": [

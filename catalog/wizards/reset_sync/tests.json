@@ -14,12 +14,7 @@
     {
       "name": "An active-low button, 3 stages, active-low output",
       "board": "arty-s7-25",
-      "parameters": {
-        "reset_input": "active_low",
-        "reset_net": "reset",
-        "stages": 3,
-        "output": "active_low"
-      },
+      "parameters": {"reset_input": "active_low", "stages": 3, "output": "active_low"},
       "expect": {
         "contains": ["always @(posedge clk or posedge request) begin", "assign reset_n = ready[2];"]
       }

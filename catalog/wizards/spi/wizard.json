@@ -5,7 +5,7 @@
   "group": "communication",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -88,47 +88,12 @@
       "type": "net",
       "default": "spi",
       "help": "The module's name, and its file's (spi.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
-    },
-    {
-      "id": "sck_net",
-      "label": "SCK net",
-      "type": "net",
-      "default": "spi_sck",
-      "help": "The net of SPI's clock pin."
-    },
-    {
-      "id": "mosi_net",
-      "label": "MOSI net",
-      "type": "net",
-      "default": "spi_mosi",
-      "help": "The net of the pin that sends data to the chip (COPI, SDI or DIN on the chip)."
-    },
-    {
-      "id": "miso_net",
-      "label": "MISO net",
-      "type": "net",
-      "default": "spi_miso",
-      "help": "The net of the pin that receives data from the chip (CIPO, SDO or DOUT on the chip)."
-    },
-    {
-      "id": "cs_net",
-      "label": "CS net",
-      "type": "net",
-      "default": "spi_cs_n",
-      "help": "The net of the chip select pin, 0 to select the chip."
     }
   ],
   "ai_hints": [
     "Wait for ready, then pulse start for a cycle; rx_valid pulses when rx_data is in.",
     "For a command then its data, set hold on every transfer but the last: cs_n stays low.",
-    "For a chip that only receives, leave miso on a net tied to 0.",
+    "For a chip that only receives, assign 0 to <module_name>_miso.",
     "Save text as file (such as spi.v); paste instantiation where it's used."
   ]
 }

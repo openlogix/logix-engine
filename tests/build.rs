@@ -2248,22 +2248,10 @@ async fn the_pll_wizard_builds_on_every_family() {
             None => my_gw5a["resources"].clone(),
         };
         let resources = resources.as_object().unwrap();
-        // The clock the Wizard chose, whose name is its input net: the
-        // values it was made with are JSON in the code's comment lines.
-        let values: Value = serde_json::from_str(
-            &made
-                .text
-                .lines()
-                .skip_while(|l| *l != "// {")
-                .scan(false, |done, l| {
-                    (!std::mem::replace(done, l == "// }")).then_some(l)
-                })
-                .map(|l| &l[3..])
-                .collect::<String>(),
-        )
-        .unwrap();
-        let clk_name = values["parameters"]["input_net"].as_str().unwrap();
-        let clk = &resources[clk_name];
+        // The board's first clock, which the Wizard starts from: the
+        // design's clock input, clk, is on its pin.
+        let clk = resources.values().find(|r| r["type"] == "clock").unwrap();
+        let clk_name = "clk";
         let out = resources
             .values()
             .find(|r| r["type"] == "leds")
@@ -2297,7 +2285,7 @@ async fn the_pll_wizard_builds_on_every_family() {
         std::fs::write(
             src.join("main.v"),
             format!(
-                "module main (\n    input  {clk_name},\n    output led\n);\n  wire clk_pll;\n{inst}\n  reg [23:0] count = 24'd0;\n  always @(posedge clk_pll) count <= count + 24'd1;\n  assign led = count[23];\nendmodule\n"
+                "module main (\n    input  {clk_name},\n    output led\n);\n{inst}\n  reg [23:0] count = 24'd0;\n  always @(posedge pll_clk_out) count <= count + 24'd1;\n  assign led = count[23];\nendmodule\n"
             ),
         )
         .unwrap();
@@ -2325,7 +2313,7 @@ async fn the_pll_wizard_builds_on_every_family() {
             built
                 .clocks_summary
                 .iter()
-                .any(|c| c.net.contains("clk_pll")),
+                .any(|c| c.net.contains("pll_clk_out")),
             "{board}: {:?}",
             built.clocks_summary
         );

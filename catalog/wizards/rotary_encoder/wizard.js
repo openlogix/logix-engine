@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -192,16 +211,13 @@ function verible(lines) { return alignRanges(alignAssignments(lines)).join("\n")
 function available(context) { return null; }
 
 function defaults(context) {
-  var out = {};
-  var c = clocks(context);
-  if (c.length) out.clock_net = c[0].name;
-  return out;
+  // Nothing on the board changes this Wizard's starting values.
+  return {};
 }
 
 function run(params, context) {
   var name = params.module_name;
-  var bad = badName("module name", name) || badName("clock net", params.clock_net) ||
-    badName("A net", params.a_net) || badName("B net", params.b_net);
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   var per = { four: 4, two: 2, one: 1 }[params.steps_per_detent];
   var cb = params.count_bits;
@@ -271,19 +287,8 @@ function run(params, context) {
   }
   L.push("endmodule");
 
-  var r = context.board.resources || {};
-  var decls = [], conns = [["clk", params.clock_net]];
-  if (!r[params.a_net]) decls.push("wire " + params.a_net + ";");
-  if (!r[params.b_net]) decls.push("wire " + params.b_net + ";");
-  conns.push(["a", params.a_net], ["b", params.b_net]);
-  decls.push("wire " + name + "_step;", "wire " + name + "_up;");
-  conns.push(["step", name + "_step"], ["up", name + "_up"]);
-  if (cb) {
-    decls.push("wire " + range(cb) + name + "_count;");
-    conns.push(["count", name + "_count"]);
-  }
   return {
-    text: verible(L), file: name + ".v", instantiation: instantiation(decls, name, conns),
+    text: verible(L), file: name + ".v", instantiation: wiring(name, list),
     results: [{ id: "per_step", label: "Pin changes per step", value: per }]
   };
 }

@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -193,15 +212,13 @@ function verible(lines) { return alignRanges(alignAssignments(lines)).join("\n")
 function available(context) { return null; }
 
 function defaults(context) {
-  var out = {};
-  var c = clocks(context);
-  if (c.length) out.clock_net = c[0].name;
-  return out;
+  // Nothing on the board changes this Wizard's starting values.
+  return {};
 }
 
 function run(params, context) {
   var name = params.module_name;
-  var bad = badName("module name", name) || badName("clock net", params.clock_net);
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   var w = params.bits;
   if (!(w >= 2 && w <= 1024 && w === Math.floor(w))) return { error: "The bits must be 2 to 1024." };
@@ -242,15 +259,5 @@ function run(params, context) {
   }
   L.push("  end");
   L.push("endmodule");
-  var decls = [], conns = [["clk", params.clock_net]];
-  var sig = function (port, width) {
-    decls.push("wire " + range(width) + name + "_" + port + ";");
-    conns.push([port, name + "_" + port]);
-  };
-  if (params.enable) sig("shift", 1);
-  sig("serial_in", 1);
-  if (params.load) { sig("load", 1); sig("data_in", w); }
-  sig("data", w);
-  sig("serial_out", 1);
-  return { text: verible(L), file: name + ".v", instantiation: instantiation(decls, name, conns) };
+  return { text: verible(L), file: name + ".v", instantiation: wiring(name, p) };
 }

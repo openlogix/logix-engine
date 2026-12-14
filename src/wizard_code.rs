@@ -296,7 +296,7 @@ mod tests {
             "//   \"version\": 1,",
             "//   \"parameters\": {",
             "//     \"output_mhz\": 48,",
-            "//     \"output_net\": \"clk_pll\"",
+            "//     \"module_name\": \"pll\"",
             "//   }",
             "// }",
             code,

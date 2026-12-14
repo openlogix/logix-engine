@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -197,17 +216,14 @@ function defaults(context) {
   var c = clocks(context);
   if (c.length) {
     out.clock_mhz = c[0].mhz;
-    out.clock_net = c[0].name;
   }
   var leds = resource(context, "leds");
-  if (leds) out.pwm_net = leds.name;
   return out;
 }
 
 function run(params, context) {
   var name = params.module_name;
-  var bad = badName("module name", name) || badName("clock net", params.clock_net) ||
-    badName("duty net", params.duty_net) || badName("PWM net", params.pwm_net);
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   var bits = params.bits;
   var n = params.channels;
@@ -238,11 +254,12 @@ function run(params, context) {
     "From a " + fmt(params.clock_mhz, 6) + " MHz clock" + (divide > 1 ? ", each step " + divide + " cycles." : ", a step per cycle.")
   ]);
   L.push("module " + name + " (");
-  L = L.concat(ports([
+  var p = [
     ["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"],
     ["input", "wire", n * bits, "duty", one ? "0 to " + (steps - 1) : n + " duty values, output 0's lowest"],
     ["output", "reg", n, "pwm = " + dec(0, n), "1 for duty steps of each period"]
-  ]));
+  ];
+  L = L.concat(ports(p));
   L.push(");");
   if (divide > 1) {
     L.push("  // A step every " + divide + " clock cycles.");
@@ -268,7 +285,7 @@ function run(params, context) {
   L.push("endmodule");
   return {
     text: verible(L), file: name + ".v",
-    instantiation: instantiation([], name, [["clk", params.clock_net], ["duty", params.duty_net], ["pwm", params.pwm_net]]),
+    instantiation: wiring(name, p),
     results: [
       { id: "frequency", label: "Frequency", value: Math.round(actual / 1000 * 1000) / 1000, unit: "kHz", emphasize: error > 5 },
       { id: "error", label: "Error", value: Math.round(error * 100) / 100, unit: "%", emphasize: error > 5 },

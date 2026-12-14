@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -55,27 +55,6 @@
       "type": "net",
       "default": "pwm",
       "help": "The module's name, and its file's (pwm.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
-    },
-    {
-      "id": "duty_net",
-      "label": "Duty net",
-      "type": "net",
-      "default": "duty",
-      "help": "The net in your design with the duty values, such as a register."
-    },
-    {
-      "id": "pwm_net",
-      "label": "PWM net",
-      "type": "net",
-      "default": "pwm",
-      "help": "The net the outputs drive, such as the board's LEDs."
     }
   ],
   "ai_hints": [

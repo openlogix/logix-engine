@@ -5,7 +5,7 @@
   "group": "debug",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -57,24 +57,10 @@
       "type": "net",
       "default": "heartbeat",
       "help": "The module's name, and its file's (heartbeat.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
-    },
-    {
-      "id": "led_net",
-      "label": "LED net",
-      "type": "net",
-      "default": "heartbeat_led",
-      "help": "The net that drives the LED: a board resource of one pin, or a net you assign to one."
     }
   ],
   "ai_hints": [
-    "For an LED in a vector of LEDs, use a net of its own and assign it to one bit.",
+    "For an LED in a vector of LEDs, assign <module_name>_led to one bit.",
     "Save text as file (such as heartbeat.v); paste instantiation where it's used."
   ]
 }

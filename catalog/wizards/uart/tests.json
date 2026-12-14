@@ -9,6 +9,8 @@
         "emphasized": [],
         "file": "uart.v",
         "contains": [
+          "if (reset) begin",
+          "wire uart_reset = 1'b0;",
           "localparam integer CYCLES = 104;",
           ".tx      (uart_tx)",
           ".rx      (uart_rx)",
@@ -71,12 +73,6 @@
       "board": "arty-a7-35t",
       "parameters": {"baud": 9600},
       "expect": {"results": {"cycles": 10417}}
-    },
-    {
-      "name": "A bad net name",
-      "board": "icesugar-1-5",
-      "parameters": {"tx_net": "tx out"},
-      "expect": {"error": "The TX net, tx out, isn't a Verilog name."}
     }
   ]
 }

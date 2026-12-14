@@ -79,24 +79,24 @@
       }
     },
     {
-      "name": "iCE40, the PLL cell follows the board's clock, whatever the input net's name",
+      "name": "iCE40, the PLL cell follows the board's clock",
       "board": "icesugar-1-5",
       "fpga_pins": [{"pin": "35", "function": "GBIN/PLL_PAD"}],
-      "parameters": {"output_mhz": 48, "input_net": "clk_ext"},
+      "parameters": {"output_mhz": 48},
       "expect": {
         "results": {"output_mhz": 48},
-        "contains": ["SB_PLL40_PAD #(", ".PACKAGEPIN     (clk_in)", ".clk_in (clk_ext)"],
+        "contains": ["SB_PLL40_PAD #(", ".PACKAGEPIN     (clk_in)", ".clk_in (clk)"],
         "lacks": ["Warning"]
       }
     },
     {
-      "name": "iCE40, the lines that use the module name the form's nets",
+      "name": "iCE40, the instantiation: clk in, wires named for the module out",
       "board": "icesugar-1-5",
       "fpga_pins": [{"pin": "35", "function": "GBIN/PLL_PAD"}],
-      "parameters": {"output_mhz": 48, "input_net": "clk_a", "output_net": "clk_b"},
+      "parameters": {"output_mhz": 48},
       "expect": {
         "results": {"output_mhz": 48},
-        "contains": ["module pll", ".clk_in (clk_a)", ".clk_out(clk_b)"]
+        "contains": ["module pll", "wire pll_clk_out;", ".clk_in (clk)", ".clk_out(pll_clk_out)"]
       }
     },
     {
@@ -273,7 +273,7 @@
           ".CLKFBOUT_MULT (12)",
           ".CLKOUT0_DIVIDE(25)",
           "BUFG",
-          "clk100mhz"
+          ".clk_in (clk)"
         ]
       }
     },
@@ -296,12 +296,15 @@
       "name": "Spartan-7, the default clock is the one the PLL takes",
       "board": "arty-s7-50",
       "parameters": {"output_mhz": 48},
-      "expect": {"results": {"output_mhz": 48}, "contains": ["clk100mhz", ".CLKOUT0_DIVIDE(25)"]}
+      "expect": {
+        "results": {"output_mhz": 48},
+        "contains": [".clk_in (clk)", ".CLKOUT0_DIVIDE(25)"]
+      }
     },
     {
       "name": "Spartan-7, a clock too slow for the PLL",
       "board": "arty-s7-50",
-      "parameters": {"input_mhz": 12, "input_net": "clk12mhz", "output_mhz": 48},
+      "parameters": {"input_mhz": 12, "output_mhz": 48},
       "expect": {"error": "19 to 800 MHz in"}
     },
     {
@@ -314,28 +317,16 @@
       }
     },
     {
-      "name": "The same net twice",
-      "board": "icesugar-1-5",
-      "parameters": {"output_net": "clk"},
-      "expect": {"error": "different names"}
-    },
-    {
-      "name": "A net that isn't a Verilog name",
-      "board": "icesugar-1-5",
-      "parameters": {"output_net": "2clk"},
-      "expect": {"error": "isn't a Verilog name"}
-    },
-    {
       "name": "A module name of its own, for a second PLL",
       "board": "icesugar-1-5",
-      "parameters": {"output_mhz": 36, "output_net": "clk_video", "module_name": "pll_video"},
+      "parameters": {"output_mhz": 36, "module_name": "pll_video"},
       "expect": {
         "file": "pll_video.v",
         "contains": [
           "module pll_video (",
           "wire pll_video_locked;",
           "pll_video pll_video_i (",
-          ".clk_out(clk_video),",
+          ".clk_out(pll_video_clk_out),",
           ".locked (pll_video_locked)"
         ],
         "lacks": ["module pll (", "pll_i (\n    .clk_in", "wire pll_locked;"]
@@ -346,18 +337,6 @@
       "board": "icesugar-1-5",
       "parameters": {"module_name": "pll-2"},
       "expect": {"error": "isn't a Verilog name"}
-    },
-    {
-      "name": "A net named as the locked net",
-      "board": "icesugar-1-5",
-      "parameters": {"module_name": "pll2", "output_net": "pll2_locked"},
-      "expect": {"error": "the PLL's locked net"}
-    },
-    {
-      "name": "A module named as a net",
-      "board": "icesugar-1-5",
-      "parameters": {"module_name": "clk"},
-      "expect": {"error": "must differ from the nets' names"}
     }
   ]
 }

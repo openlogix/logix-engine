@@ -116,8 +116,7 @@ function boardClock(context) {
 function defaults(context) {
   var clock = boardClock(context);
   var values = {
-    input_mhz: clock ? clock.mhz : 12,
-    input_net: clock ? clock.name : "clk"
+    input_mhz: clock ? clock.mhz : 12
   };
   if (context.fpga.family === "ice40") values.pll_cell = clock && isPllPad(context, clock.pin) ? "SB_PLL40_PAD" : "SB_PLL40_CORE";
   return values;
@@ -499,19 +498,11 @@ function run(parameters, context) {
   if (why) return { error: why };
   var fin = Number(parameters.input_mhz);
   var fout = Number(parameters.output_mhz);
-  var inp = String(parameters.input_net);
-  var out = String(parameters.output_net);
   var name = parameters.module_name === undefined ? "pll" : String(parameters.module_name);
   var sim = parameters.simulation || "bypass";
   if (!(fin > 0)) return { error: "The input frequency must be a number above 0 MHz." };
   if (!(fout > 0)) return { error: "The output frequency must be a number above 0 MHz." };
-  if (!NET.test(inp)) return { error: "The input net, " + inp + ", isn't a Verilog name." };
-  if (!NET.test(out)) return { error: "The output net, " + out + ", isn't a Verilog name." };
   if (!NET.test(name)) return { error: "The module name, " + name + ", isn't a Verilog name." };
-  if (inp === out) return { error: "The input and output nets must have different names." };
-  var locked = name + "_locked";
-  if (out === locked || inp === locked) return { error: locked + " is the PLL's locked net: give your nets other names." };
-  if (name === inp || name === out) return { error: "The module name, " + name + ", must differ from the nets' names." };
 
   var f = context.fpga.family;
   // iCE40 only: the PLL cell, SB_PLL40_PAD or SB_PLL40_CORE.
@@ -647,13 +638,15 @@ function run(parameters, context) {
   lines = lines.concat(body);
   lines.push("endmodule");
   var text = lines.join("\n") + "\n";
+  // The input on the net clk, the outputs on wires named <module>_<port>,
+  // which you rename or connect.
   var instantiation = [
-    "wire " + out + ";",
-    "wire " + locked + ";",
+    "wire " + name + "_clk_out;",
+    "wire " + name + "_locked;",
     name + " " + name + "_i (",
-    "    .clk_in (" + inp + "),",
-    "    .clk_out(" + out + "),",
-    "    .locked (" + locked + ")",
+    "    .clk_in (clk),",
+    "    .clk_out(" + name + "_clk_out),",
+    "    .locked (" + name + "_locked)",
     ");"
   ].join("\n") + "\n";
 

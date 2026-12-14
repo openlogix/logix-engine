@@ -115,6 +115,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -255,11 +274,9 @@ function defaults(context) {
   var c = clocks(context);
   if (c.length) {
     out.clock_mhz = c[0].mhz;
-    out.clock_net = c[0].name;
   }
   var leds = rgbResources(context);
   if (leds.length) {
-    out.led_net = leds[0].name;
     out.active = leds[0].led.active === "high" ? "high" : "low";
     if (leds[0].led.ultra_bright) out.current = "ma2";
   }
@@ -268,14 +285,12 @@ function defaults(context) {
 
 function run(params, context) {
   var name = params.module_name;
-  var bad = badName("module name", name) || badName("clock net", params.clock_net) ||
-    badName("red net", params.red_net) || badName("green net", params.green_net) ||
-    badName("blue net", params.blue_net) || badName("LED net", params.led_net);
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   var bits = params.bits;
   var steps = Math.pow(2, bits);
-  var found = null;
-  rgbResources(context).forEach(function (r) { if (r.name === params.led_net) found = r; });
+  // The board's first RGB LED, if it has one: the code follows its wiring.
+  var found = rgbResources(context)[0] || null;
   var drv = found ? driverFor(context, found.led) : null;
   var low = found ? found.led.active !== "high" : params.active === "low";
   var cur = CURRENT[params.current] || CURRENT.ma4;
@@ -300,13 +315,14 @@ function run(params, context) {
     fpgaLine(context)
   ]);
   L.push("module " + name + " (");
-  L = L.concat(ports([
+  var portList = [
     ["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"],
     ["input", "wire", bits, "red", bits > 1 ? "Red's brightness" : "1 lights red"],
     ["input", "wire", bits, "green", bits > 1 ? "Green's brightness" : "1 lights green"],
     ["input", "wire", bits, "blue", bits > 1 ? "Blue's brightness" : "1 lights blue"],
     ["output", "wire", 3, "led", "The LED: [0] red, [1] green, [2] blue"]
-  ]));
+  ];
+  L = L.concat(ports(portList));
   L.push(");");
   if (bits > 1) {
     L.push("  // The step in the PWM period: a color is lit while its brightness is");
@@ -372,18 +388,12 @@ function run(params, context) {
     L.push("  assign led = " + (low ? "~lit;  // Lit when 0" : "lit;  // Lit when 1"));
   }
   L.push("endmodule");
-  var decls = [];
-  ["red_net", "green_net", "blue_net"].forEach(function (k) {
-    decls.push("wire " + range(bits) + params[k] + ";");
-  });
-  if (!found) decls.push("wire [2:0] " + params.led_net + ";");
   var results = [{ id: "on", label: "Driven by", value: drv ? (drv.kind === "up" ? "SB_RGBA_DRV" : "SB_RGB_DRV") : "Pins" }];
   if (drv) results.push({ id: "current", label: "Current", value: drv.kind === "up" ? cur.ma : lpMa, unit: "mA" });
   if (bits > 1) results.push({ id: "pwm", label: "PWM", value: Math.round(pwmHz / 10) / 100, unit: "kHz", emphasize: pwmHz < 200 });
   var out = {
     text: verible(L), file: name + ".v",
-    instantiation: instantiation(decls, name, [["clk", params.clock_net], ["red", params.red_net],
-      ["green", params.green_net], ["blue", params.blue_net], ["led", params.led_net]]),
+    instantiation: wiring(name, portList, "clk", found ? { led: found.name } : null),
     results: results
   };
   if (warnings.length) out.warnings = warnings;

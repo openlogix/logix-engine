@@ -103,6 +103,25 @@ function instantiation(decls, name, conns) {
   return lines.join("\n") + "\n";
 }
 
+// The instantiation of a module from its ports (as ports() takes them):
+// its clock port (clk, or the one given) on the net clk, a port in fixed
+// on the board net it names, and every other port on a wire named
+// <module>_<port>, declared above it, which you rename or connect. A reset
+// input starts tied to 0, so the module runs as it is.
+function wiring(name, list, clock, fixed) {
+  var decls = [], conns = [];
+  list.forEach(function (p) {
+    var port = p[3].split(" ")[0];
+    if (port === (clock || "clk")) { conns.push([port, "clk"]); return; }
+    if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
+    var net = name + "_" + port;
+    decls.push("wire " + range(p[2]) + net +
+      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+    conns.push([port, net]);
+  });
+  return instantiation(decls, name, conns);
+}
+
 // Checks names given in the form: the first problem, or null.
 function badName(label, value) {
   return NET.test(value) ? null : "The " + label + ", " + value + ", isn't a Verilog name.";
@@ -202,16 +221,13 @@ function defaults(context) {
   var c = clocks(context);
   if (c.length) {
     out.clock_mhz = c[0].mhz;
-    out.clock_net = c[0].name;
   }
   return out;
 }
 
 function run(params, context) {
   var name = params.module_name;
-  var bad = badName("module name", name) || badName("clock net", params.clock_net) ||
-    badName("character net", params.char_net) || badName("position net", params.position_net) ||
-    badName("RS net", params.rs_net) || badName("E net", params.e_net) || badName("data net", params.d_net);
+  var bad = badName("module name", name);
   if (bad) return { error: bad };
   var mhz = params.clock_mhz;
   if (mhz < 1) return { error: "The clock must be 1 MHz or more." };
@@ -242,14 +258,15 @@ function run(params, context) {
     "The LCD's RW pin must be at 0 (ground), and its D0 to D3 pins are unused."
   ]);
   L.push("module " + name + " (");
-  L = L.concat(ports([
+  var p = [
     ["input", "wire", 1, "clk", fmt(mhz, 6) + " MHz"],
     ["input", "wire", 8, "character", "At position, such as 8'd65 for A"],
     ["output", "reg", pw, "position = " + dec(0, pw), "The character it wants"],
     ["output", "wire", 1, "rs", "LCD RS: 0 for a command"],
     ["output", "reg", 1, "e = 1'b0", "LCD E: it reads d as E falls"],
     ["output", "wire", 4, "d", "LCD D4 to D7"]
-  ]));
+  ];
+  L = L.concat(ports(p));
   L.push(");");
   L.push("  // Waits, in clock cycles.");
   var ww = 0;
@@ -328,12 +345,9 @@ function run(params, context) {
   L.push("    end");
   L.push("  end");
   L.push("endmodule");
-  var decls = ["wire [7:0] " + params.char_net + ";", "wire " + range(pw) + params.position_net + ";",
-    "wire " + params.rs_net + ";", "wire " + params.e_net + ";", "wire [3:0] " + params.d_net + ";"];
   return {
     text: verible(L), file: name + ".v",
-    instantiation: instantiation(decls, name, [["clk", params.clock_net], ["character", params.char_net],
-      ["position", params.position_net], ["rs", params.rs_net], ["e", params.e_net], ["d", params.d_net]]),
+    instantiation: wiring(name, p),
     results: [
       { id: "refresh", label: "Screens per second", value: Math.round(fps) },
       { id: "characters", label: "Characters", value: n }

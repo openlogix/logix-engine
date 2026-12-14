@@ -12,7 +12,7 @@
           "reg [7:0] sine[0:255];",
           "sine[64]  = 8'd255;",
           "assign sample = value;",
-          "wire [7:0] sine;"
+          "wire [7:0] dds_sample;"
         ]
       }
     },

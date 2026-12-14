@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 1,
+  "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -65,41 +65,6 @@
       "type": "net",
       "default": "rgb_led_driver",
       "help": "The module's name, and its file's (rgb_led_driver.v)."
-    },
-    {
-      "id": "clock_net",
-      "label": "Clock net",
-      "type": "net",
-      "default": "clk",
-      "help": "The net in your design that carries the clock, such as the net of the board's clock pin."
-    },
-    {
-      "id": "red_net",
-      "label": "Red net",
-      "type": "net",
-      "default": "red",
-      "help": "The net with red's brightness."
-    },
-    {
-      "id": "green_net",
-      "label": "Green net",
-      "type": "net",
-      "default": "green",
-      "help": "The net with green's brightness."
-    },
-    {
-      "id": "blue_net",
-      "label": "Blue net",
-      "type": "net",
-      "default": "blue",
-      "help": "The net with blue's brightness."
-    },
-    {
-      "id": "led_net",
-      "label": "LED net",
-      "type": "net",
-      "default": "rgb_led",
-      "help": "The LED's 3-bit net, [0] red, [1] green, [2] blue, such as the board's RGB LED."
     }
   ],
   "ai_hints": [
