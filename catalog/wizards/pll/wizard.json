@@ -35,7 +35,11 @@
       "type": "choice",
       "default": "snippet",
       "choices": [
-        {"value": "snippet", "label": "Direct instantiation"},
+        {
+          "value": "snippet",
+          "label": "Direct instantiation",
+          "help": "A few lines to paste into your own module, using the input and output nets."
+        },
         {
           "value": "module",
           "label": "Wrapper module",
@@ -49,14 +53,14 @@
       "label": "Input net",
       "type": "net",
       "default": "clk",
-      "help": "The net of the input clock in your design."
+      "help": "The net in your design that carries the input clock, such as the net of the board's clock pin."
     },
     {
       "id": "output_net",
       "label": "Output net",
       "type": "net",
       "default": "clk_pll",
-      "help": "The net of the new clock."
+      "help": "The net the PLL's new clock drives. The code declares it."
     },
     {
       "id": "pll_cell",
@@ -84,7 +88,11 @@
       "type": "choice",
       "default": "bypass",
       "choices": [
-        {"value": "bypass", "label": "Pass the input clock through"},
+        {
+          "value": "bypass",
+          "label": "Pass the input clock through",
+          "help": "The output clock is the input clock, and the PLL is always locked."
+        },
         {
           "value": "exact",
           "label": "Make the exact clock",
