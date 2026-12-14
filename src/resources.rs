@@ -36,6 +36,64 @@ pub fn in_type_order(mut resources: Resources) -> Resources {
     resources
 }
 
+/// The resource type names this engine knows ("clock", "leds" and so on),
+/// read from `Resource`'s schema, so a new type needs no change here.
+pub fn known_types() -> &'static [String] {
+    static TYPES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    TYPES.get_or_init(|| {
+        let schema = serde_json::to_value(schemars::schema_for!(Resource)).unwrap_or_default();
+        let mut out = Vec::new();
+        for branch in schema
+            .get("oneOf")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let t = branch.pointer("/properties/type");
+            if let Some(c) = t.and_then(|t| t.get("const")).and_then(|c| c.as_str()) {
+                out.push(c.to_string());
+            }
+            for e in t
+                .and_then(|t| t.get("enum"))
+                .and_then(serde_json::Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                out.extend(e.as_str().map(String::from));
+            }
+        }
+        out
+    })
+}
+
+/// Removes from a catalog board's resources (a board file's JSON) those of a
+/// type this engine doesn't know, and returns their names. A newer catalog
+/// release may add resource types (Logix Catalog only adds), and older
+/// engines keep reading it without them. Custom boards don't use it: there,
+/// an unknown type is a problem, most likely a typo.
+pub fn drop_unknown_types(board: &mut serde_json::Value) -> Vec<String> {
+    let Some(resources) = board
+        .get_mut("resources")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return Vec::new();
+    };
+    let known = known_types();
+    let unknown: Vec<String> = resources
+        .iter()
+        .filter(|(_, r)| {
+            r.get("type")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|t| !known.iter().any(|k| k == t))
+        })
+        .map(|(name, _)| name.clone())
+        .collect();
+    for name in &unknown {
+        resources.shift_remove(name);
+    }
+    unknown
+}
+
 /// The logic level that turns something on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -347,6 +405,28 @@ resource_type!(
 );
 
 resource_type!(
+    /// An SPI flash memory, as the FPGA sees it: the FPGA drives cs, clk
+    /// and mosi (the flash's data in, IO0) and reads miso (its data out,
+    /// IO1). Usually the flash the FPGA loads its design from.
+    SpiFlash {
+        cs: String,
+        /// Left out when the flash's clock is the FPGA's configuration
+        /// clock pin, which a design reaches only through the FPGA's own
+        /// primitive (ECP5's USRMCLK, Xilinx 7-series' STARTUPE2).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        clk: Option<String>,
+        mosi: String,
+        miso: String,
+        /// The flash's write protect, IO2 in quad mode.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wp: Option<String>,
+        /// The flash's hold, IO3 in quad mode.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hold: Option<String>,
+    }
+);
+
+resource_type!(
     /// A list of pins: for pmod, the 8 signal pins in header order (1 to 4,
     /// then 7 to 10); for unclassified, every FPGA pin the board wires to
     /// something no other resource describes.
@@ -450,6 +530,8 @@ pub enum Resource {
     Switches(PinsActive),
     /// A serial port: tx, rx, rts, cts.
     Uart(Uart),
+    /// An SPI flash memory: cs, clk, mosi, miso, wp, hold.
+    SpiFlash(SpiFlash),
     /// A PMOD header: its 8 signal pins.
     Pmod(Pins),
     /// Another header: its positions by ID.
@@ -574,6 +656,17 @@ impl Resource {
                     ("CTS", u.cts.as_ref()),
                 ]),
             ),
+            Resource::SpiFlash(f) => (
+                "SPI flash".into(),
+                labeled(&[
+                    ("CS", Some(&f.cs)),
+                    ("CLK", f.clk.as_ref()),
+                    ("MOSI", Some(&f.mosi)),
+                    ("MISO", Some(&f.miso)),
+                    ("WP", f.wp.as_ref()),
+                    ("HOLD", f.hold.as_ref()),
+                ]),
+            ),
             Resource::Pmod(p) => ("PMOD".into(), list(&p.pins)),
             Resource::Header(h) => {
                 let mut ids: Vec<&String> = h.positions.keys().collect();
@@ -611,6 +704,7 @@ impl Resource {
             Resource::RgbLed(r) => (None, r.active, &r.user_notes),
             Resource::LedMatrix(m) => (None, m.active, &m.user_notes),
             Resource::Uart(u) => (None, None, &u.user_notes),
+            Resource::SpiFlash(f) => (None, None, &f.user_notes),
             Resource::Pmod(p) | Resource::Unclassified(p) => (None, None, &p.user_notes),
             Resource::Header(h) => (None, None, &h.user_notes),
         };
@@ -668,6 +762,7 @@ impl Resource {
             Resource::RgbLed(r) => fields!(r),
             Resource::LedMatrix(m) => fields!(m),
             Resource::Uart(u) => fields!(u),
+            Resource::SpiFlash(f) => fields!(f),
             Resource::Pmod(p) | Resource::Unclassified(p) => fields!(p),
             Resource::Header(h) => fields!(h),
         }
@@ -683,9 +778,10 @@ impl Resource {
             Resource::Buttons(_) => 4,
             Resource::Switches(_) => 5,
             Resource::Uart(_) => 6,
-            Resource::Pmod(_) => 7,
-            Resource::Header(_) => 8,
-            Resource::Unclassified(_) => 9,
+            Resource::SpiFlash(_) => 7,
+            Resource::Pmod(_) => 8,
+            Resource::Header(_) => 9,
+            Resource::Unclassified(_) => 10,
         }
     }
 
@@ -723,6 +819,17 @@ impl Resource {
                 }
                 out
             }
+            Resource::SpiFlash(f) => [
+                ("cs", Some(&f.cs)),
+                ("clk", f.clk.as_ref()),
+                ("mosi", Some(&f.mosi)),
+                ("miso", Some(&f.miso)),
+                ("wp", f.wp.as_ref()),
+                ("hold", f.hold.as_ref()),
+            ]
+            .into_iter()
+            .filter_map(|(n, p)| p.map(|p| (n.into(), p.as_str())))
+            .collect(),
             Resource::Pmod(p) | Resource::Unclassified(p) => list("pins", &p.pins),
             Resource::Header(h) => h
                 .positions
@@ -742,6 +849,7 @@ impl Resource {
             Resource::RgbLed(r) => r.io_standard,
             Resource::LedMatrix(m) => m.io_standard,
             Resource::Uart(u) => u.io_standard,
+            Resource::SpiFlash(f) => f.io_standard,
             Resource::Pmod(p) | Resource::Unclassified(p) => p.io_standard,
             Resource::Header(h) => h.io_standard,
         }
@@ -755,6 +863,7 @@ impl Resource {
             Resource::RgbLed(r) => &r.requires,
             Resource::LedMatrix(m) => &m.requires,
             Resource::Uart(u) => &u.requires,
+            Resource::SpiFlash(f) => &f.requires,
             Resource::Pmod(p) | Resource::Unclassified(p) => &p.requires,
             Resource::Header(h) => &h.requires,
         }
@@ -768,6 +877,7 @@ impl Resource {
             Resource::RgbLed(r) => r.ai_hints.as_ref(),
             Resource::LedMatrix(m) => m.ai_hints.as_ref(),
             Resource::Uart(u) => u.ai_hints.as_ref(),
+            Resource::SpiFlash(f) => f.ai_hints.as_ref(),
             Resource::Pmod(p) | Resource::Unclassified(p) => p.ai_hints.as_ref(),
             Resource::Header(h) => h.ai_hints.as_ref(),
         }
@@ -1093,6 +1203,40 @@ fn io_standard_problem(std: Option<IoStandard>, family: Option<Family>) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn known_types_are_every_type() {
+        assert_eq!(
+            known_types(),
+            [
+                "clock",
+                "leds",
+                "rgb_led",
+                "led_matrix",
+                "buttons",
+                "switches",
+                "uart",
+                "spi_flash",
+                "pmod",
+                "header",
+                "unclassified"
+            ]
+        );
+    }
+
+    #[test]
+    fn unknown_types_are_dropped() {
+        let mut board = serde_json::json!({"resources": {
+            "clk": {"type": "clock", "pin": "35", "mhz": 12},
+            "lcd": {"type": "lcd", "pins": ["16"]},
+            "led": {"type": "leds", "pins": ["1"]}
+        }});
+        assert_eq!(drop_unknown_types(&mut board), ["lcd"]);
+        let r: Resources = serde_json::from_value(board["resources"].clone()).unwrap();
+        assert_eq!(r.keys().collect::<Vec<_>>(), ["clk", "led"]);
+        // A board without resources is left as it is.
+        assert!(drop_unknown_types(&mut serde_json::json!({})).is_empty());
+    }
 
     #[test]
     fn in_type_order_is_stable() {
