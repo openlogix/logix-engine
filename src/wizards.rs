@@ -1041,7 +1041,8 @@ mod tests {
         let mut pll = all.get("pll").unwrap().clone();
         for p in pll.def.parameters.iter_mut() {
             if p.id == "simulation" {
-                p.shown_when = BTreeMap::from([("pll_cell".to_string(), vec!["SB_PLL40_CORE".to_string()])]);
+                p.shown_when =
+                    BTreeMap::from([("pll_cell".to_string(), vec!["SB_PLL40_CORE".to_string()])]);
             }
         }
         let ice = icesugar();

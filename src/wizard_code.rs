@@ -350,6 +350,16 @@ mod tests {
         }
     }
 
+    /// The PLL Wizard's code, and what Logix IDE's Format (the engine's
+    /// format_files, Verible) makes of it: not an edit.
+    #[test]
+    fn the_formatters_output_is_not_an_edit() {
+        let code = include_str!("testdata/wizard-pll.v").trim_end();
+        let formatted = include_str!("testdata/wizard-pll-formatted.v").trim_end();
+        assert_ne!(code, formatted);
+        assert!(!find(&block(code).replace(code, formatted))[0].edited);
+    }
+
     #[test]
     fn says_what_is_wrong() {
         let no_end = block("wire a;")
