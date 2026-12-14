@@ -1383,7 +1383,7 @@ endmodule
 
 - The begin and end lines name the Wizard as people know it (its `name`); `wizard` is its `id`. The values are the JSON object from the `// {` line to the `// }` line, each line's `// ` left out.
 - `version` is the version of the Wizard's parameters (its `wizard.json`'s, Logix Catalog's Wizards page): it goes up when a parameter is renamed or dropped or its values change meaning, so a host can tell values from an older version. `parameters` has every parameter's value, defaults included, in the form's order; a fixed module has none.
-- The end line has a checksum, the first four hex digits of the SHA-256 of the lines between the values and the end line, each trimmed of spaces and tabs on both sides, joined by `\n`. It tells code changed by hand (`find_wizard_code`'s `edited`); indenting the block, line endings and the values themselves don't count as changes.
+- The end line has a checksum, the first four hex digits of the SHA-256 of the code between the values and the end line as Verilog tokens, joined by single spaces: comments and spacing left out, each string literal whole (with its spaces), each run of letters, digits, `_`, `$` and `'` one token (`8'd0`, `$display`), and every other character a token of its own (`<=` is `<` and `=`). It tells code changed by hand (`find_wizard_code`'s `edited`); formatting (spacing, line breaks, indenting, such as Verible's formatter makes), comments, line endings and the values themselves don't count as changes.
 - `instantiation` has no markers: it's how to use the module, and it doesn't change with its parameters.
 
 ### find_wizard_code tool
