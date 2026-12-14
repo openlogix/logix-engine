@@ -990,7 +990,7 @@ mod tests {
         let found = crate::wizard_code::find(&format!("module top;\n{}endmodule\n", out.text));
         assert_eq!(found.len(), 1, "{}", out.text);
         let b = &found[0];
-        assert_eq!((b.wizard.as_str(), b.version, b.edited), ("pll", 2, false));
+        assert_eq!((b.wizard.as_str(), b.version, b.edited), ("pll", 3, false));
         assert_eq!(b.problem, None);
         assert_eq!(b.first_line, 2);
         assert_eq!(b.last_line, out.text.lines().count() + 1);
@@ -1000,7 +1000,7 @@ mod tests {
         assert_eq!(b.parameters["output_mhz"], serde_json::json!(48));
     }
 
-    /// The PLL type is for iCE40 FPGAs only: other boards don't get it,
+    /// The PLL cell is for iCE40 FPGAs only: other boards don't get it,
     /// and a value given for it there is ignored.
     #[test]
     fn parameters_for_some_families_only() {
@@ -1013,7 +1013,7 @@ mod tests {
         let ctx_ecp5 = ctx(&ecp5, vec![]);
         let ctx = ctx_ecp5;
         assert!(!has(&offer(pll, &ctx, &ecp5)));
-        let given = BTreeMap::from([("pll_cell".to_string(), serde_json::json!("pad"))]);
+        let given = BTreeMap::from([("pll_cell".to_string(), serde_json::json!("SB_PLL40_PAD"))]);
         let out = run(pll, &ctx, &ecp5, &given).unwrap();
         assert!(!out.text.contains("pll_cell"), "{}", out.text);
         // On the iCESugar, its clock is on the PLL's own pin, so the form
@@ -1025,8 +1025,8 @@ mod tests {
             .iter()
             .find(|p| p.id == "pll_cell")
             .unwrap();
-        assert_eq!(cell.default, serde_json::json!("pad"));
-        let core = BTreeMap::from([("pll_cell".to_string(), serde_json::json!("core"))]);
+        assert_eq!(cell.default, serde_json::json!("SB_PLL40_PAD"));
+        let core = BTreeMap::from([("pll_cell".to_string(), serde_json::json!("SB_PLL40_CORE"))]);
         let out = run(pll, &ctx, &ice, &core).unwrap();
         assert!(out.text.contains("SB_PLL40_CORE"), "{}", out.text);
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
@@ -1041,7 +1041,8 @@ mod tests {
         let mut pll = all.get("pll").unwrap().clone();
         for p in pll.def.parameters.iter_mut() {
             if p.id == "simulation" {
-                p.shown_when = BTreeMap::from([("pll_cell".to_string(), vec!["core".to_string()])]);
+                p.shown_when =
+                    BTreeMap::from([("pll_cell".to_string(), vec!["SB_PLL40_CORE".to_string()])]);
             }
         }
         let ice = icesugar();
@@ -1052,10 +1053,10 @@ mod tests {
                 ("simulation".to_string(), serde_json::json!("exact")),
             ])
         };
-        let out = run(&pll, &ctx, &ice, &given("pad")).unwrap();
+        let out = run(&pll, &ctx, &ice, &given("SB_PLL40_PAD")).unwrap();
         assert!(!out.text.contains("\"simulation\""), "{}", out.text);
         assert!(out.text.contains("the PLL is bypassed"), "{}", out.text);
-        let out = run(&pll, &ctx, &ice, &given("core")).unwrap();
+        let out = run(&pll, &ctx, &ice, &given("SB_PLL40_CORE")).unwrap();
         assert!(
             out.text.contains("\"simulation\": \"exact\""),
             "{}",

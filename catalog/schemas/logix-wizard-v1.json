@@ -306,7 +306,8 @@
       "properties": {
         "value": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9_]*$"
+          "description": "What the code's marks hold: the label itself where it's a short name, such as a cell's (SB_PLL40_CORE).",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
         },
         "label": {
           "type": "string",
