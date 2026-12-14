@@ -145,7 +145,7 @@ pub struct WizardCode {
     /// values can't be read (problem).
     pub wizard: String,
     /// The Wizard's name for people, such as PLL Wizard: the catalog's
-    /// name for its ID, or \"Wizard\" when the catalog has none.
+    /// name for its ID, or "Wizard" when the catalog has none.
     pub name: String,
     /// The version of the Wizard's parameters the code was made with
     /// (get_wizards gives the current one).
