@@ -985,7 +985,7 @@ mod tests {
         // The code is marked with every value, so it can be opened again.
         assert!(
             out.text
-                .starts_with("// ---- Open Logix PLL Wizard: begin ----\n")
+                .starts_with("// ---- Begin Open Logix Wizard ----\n")
         );
         let found = crate::wizard_code::find(&format!("module top;\n{}endmodule\n", out.text));
         assert_eq!(found.len(), 1, "{}", out.text);

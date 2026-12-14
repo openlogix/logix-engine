@@ -6,10 +6,13 @@
 //! them back from a file's text, so a frontend can fill the Wizard's form
 //! with the values the code was made with, tell code changed by hand, and
 //! replace the lines in place. Every Wizard makes Verilog, so the markers
-//! are `//` comments.
+//! are `//` comments. The marker lines are the same for every Wizard (the
+//! values name it), and are found by their words alone: dashes, spaces and
+//! capitals don't matter, and an end line without a readable checksum still
+//! ends the block, as code changed by hand.
 //!
 //! ```text
-//! // ---- Open Logix PLL Wizard: begin ----
+//! // ---- Begin Open Logix Wizard ----
 //! // To change this code, edit it with its Wizard (Logix IDE: Tools > Wizards > Edit Wizard Code).
 //! // {
 //! //   "wizard": "pll",
@@ -19,7 +22,7 @@
 //! //   }
 //! // }
 //! (the code)
-//! // ---- Open Logix PLL Wizard: end (#3f9a) ----
+//! // ---- End Open Logix Wizard (#3f9a) ----
 //! ```
 
 use std::sync::LazyLock;
@@ -35,11 +38,23 @@ use crate::wizards::Wizard;
 /// The line after the begin line, for people who open the file.
 const HINT: &str = "// To change this code, edit it with its Wizard (Logix IDE: Tools > Wizards > Edit Wizard Code).";
 
-static BEGIN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(\s*)// ---- Open Logix (.+?): begin ----\s*$").unwrap());
-static END: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\s*// ---- Open Logix (.+?): end \(#([0-9a-f]{4})\) ----\s*$").unwrap()
+/// The begin line run_wizard writes; BEGIN finds it.
+const BEGIN_LINE: &str = "// ---- Begin Open Logix Wizard ----";
+/// The end line run_wizard writes, before its checksum; END finds it.
+const END_LINE: &str = "// ---- End Open Logix Wizard";
+
+static BEGIN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(\s*)//[\s-]*begin\s+open\s+logix\s+wizard[\s-]*$").unwrap()
 });
+/// An end line, and its checksum when it has one it can read.
+static END: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^\s*//[\s-]*end\s+open\s+logix\s+wizard\b(?:.*?\(#([0-9a-f]{4})\))?.*$")
+        .unwrap()
+});
+
+/// What a block is called before its Wizard is known (find_wizard_code
+/// names it from the catalog).
+const SOME_WIZARD: &str = "Wizard";
 
 /// The checksum of a block's code: the first 4 hex digits of the SHA-256
 /// of its Verilog tokens joined by single spaces (`tokens`), so a
@@ -112,13 +127,12 @@ pub fn wrap(wizard: &Wizard, parameters: &Map<String, Value>, text: &str) -> Str
         .map(|l| l.strip_suffix('\r').unwrap_or(l))
         .collect();
     let mut out = Vec::new();
-    out.push(format!("// ---- Open Logix {}: begin ----", wizard.name()));
+    out.push(BEGIN_LINE.to_string());
     out.push(HINT.to_string());
     out.extend(pretty.lines().map(|l| format!("// {l}")));
     out.extend(code.iter().map(|l| l.to_string()));
     out.push(format!(
-        "// ---- Open Logix {}: end (#{}) ----",
-        wizard.name(),
+        "{END_LINE} (#{}) ----",
         checksum(code.iter().copied())
     ));
     out.join("\n") + "\n"
@@ -130,7 +144,8 @@ pub struct WizardCode {
     /// The Wizard's ID, such as pll: run_wizard's wizard. Empty when its
     /// values can't be read (problem).
     pub wizard: String,
-    /// The Wizard's name, from the begin line, such as PLL Wizard.
+    /// The Wizard's name for people, such as PLL Wizard: the catalog's
+    /// name for its ID, or \"Wizard\" when the catalog has none.
     pub name: String,
     /// The version of the Wizard's parameters the code was made with
     /// (get_wizards gives the current one).
@@ -147,8 +162,8 @@ pub struct WizardCode {
     /// line of the new text so it lines up as the old one did.
     pub indent: String,
     /// True when the code was changed after the Wizard made it (its
-    /// checksum doesn't match): making it again loses those changes, so
-    /// ask first.
+    /// checksum doesn't match, or its end line has none it can read):
+    /// making it again loses those changes, so ask first.
     pub edited: bool,
     /// Why the block can't be opened in its Wizard, such as values that
     /// aren't JSON or a missing end line. The other fields are then only
@@ -172,7 +187,7 @@ pub fn find(text: &str) -> Vec<WizardCode> {
         };
         let mut block = WizardCode {
             wizard: String::new(),
-            name: begin[2].to_string(),
+            name: SOME_WIZARD.to_string(),
             version: 0,
             parameters: Map::new(),
             first_line: i + 1,
@@ -188,8 +203,7 @@ pub fn find(text: &str) -> Vec<WizardCode> {
             .filter(|&j| END.is_match(lines[j]));
         let Some(end) = end else {
             block.problem = Some(format!(
-                "The {}'s code has no end line (\"// ---- Open Logix {}: end ... ----\").",
-                block.name, block.name
+                "This Wizard code has no end line (\"{END_LINE} ----\")."
             ));
             out.push(block);
             i += 1;
@@ -215,25 +229,19 @@ pub fn find(text: &str) -> Vec<WizardCode> {
                     .cloned()
                     .unwrap_or_default();
                 if block.wizard.is_empty() || block.version == 0 {
-                    block.problem = Some(format!(
-                        "The {}'s values have no \"wizard\" or \"version\".",
-                        block.name
-                    ));
+                    block.problem =
+                        Some("This Wizard code's values have no \"wizard\" or \"version\".".into());
                 }
             }
-            Err(e) => {
-                block.problem = Some(format!("The {}'s values can't be read: {e}", block.name))
-            }
-        }
-        let end_names = END.captures(lines[end]).unwrap();
-        if end_names[1] != block.name && block.problem.is_none() {
-            block.problem = Some(format!(
-                "The {}'s code ends with the {}'s end line.",
-                block.name, &end_names[1]
-            ));
+            Err(e) => block.problem = Some(format!("This Wizard code's values can't be read: {e}")),
         }
         let code = &lines[i + 1 + code_start..end];
-        block.edited = checksum(code.iter().copied()) != end_names[2];
+        let sum = END
+            .captures(lines[end])
+            .unwrap()
+            .get(1)
+            .map(|m| m.as_str().to_lowercase());
+        block.edited = sum != Some(checksum(code.iter().copied()));
         out.push(block);
         i = end + 1;
     }
@@ -281,7 +289,7 @@ mod tests {
 
     fn block(code: &str) -> String {
         [
-            "// ---- Open Logix PLL Wizard: begin ----",
+            BEGIN_LINE,
             HINT,
             "// {",
             "//   \"wizard\": \"pll\",",
@@ -292,10 +300,7 @@ mod tests {
             "//   }",
             "// }",
             code,
-            &format!(
-                "// ---- Open Logix PLL Wizard: end (#{}) ----",
-                checksum(code.split('\n'))
-            ),
+            &format!("{END_LINE} (#{}) ----", checksum(code.split('\n'))),
         ]
         .join("\n")
     }
@@ -308,7 +313,7 @@ mod tests {
         let b = &found[0];
         assert_eq!(
             (b.wizard.as_str(), b.name.as_str(), b.version),
-            ("pll", "PLL Wizard", 1)
+            ("pll", "Wizard", 1)
         );
         assert_eq!(b.parameters["output_mhz"], json!(48));
         assert_eq!((b.first_line, b.last_line), (2, 14));
@@ -358,6 +363,38 @@ mod tests {
         let formatted = include_str!("testdata/wizard-pll-formatted.v").trim_end();
         assert_ne!(code, formatted);
         assert!(!find(&block(code).replace(code, formatted))[0].edited);
+    }
+
+    /// The marker lines are found by their words; an end line without a
+    /// checksum it can read ends the block as code changed by hand.
+    #[test]
+    fn marks_found_by_their_words() {
+        let sum = checksum(["wire a;"]);
+        let text = block("wire a;")
+            .replace(BEGIN_LINE, "  //begin  open logix WIZARD -----")
+            .replace(
+                &format!("{END_LINE} (#{sum}) ----"),
+                &format!("// END Open Logix Wizard (#{}) --", sum.to_uppercase()),
+            );
+        let b = &find(&text)[0];
+        assert_eq!(
+            (b.problem.as_deref(), b.edited, b.indent.as_str()),
+            (None, false, "  ")
+        );
+        for end in [
+            "// ---- End Open Logix Wizard ----",
+            "// End Open Logix Wizard (#zz)",
+            "// End Open Logix Wizard (3f9a)",
+        ] {
+            let text = block("wire a;").replace(&format!("{END_LINE} (#{sum}) ----"), end);
+            let b = &find(&text)[0];
+            assert_eq!(
+                (b.problem.as_deref(), b.edited, b.last_line),
+                (None, true, 12),
+                "{end}"
+            );
+        }
+        assert!(find("// Begin Open Logix Wizards\n").is_empty());
     }
 
     #[test]

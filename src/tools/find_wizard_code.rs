@@ -16,8 +16,8 @@ pub struct FindWizardCode;
 impl EngineTool for FindWizardCode {
     const NAME: &'static str = "find_wizard_code";
     const DESCRIPTION: &'static str = "Finds the code Wizards made (run_wizard) in a file's \
-        text: each block between its \"// ---- Open Logix <Wizard>: begin ----\" and end \
-        lines, with the Wizard's ID, the version of its parameters and the values the code \
+        text: each block between its \"// ---- Begin Open Logix Wizard ----\" and \
+        \"// ---- End Open Logix Wizard (#xxxx) ----\" lines, with the Wizard's ID, the version of its parameters and the values the code \
         was made with, its first and last lines, and whether it was changed by hand since \
         (edited). To change a block: run_wizard with its Wizard and values (changed as \
         wanted), then replace first_line to last_line with the new text; when edited is \
@@ -46,7 +46,16 @@ pub async fn run(
     input: FindWizardCodeInput,
     _call: &Call,
 ) -> Result<FindWizardCodeOutput, ToolError> {
-    Ok(FindWizardCodeOutput {
-        blocks: wizard_code::find(&input.text),
-    })
+    let mut blocks = wizard_code::find(&input.text);
+    // Each block's name for people is the catalog's, when the catalog is
+    // there and has its Wizard (the marker lines don't name it).
+    let loaded = crate::catalog::source().and_then(|s| crate::wizards::load(&s.folder).ok());
+    if let Some(all) = loaded {
+        for block in &mut blocks {
+            if let Ok(wizard) = all.get(&block.wizard) {
+                block.name = wizard.name().to_string();
+            }
+        }
+    }
+    Ok(FindWizardCodeOutput { blocks })
 }

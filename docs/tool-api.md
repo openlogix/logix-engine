@@ -1343,7 +1343,7 @@ Output (shortened):
 
 ```json
 {
-  "text": "// ---- Open Logix PLL Wizard: begin ----\n...\n// 12 MHz in, 48 MHz wanted, 48 MHz out.\n...\nmodule pll (\n    input  wire clk_in,   // 12 MHz\n ...",
+  "text": "// ---- Begin Open Logix Wizard ----\n...\n// 12 MHz in, 48 MHz wanted, 48 MHz out.\n...\nmodule pll (\n    input  wire clk_in,   // 12 MHz\n ...",
   "file": "pll.v",
   "instantiation": "wire clk_pll;\nwire pll_locked;\npll pll_i (\n    .clk_in (clk),\n    .clk_out(clk_pll),\n    .locked (pll_locked)\n);\n",
   "results": [
@@ -1359,7 +1359,7 @@ Output (shortened):
 So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` is always between two marker lines, with the values it was made with, as JSON in comments, after the first. A host finds them with `find_wizard_code`, fills the Wizard's form with the values, runs it again with what the user changes, and puts the new text in place of the old lines (Logix IDE: Tools > Wizards > Edit Wizard Code).
 
 ```verilog
-// ---- Open Logix PLL Wizard: begin ----
+// ---- Begin Open Logix Wizard ----
 // To change this code, edit it with its Wizard (Logix IDE: Tools > Wizards > Edit Wizard Code).
 // {
 //   "wizard": "pll",
@@ -1378,12 +1378,12 @@ So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` i
 module pll (
 // ...
 endmodule
-// ---- Open Logix PLL Wizard: end (#3f9a) ----
+// ---- End Open Logix Wizard (#3f9a) ----
 ```
 
-- The begin and end lines name the Wizard as people know it (its `name`); `wizard` is its `id`. The values are the JSON object from the `// {` line to the `// }` line, each line's `// ` left out.
+- The begin and end lines are the same for every Wizard: `wizard` in the values names it (its `id`). `find_wizard_code` finds them by their words alone (Begin or End, then Open Logix Wizard), whatever their dashes, spaces and capitals, so code a formatter or a person laid out again is still found. The values are the JSON object from the `// {` line to the `// }` line, each line's `// ` left out.
 - `version` is the version of the Wizard's parameters (its `wizard.json`'s, Logix Catalog's Wizards page): it goes up when a parameter is renamed or dropped or its values change meaning, so a host can tell values from an older version. `parameters` has every parameter's value, defaults included, in the form's order; a fixed module has none.
-- The end line has a checksum, the first four hex digits of the SHA-256 of the code between the values and the end line as Verilog tokens, joined by single spaces: comments and spacing left out, each string literal whole (with its spaces), each run of letters, digits, `_`, `$` and `'` one token (`8'd0`, `$display`), and every other character a token of its own (`<=` is `<` and `=`). It tells code changed by hand (`find_wizard_code`'s `edited`); formatting (spacing, line breaks, indenting, such as Verible's formatter makes), comments, line endings and the values themselves don't count as changes.
+- The end line has a checksum, the first four hex digits of the SHA-256 of the code between the values and the end line as Verilog tokens, joined by single spaces: comments and spacing left out, each string literal whole (with its spaces), each run of letters, digits, `_`, `$` and `'` one token (`8'd0`, `$display`), and every other character a token of its own (`<=` is `<` and `=`). It tells code changed by hand (`find_wizard_code`'s `edited`); an end line without a checksum it can read still ends the block, as code changed by hand; formatting (spacing, line breaks, indenting, such as Verible's formatter makes), comments, line endings and the values themselves don't count as changes.
 - `instantiation` has no markers: it's how to use the module, and it doesn't change with its parameters.
 
 ### find_wizard_code tool
@@ -1400,7 +1400,7 @@ Finds the code Wizards made in a file's text (Wizard code, above). It only reads
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `blocks` | list of objects | Every Wizard's code in the text, in order; empty when there's none. Each has `wizard` (its `id`, for `run_wizard`), `name` (from the begin line), `version`, `parameters` (the values, by `id`), `first_line` and `last_line` (the begin and end lines, counted from 1), `indent` (the spaces or tabs before the begin line), `edited` (true when the code changed after the Wizard made it) and, for a block that can't be opened in its Wizard, `problem` (why, for people, such as a missing end line or values that aren't JSON) |
+| `blocks` | list of objects | Every Wizard's code in the text, in order; empty when there's none. Each has `wizard` (its `id`, for `run_wizard`), `name` (the Wizard's `name` from the catalog, for people, or `Wizard` when the catalog doesn't have it), `version`, `parameters` (the values, by `id`), `first_line` and `last_line` (the begin and end lines, counted from 1), `indent` (the spaces or tabs before the begin line), `edited` (true when the code changed after the Wizard made it) and, for a block that can't be opened in its Wizard, `problem` (why, for people, such as a missing end line or values that aren't JSON) |
 
 To change a block: call `run_wizard` with its `wizard` and its `parameters`, changed as the user wants, then replace lines `first_line` to `last_line`, both included, with the new `text`, each line led by `indent`. When `edited` is true, ask the user first: the changes made by hand are lost. When the Wizard's current `version` (from `get_wizards`) differs from the block's, use the values whose parameters still exist, with the defaults for the rest, and tell the user to check them. Parameters the Wizard no longer has are left out, since `run_wizard` refuses them.
 
@@ -1411,7 +1411,7 @@ To change a block: call `run_wizard` with its `wizard` and its `parameters`, cha
 Input:
 
 ```json
-{ "text": "// ---- Open Logix PLL Wizard: begin ----\n...\n// ---- Open Logix PLL Wizard: end (#3f9a) ----\n" }
+{ "text": "// ---- Begin Open Logix Wizard ----\n...\n// ---- End Open Logix Wizard (#3f9a) ----\n" }
 ```
 
 Output:
