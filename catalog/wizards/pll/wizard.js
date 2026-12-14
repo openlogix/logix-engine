@@ -71,13 +71,19 @@ function boardClock(context) {
   return clock;
 }
 
-// The form's starting values, from the board's clock.
+// The form's starting values, from the board's clock. On iCE40, the PLL
+// type follows where that clock is wired (its pll_pad, which Logix Engine
+// works out from the FPGA's pins), never the net's name: SB_PLL40_PAD
+// builds only for a clock on the PLL's own pin, SB_PLL40_CORE only for one
+// on another pin.
 function defaults(context) {
   var clock = boardClock(context);
-  return {
+  var values = {
     input_mhz: clock ? clock.mhz : 12,
     input_net: clock ? clock.name : "clk"
   };
+  if (context.family === "ice40") values.pll_cell = clock && clock.pll_pad ? "pad" : "core";
+  return values;
 }
 
 // ---------- Numbers and text ----------
@@ -298,10 +304,6 @@ function searchXc7(fin, fout) {
 // parameters' values or which ports are unused, which the code shows.
 // for the cell that makes `out` from `inp`, with `locked` high once it's locked.
 function cellIce40(s, c, inp, out, locked, indent) {
-  // With Automatic, why: the comment says what the form's choice hid.
-  var why = c.auto === null ? [] : [c.auto
-    ? "PLL input Automatic: the board's clock, " + c.auto + ", is wired to that pin."
-    : "PLL input Automatic: the board has no clock on the PLL's own pin."];
   var pad = c.pad;
   var name = pad ? "SB_PLL40_PAD" : "SB_PLL40_CORE";
   var params = [
@@ -321,11 +323,10 @@ function cellIce40(s, c, inp, out, locked, indent) {
   ];
   return {
     setup: [
-      pad ? "The input clock comes in on the PLL's own pin." : "The input clock comes through the clock network."
-    ].concat(why, [
+      pad ? "The input clock comes in on the PLL's own pin." : "The input clock comes through the clock network.",
       "Output = input × (DIVF + 1) / ((DIVR + 1) × 2^DIVQ)",
       "PFD = " + fmt(s.pfd, 4) + " MHz (10 to 133), VCO = " + fmt(s.vco, 4) + " MHz (533 to 1066)"
-    ]),
+    ],
     cell: instance(indent, name, "pll_i", params, ports),
     extra: []
   };
@@ -459,11 +460,8 @@ function run(parameters, context) {
   if (why) return { error: why };
   var fin = Number(parameters.input_mhz);
   var fout = Number(parameters.output_mhz);
-  // Wrapper module hides the nets (wizard.json's shown_when): the module's
-  // ports have their own names, and the lines that use it start with the
-  // board clock's net and clk_pll, wizard.json's default, to rename there.
-  var inp = String(parameters.input_net === undefined ? defaults(context).input_net : parameters.input_net);
-  var out = String(parameters.output_net === undefined ? "clk_pll" : parameters.output_net);
+  var inp = String(parameters.input_net);
+  var out = String(parameters.output_net);
   var sim = parameters.simulation || "bypass";
   var code = parameters.code || "snippet";
   if (!(fin > 0)) return { error: "The input frequency must be a number above 0 MHz." };
@@ -474,17 +472,8 @@ function run(parameters, context) {
   if (out === "pll_locked" || inp === "pll_locked") return { error: "pll_locked is the PLL's locked net: give your nets other names." };
 
   var f = context.family;
-  // iCE40 only: the PLL takes its input from its own pin (SB_PLL40_PAD) or
-  // from the clock network (SB_PLL40_CORE), and each builds only for its
-  // kind of pin. Automatic picks from where the board's clock is wired
-  // (its pll_pad, which Logix Engine works out from the FPGA's pins),
-  // whatever the input net's name; the results and the code say which.
-  var clock = boardClock(context);
-  var pllInput = parameters.pll_input || "auto";
-  var c = { pad: pllInput === "pin" || (pllInput === "auto" && !!(clock && clock.pll_pad)) };
-  // For the code's comment: why Automatic chose, by the clock's name when
-  // it's on the PLL's own pin (false when it isn't; null when not Automatic).
-  c.auto = pllInput !== "auto" ? null : c.pad ? clock.name : false;
+  // iCE40 only: the PLL cell, SB_PLL40_PAD or SB_PLL40_CORE.
+  var c = { pad: parameters.pll_cell === "pad" };
 
   var range = inputRange(context);
   if (fin < range.min || fin > range.max) {
@@ -538,9 +527,6 @@ function run(parameters, context) {
     { id: "error", label: "Error", value: Number(fmt(errPct, 4)), unit: "%", emphasize: !exact },
     { id: "vco_mhz", label: "VCO", value: Number(fmt(s.vco, 4)), unit: "MHz" }
   ];
-  if (f === "ice40") {
-    results.push({ id: "pll_input", label: "PLL input", value: c.pad ? "PLL's own pin" : "Clock network" });
-  }
   var warnings = [];
   if (s.out < limits.outMin || s.out > limits.outMax) {
     warnings.push("The output, " + fmt(s.out, 6) + " MHz, is outside the PLL's range (" + limits.outMin + " to " + limits.outMax + " MHz).");

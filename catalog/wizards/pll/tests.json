@@ -6,10 +6,9 @@
       "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
       "parameters": {"output_mhz": 48},
       "expect": {
-        "results": {"output_mhz": 48, "pll_input": "PLL's own pin"},
+        "results": {"output_mhz": 48},
         "emphasized": [],
         "contains": [
-          "PLL input Automatic: the board's clock, clk, is wired to that pin.",
           "SB_PLL40_PAD #(",
           ".DIVR            (4'd0)",
           ".DIVF            (7'd63)",
@@ -27,9 +26,8 @@
       "board": "icesugar-1-5",
       "parameters": {"output_mhz": 36},
       "expect": {
-        "results": {"output_mhz": 36, "pll_input": "Clock network"},
+        "results": {"output_mhz": 36},
         "contains": [
-          "PLL input Automatic: the board has no clock on the PLL's own pin.",
           "SB_PLL40_CORE #(",
           ".DIVR            (4'd0)",
           ".DIVF            (7'd47)",
@@ -39,47 +37,47 @@
       }
     },
     {
-      "name": "iCE40, the PLL's own pin chosen",
+      "name": "iCE40, SB_PLL40_PAD chosen",
       "board": "icesugar-1-5",
-      "parameters": {"output_mhz": 48, "pll_input": "pin"},
+      "parameters": {"output_mhz": 48, "pll_cell": "pad"},
       "expect": {
-        "results": {"output_mhz": 48, "pll_input": "PLL's own pin"},
+        "results": {"output_mhz": 48},
         "contains": [
           "SB_PLL40_PAD #(",
           ".PACKAGEPIN",
           "The input clock comes in on the PLL's own pin."
         ],
-        "lacks": ["Automatic", "Warning"]
+        "lacks": ["Warning"]
       }
     },
     {
-      "name": "iCE40, the clock network chosen",
+      "name": "iCE40, SB_PLL40_CORE chosen",
       "board": "icesugar-1-5",
       "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
-      "parameters": {"output_mhz": 48, "pll_input": "network"},
+      "parameters": {"output_mhz": 48, "pll_cell": "core"},
       "expect": {
-        "results": {"output_mhz": 48, "pll_input": "Clock network"},
+        "results": {"output_mhz": 48},
         "contains": [
           "SB_PLL40_CORE #(",
           ".REFERENCECLK",
           "The input clock comes through the clock network."
         ],
-        "lacks": ["Automatic", "Warning"]
+        "lacks": ["Warning"]
       }
     },
     {
-      "name": "iCE40, Automatic follows the board's clock, whatever the input net's name",
+      "name": "iCE40, the PLL type follows the board's clock, whatever the input net's name",
       "board": "icesugar-1-5",
       "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
       "parameters": {"output_mhz": 48, "input_net": "clk_ext"},
       "expect": {
-        "results": {"output_mhz": 48, "pll_input": "PLL's own pin"},
+        "results": {"output_mhz": 48},
         "contains": ["SB_PLL40_PAD #(", ".PACKAGEPIN      (clk_ext)"],
         "lacks": ["Warning"]
       }
     },
     {
-      "name": "iCE40, a module of its own: the nets are hidden, so the lines that use it start with the board clock and clk_pll",
+      "name": "iCE40, a module of its own: the lines that use it name the form's nets",
       "board": "icesugar-1-5",
       "clocks": [{"name": "clk", "pin": "35", "mhz": 12, "pll_pad": true}],
       "parameters": {
@@ -90,8 +88,7 @@
       },
       "expect": {
         "results": {"output_mhz": 48},
-        "contains": ["module pll", ".clk_in (clk)", ".clk_out(clk_pll)"],
-        "lacks": ["clk_a", "clk_b"]
+        "contains": ["module pll", ".clk_in (clk_a)", ".clk_out(clk_b)"]
       }
     },
     {

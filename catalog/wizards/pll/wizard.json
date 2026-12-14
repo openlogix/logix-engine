@@ -49,41 +49,34 @@
       "label": "Input net",
       "type": "net",
       "default": "clk",
-      "help": "The net of the input clock in your design.",
-      "shown_when": {"code": ["snippet"]}
-    },
-    {
-      "id": "pll_input",
-      "label": "PLL input",
-      "type": "choice",
-      "default": "auto",
-      "choices": [
-        {
-          "value": "auto",
-          "label": "Automatic",
-          "help": "The PLL's own pin when the board's clock is wired to it, the clock network otherwise."
-        },
-        {
-          "value": "pin",
-          "label": "PLL's own pin",
-          "help": "SB_PLL40_PAD: only for a clock on the pin wired to the PLL."
-        },
-        {
-          "value": "network",
-          "label": "Clock network",
-          "help": "SB_PLL40_CORE: for a clock on any other pin, or made by the design."
-        }
-      ],
-      "help": "Where the PLL takes its input clock from. Each way builds only for its kind of pin.",
-      "families": ["ice40"]
+      "help": "The net of the input clock in your design."
     },
     {
       "id": "output_net",
       "label": "Output net",
       "type": "net",
       "default": "clk_pll",
-      "help": "The net of the new clock.",
-      "shown_when": {"code": ["snippet"]}
+      "help": "The net of the new clock."
+    },
+    {
+      "id": "pll_cell",
+      "label": "PLL type",
+      "type": "choice",
+      "default": "core",
+      "choices": [
+        {
+          "value": "core",
+          "label": "SB_PLL40_CORE",
+          "help": "Takes the input clock from the clock network: for a clock on any pin but the PLL's own, or one the design makes."
+        },
+        {
+          "value": "pad",
+          "label": "SB_PLL40_PAD",
+          "help": "Takes the input clock straight from the PLL's own pin: only for a clock on that pin."
+        }
+      ],
+      "help": "The iCE40's PLL cell. Each builds only for its kind of pin, so the form starts on SB_PLL40_PAD when the board's clock is wired to the PLL's own pin, and on SB_PLL40_CORE otherwise.",
+      "families": ["ice40"]
     },
     {
       "id": "simulation",

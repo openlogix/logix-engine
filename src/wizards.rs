@@ -799,61 +799,67 @@ mod tests {
         assert_eq!(b.parameters["output_mhz"], serde_json::json!(48));
     }
 
-    /// The PLL input is for iCE40 FPGAs only: other boards don't get it,
+    /// The PLL type is for iCE40 FPGAs only: other boards don't get it,
     /// and a value given for it there is ignored.
     #[test]
     fn parameters_for_some_families_only() {
         let all = load(&crate::catalog::test_copy_folder()).unwrap();
         let pll = all.get("pll").unwrap();
-        let has = |o: &Offer| o.parameters.iter().any(|p| p.id == "pll_input");
+        let has = |o: &Offer| o.parameters.iter().any(|p| p.id == "pll_cell");
         let ice = icesugar();
         assert!(has(&offer(pll, &context(&ice, &[]), &ice)));
         let custom = crate::custom_boards::load(None).unwrap();
         let ecp5 = crate::board::resolve("icesugar-pro", &None, &custom).unwrap();
         let ctx = context(&ecp5, &[]);
         assert!(!has(&offer(pll, &ctx, &ecp5)));
-        let given = BTreeMap::from([("pll_input".to_string(), serde_json::json!("pin"))]);
+        let given = BTreeMap::from([("pll_cell".to_string(), serde_json::json!("pad"))]);
         let out = run(pll, &ctx, &ecp5, &given).unwrap();
-        assert!(!out.text.contains("pll_input"), "{}", out.text);
-        // On the iCESugar, the clock network can be chosen for its clock.
-        let net = BTreeMap::from([("pll_input".to_string(), serde_json::json!("network"))]);
+        assert!(!out.text.contains("pll_cell"), "{}", out.text);
+        // On the iCESugar, its clock is on the PLL's own pin, so the form
+        // starts on SB_PLL40_PAD, and SB_PLL40_CORE can be chosen.
         let ctx = context(&ice, &["35".to_string()]);
-        let out = run(pll, &ctx, &ice, &net).unwrap();
+        let start = offer(pll, &ctx, &ice);
+        let cell = start
+            .parameters
+            .iter()
+            .find(|p| p.id == "pll_cell")
+            .unwrap();
+        assert_eq!(cell.default, serde_json::json!("pad"));
+        let core = BTreeMap::from([("pll_cell".to_string(), serde_json::json!("core"))]);
+        let out = run(pll, &ctx, &ice, &core).unwrap();
         assert!(out.text.contains("SB_PLL40_CORE"), "{}", out.text);
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-        assert!(
-            out.results
-                .iter()
-                .any(|r| r.id == "pll_input" && r.value == "Clock network")
-        );
     }
 
+    /// A parameter its shown_when hides is left out of what the script
+    /// gets and of the marks, so the script uses its own value. No Wizard
+    /// uses shown_when today: this test gives the PLL's simulation one.
     #[test]
     fn hidden_parameters_are_left_out() {
         let all = load(&crate::catalog::test_copy_folder()).unwrap();
-        let pll = all.get("pll").unwrap();
+        let mut pll = all.get("pll").unwrap().clone();
+        for p in pll.def.parameters.iter_mut() {
+            if p.id == "simulation" {
+                p.shown_when = BTreeMap::from([("code".to_string(), vec!["module".to_string()])]);
+            }
+        }
         let ice = icesugar();
         let ctx = context(&ice, &["35".to_string()]);
-        let net = pll
-            .def
-            .parameters
-            .iter()
-            .find(|p| p.id == "input_net")
-            .unwrap();
-        assert_eq!(
-            serde_json::to_value(net).unwrap()["shown_when"],
-            serde_json::json!({ "code": ["snippet"] })
+        let given = |code: &str| {
+            BTreeMap::from([
+                ("code".to_string(), serde_json::json!(code)),
+                ("simulation".to_string(), serde_json::json!("exact")),
+            ])
+        };
+        let out = run(&pll, &ctx, &ice, &given("snippet")).unwrap();
+        assert!(!out.text.contains("\"simulation\""), "{}", out.text);
+        assert!(out.text.contains("the PLL is bypassed"), "{}", out.text);
+        let out = run(&pll, &ctx, &ice, &given("module")).unwrap();
+        assert!(
+            out.text.contains("\"simulation\": \"exact\""),
+            "{}",
+            out.text
         );
-        let given = BTreeMap::from([
-            ("code".to_string(), serde_json::json!("module")),
-            ("input_net".to_string(), serde_json::json!("clk_a")),
-            ("output_net".to_string(), serde_json::json!("clk_b")),
-        ]);
-        let out = run(pll, &ctx, &ice, &given).unwrap();
-        let both = format!("{}{}", out.text, out.instantiation.unwrap_or_default());
-        assert!(!both.contains("clk_a") && !both.contains("clk_b"), "{both}");
-        assert!(!out.text.contains("input_net"), "{}", out.text);
-        assert!(both.contains(".clk_out(clk_pll)"), "{both}");
     }
 
     /// Each Wizard's tests.json, the catalog's own tests (its
