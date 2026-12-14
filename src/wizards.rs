@@ -183,6 +183,10 @@ impl Wizard {
     pub fn group(&self) -> &str {
         &self.def.group
     }
+    /// Its parameters, as wizard.json gives them (for every family).
+    pub fn parameters(&self) -> &[Parameter] {
+        &self.def.parameters
+    }
     /// The version of its parameters, as wizard_code writes it.
     pub fn version(&self) -> u32 {
         self.def.version

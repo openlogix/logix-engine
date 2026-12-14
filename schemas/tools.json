@@ -3429,6 +3429,299 @@
     }
   },
   {
+    "name": "edit_wizards_file",
+    "description": "Lists and edits a project's Wizards file: one Verilog file (such as wizards.v) holding the project's Wizard modules, each the marked block run_wizard makes. The file builds as it is. A module can be off: it stays in the file, with its values, between an `ifdef on a macro nothing defines and an `endif, so it isn't built; at most one module of a name is on, so a user can keep two PLLs, say, and switch between them. Give the file's text (empty for a new file) and an operation: list; add (block: run_wizard's text, added on); replace (index, block: run_wizard's text, such as the module's Wizard run again with new values); set_on (index, on); duplicate (index: a copy, off, right after it); delete (index). Turning a module on turns off the others of its name (turned_off). It returns the new text, for the host to write, and the modules: each one's index, on, module name, Wizard and values (find_wizard_code's fields), group, values and a summary for people, and its ports. Its instantiation comes from run_wizard with the module's values. It writes no files.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "EditWizardsFileInput",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The Wizards file's text: empty for a new file.",
+          "type": "string"
+        },
+        "operation": {
+          "description": "What to do: list, add, replace, set_on, duplicate or delete.",
+          "$ref": "#/$defs/Operation"
+        },
+        "index": {
+          "description": "The module to change, by its index in the latest list (from 0):\nfor replace, set_on, duplicate and delete.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null,
+          "minimum": 0
+        },
+        "on": {
+          "description": "For set_on: true to turn the module on (turning off the others of\nits name), false to turn it off.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "block": {
+          "description": "For add and replace: run_wizard's text, exactly one marked block.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "operation"
+      ],
+      "$defs": {
+        "Operation": {
+          "description": "What to do to the file.",
+          "oneOf": [
+            {
+              "description": "Only list its modules; the text comes back unchanged.",
+              "type": "string",
+              "const": "list"
+            },
+            {
+              "description": "Add block (run_wizard's text) at the end, on: other modules of its\nname are turned off.",
+              "type": "string",
+              "const": "add"
+            },
+            {
+              "description": "Replace the module at index with block (run_wizard's text, such as\nthe same Wizard run again with new values). It stays on or off; if\nit's on and its name changes, other modules of the new name are\nturned off.",
+              "type": "string",
+              "const": "replace"
+            },
+            {
+              "description": "Turn the module at index on (on: true; other modules of its name are\nturned off) or off (on: false).",
+              "type": "string",
+              "const": "set_on"
+            },
+            {
+              "description": "Copy the module at index right after it, off, so the user can change\nthe copy and switch between the two.",
+              "type": "string",
+              "const": "duplicate"
+            },
+            {
+              "description": "Delete the module at index.",
+              "type": "string",
+              "const": "delete"
+            }
+          ]
+        }
+      }
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Edited",
+      "description": "The result of an edit.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The file's new text (the same text for list).",
+          "type": "string"
+        },
+        "modules": {
+          "description": "Its modules, in the file's order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Module"
+          }
+        },
+        "turned_off": {
+          "description": "The modules the edit turned off because another one of their name\nwas turned on, by their new index.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "text",
+        "modules"
+      ],
+      "$defs": {
+        "Module": {
+          "description": "One of the file's modules.",
+          "type": "object",
+          "properties": {
+            "index": {
+              "description": "Its place in the file, counted from 0: the index the next edit\ntakes. Every edit can change the indexes, so use the latest list.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "on": {
+              "description": "False when it's off: in the file but not built.",
+              "type": "boolean"
+            },
+            "module_name": {
+              "description": "The Verilog module its code makes, such as pll: its module_name\nvalue, or the code's module line.",
+              "type": "string"
+            },
+            "code": {
+              "description": "The Wizard and its values: find_wizard_code's fields for the block\n(first_line and last_line are its begin and end lines, without the\nlines that turn it off). Edit it with run_wizard and the replace\noperation.",
+              "$ref": "#/$defs/WizardCode"
+            },
+            "group": {
+              "description": "The Wizard's group, such as clocks (get_wizards' groups); empty\nwhen the catalog has no such Wizard.",
+              "type": "string"
+            },
+            "values": {
+              "description": "Its values for people, in the Wizard's order: each parameter's\nlabel and its value as text, with its unit or choice label.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ModuleValue"
+              }
+            },
+            "summary": {
+              "description": "One line with the values that matter most, such as \"Output\nfrequency: 48 MHz, Input frequency: 12 MHz\": every value but the\nmodule's name.",
+              "type": "string"
+            },
+            "ports": {
+              "description": "The module's ports, read from its code.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Port"
+              }
+            }
+          },
+          "required": [
+            "index",
+            "on",
+            "module_name",
+            "code",
+            "group",
+            "values",
+            "summary",
+            "ports"
+          ]
+        },
+        "WizardCode": {
+          "description": "One Wizard's code found in a text.",
+          "type": "object",
+          "properties": {
+            "wizard": {
+              "description": "The Wizard's ID, such as pll: run_wizard's wizard. Empty when its\nvalues can't be read (problem).",
+              "type": "string"
+            },
+            "name": {
+              "description": "The Wizard's name for people, such as PLL Wizard: the catalog's\nname for its ID, or \"Wizard\" when the catalog has none.",
+              "type": "string"
+            },
+            "version": {
+              "description": "The version of the Wizard's parameters the code was made with\n(get_wizards gives the current one).",
+              "type": "integer",
+              "minimum": 0
+            },
+            "parameters": {
+              "description": "The parameters' values the code was made with, by ID, for\nrun_wizard.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "first_line": {
+              "description": "Its begin line, counted from 1.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "last_line": {
+              "description": "Its end line, counted from 1: replace first_line to last_line,\nboth included, with run_wizard's text to make it again.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "indent": {
+              "description": "The spaces or tabs before the begin line: put them before each\nline of the new text so it lines up as the old one did.",
+              "type": "string"
+            },
+            "edited": {
+              "description": "True when the code was changed after the Wizard made it (its\nchecksum doesn't match, or its end line has none it can read):\nmaking it again loses those changes, so ask first.",
+              "type": "boolean"
+            },
+            "problem": {
+              "description": "Why the block can't be opened in its Wizard, such as values that\naren't JSON or a missing end line. The other fields are then only\nwhat could be read.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "wizard",
+            "name",
+            "version",
+            "parameters",
+            "first_line",
+            "last_line",
+            "indent",
+            "edited"
+          ]
+        },
+        "ModuleValue": {
+          "description": "One of a module's values, for people.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "The parameter's ID, such as output_mhz.",
+              "type": "string"
+            },
+            "label": {
+              "description": "Its label, such as Output frequency (the ID when the catalog has\nno such parameter).",
+              "type": "string"
+            },
+            "text": {
+              "description": "The value as text, such as 48 MHz or the choice's label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "text"
+          ]
+        },
+        "Port": {
+          "description": "One port of a module.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            },
+            "direction": {
+              "description": "input, output or inout.",
+              "type": "string"
+            },
+            "width": {
+              "description": "Its width in bits, from its range (1 without one, 0 when the range\nisn't plain numbers).",
+              "type": "integer",
+              "minimum": 0
+            },
+            "range": {
+              "description": "Its range as written, such as [7:0]; empty without one.",
+              "type": "string"
+            },
+            "comment": {
+              "description": "The comment after it, such as \"1 while pressed\"; empty without one.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "direction",
+            "width"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "lint",
     "description": "Checks Verilog and SystemVerilog sources for errors and likely mistakes with Verilator, without building. It is much faster than build and finds problems synthesis accepts, such as width mismatches. List the design files and, optionally, the testbenches; the engine doesn't search for them. The board selects the FPGA's primitive models, so designs that use them lint cleanly. Problems found are the result, not an error: passed is false and diagnostics lists each problem at file and line, with Verilator's warning code at the end of the text, which a /* verilator lint_off CODE */ comment can silence. The first call may download the toolchain package first, which takes a few minutes. Writes nothing.",
     "inputSchema": {

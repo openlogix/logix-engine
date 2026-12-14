@@ -1356,11 +1356,11 @@ Output (shortened):
 
 ### Wizard code
 
-So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` is always between two marker lines, with the values it was made with, as JSON in comments, after the first. A host finds them with `find_wizard_code`, fills the Wizard's form with the values, runs it again with what the user changes, and puts the new text in place of the old lines (Logix IDE: right-click it, Edit Wizard Code).
+So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` is always between two marker lines, with the values it was made with, as JSON in comments, after the first. A host finds them with `find_wizard_code`, fills the Wizard's form with the values, runs it again with what the user changes, and puts the new text in place of the old lines (Logix IDE: its Wizards page, or right-click a block in another file, Edit Wizard Code). A project can keep all its Wizard modules in one file, edited with `edit_wizards_file`.
 
 ```verilog
 // ---- Begin Open Logix Wizard ----
-// To change this code, edit it with its Wizard (Logix IDE: right-click it, Edit Wizard Code).
+// To change this code, open it in its Wizard again, with the values above.
 // {
 //   "wizard": "pll",
 //   "version": 4,
@@ -1426,6 +1426,72 @@ Output:
       "last_line": 45,
       "indent": "",
       "edited": false
+    }
+  ]
+}
+```
+
+### edit_wizards_file tool
+
+Lists and edits a project's **Wizards file**: one Verilog file (Logix IDE's is `wizards.v`) that holds every Wizard module of a project, each as the marked block `run_wizard` makes (Wizard code, above). The file is valid Verilog and builds as it is, so a build, a lint or an AI agent needs nothing else to use it. It takes the file's text and gives the new text back: it writes no files and needs no board, so the host writes the file where its project model says.
+
+A module can be **off**: it stays in the file, with its values, but isn't built. Its block is then between two lines outside its marks, so its checksum doesn't change:
+
+```verilog
+`ifdef OPEN_LOGIX_WIZARD_OFF  // Off: this module isn't built.
+// ---- Begin Open Logix Wizard ----
+...
+// ---- End Open Logix Wizard (#3f9a) ----
+`endif  // OPEN_LOGIX_WIZARD_OFF
+```
+
+Nothing defines `OPEN_LOGIX_WIZARD_OFF`, so the module is left out; a Wizard's own `` `ifdef `` lines nest inside. At most one module of a name is on, so a user can keep several, such as two PLLs, and switch between them: turning one on turns the others of its name off. Nothing warns when every module of a name is off: the build says the module is missing.
+
+**Table 69.** edit_wizards_file tool inputs
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `text` | string | Yes | The Wizards file's text: empty for a new file |
+| `operation` | string | Yes | What to do: `list` (the text comes back unchanged); `add` (`block` at the end, on, with a header comment when the file is new); `replace` (the module at `index` by `block`, such as its Wizard run again with new values; it stays on or off); `set_on` (the module at `index` on or off, by `on`); `duplicate` (a copy of the module at `index`, off, right after it, for the user to change and switch to); `delete` (the module at `index`) |
+| `index` | integer | For `replace`, `set_on`, `duplicate`, `delete` | The module's `index` in the latest list, from 0. Every edit can change the indexes |
+| `on` | boolean | For `set_on` | True to turn the module on (and the others of its name off), false to turn it off |
+| `block` | string | For `add`, `replace` | `run_wizard`'s `text`: exactly one marked block |
+
+**Table 70.** edit_wizards_file tool outputs
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `text` | string | The file's new text, for the host to write |
+| `modules` | list of objects | The file's modules, in its order. Each has `index`; `on`; `module_name` (the Verilog module it makes: its `module_name` value, or its `module` line); `code` (`find_wizard_code`'s fields for its block: `wizard`, `name`, `version`, `parameters`, `first_line`, `last_line`, `indent`, `edited`, `problem`; the lines are its marks', without the off lines); `group` (its Wizard's group, empty when the catalog doesn't have it); `values` (its values for people, each `id`, `label` and `text`, such as `48 MHz` or a choice's label); `summary` (one line of every value but the module's name); and `ports`, read from its code (each `name`, `direction`, `width` in bits, 0 when its range isn't plain numbers, `range` such as `[7:0]` and the `comment` after it) |
+| `turned_off` | list of integers | The modules this edit turned off because another one of their name was turned on, by their new `index`; absent when none |
+
+To change a module's values: call `run_wizard` with its `code.wizard` and `code.parameters`, changed as the user wants, on the project's board, then `replace` with the new `text`. Its instantiation also comes from `run_wizard` with its values, which knows the board's nets (such as a flash's pins), so this tool gives none.
+
+**Errors:** an operation without what it needs (`index`, `on` or `block`), an `index` past the file's modules, or a `block` with no Wizard code, more than one block or a block that can't be read. Text outside the blocks is kept as it is.
+
+**Example**
+
+Input:
+
+```json
+{ "text": "", "operation": "add", "block": "// ---- Begin Open Logix Wizard ----\n...\n// ---- End Open Logix Wizard (#3f9a) ----\n" }
+```
+
+Output (shortened):
+
+```json
+{
+  "text": "// This project's Wizard modules, each made by its Wizard (Open Logix Wizards).\n...",
+  "modules": [
+    {
+      "index": 0,
+      "on": true,
+      "module_name": "pll",
+      "code": { "wizard": "pll", "name": "PLL Wizard", "version": 4, "parameters": { "input_mhz": 12, "output_mhz": 48, "module_name": "pll", "pll_cell": "SB_PLL40_PAD", "simulation": "bypass" }, "first_line": 4, "last_line": 52, "indent": "", "edited": false },
+      "group": "clocks",
+      "values": [ { "id": "input_mhz", "label": "Input", "text": "12 MHz" }, { "id": "output_mhz", "label": "Output", "text": "48 MHz" }, "..." ],
+      "summary": "Input: 12 MHz, Output: 48 MHz, PLL cell: SB_PLL40_PAD, In simulation: Pass the input clock through",
+      "ports": [ { "name": "clk_in", "direction": "input", "width": 1, "comment": "12 MHz" }, { "name": "clk_out", "direction": "output", "width": 1, "comment": "48 MHz" }, { "name": "locked", "direction": "output", "width": 1 } ]
     }
   ]
 }
