@@ -990,7 +990,7 @@ mod tests {
         let found = crate::wizard_code::find(&format!("module top;\n{}endmodule\n", out.text));
         assert_eq!(found.len(), 1, "{}", out.text);
         let b = &found[0];
-        assert_eq!((b.wizard.as_str(), b.version, b.edited), ("pll", 1, false));
+        assert_eq!((b.wizard.as_str(), b.version, b.edited), ("pll", 2, false));
         assert_eq!(b.problem, None);
         assert_eq!(b.first_line, 2);
         assert_eq!(b.last_line, out.text.lines().count() + 1);
@@ -1041,21 +1041,21 @@ mod tests {
         let mut pll = all.get("pll").unwrap().clone();
         for p in pll.def.parameters.iter_mut() {
             if p.id == "simulation" {
-                p.shown_when = BTreeMap::from([("code".to_string(), vec!["module".to_string()])]);
+                p.shown_when = BTreeMap::from([("pll_cell".to_string(), vec!["core".to_string()])]);
             }
         }
         let ice = icesugar();
         let ctx = ctx(&ice, vec![pll_pad("35")]);
-        let given = |code: &str| {
+        let given = |cell: &str| {
             BTreeMap::from([
-                ("code".to_string(), serde_json::json!(code)),
+                ("pll_cell".to_string(), serde_json::json!(cell)),
                 ("simulation".to_string(), serde_json::json!("exact")),
             ])
         };
-        let out = run(&pll, &ctx, &ice, &given("snippet")).unwrap();
+        let out = run(&pll, &ctx, &ice, &given("pad")).unwrap();
         assert!(!out.text.contains("\"simulation\""), "{}", out.text);
         assert!(out.text.contains("the PLL is bypassed"), "{}", out.text);
-        let out = run(&pll, &ctx, &ice, &given("module")).unwrap();
+        let out = run(&pll, &ctx, &ice, &given("core")).unwrap();
         assert!(
             out.text.contains("\"simulation\": \"exact\""),
             "{}",

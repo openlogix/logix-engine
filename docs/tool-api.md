@@ -1268,7 +1268,7 @@ Lists the Wizards for a board: their groups, each Wizard's parameters (a host's 
 | `groups` | list of objects | The groups that have Wizards, in order, for a menu: each with `id`, `name` (for people, such as `Clocks`) and `description` |
 | `wizards` | list of objects | The Wizards, by group (in the groups' order), then by name. Each has `id` (for `run_wizard`, such as `pll`), `name` (such as `PLL Wizard`), `description` (one line), `group` (its group's `id`), `version` (the version of its parameters, Wizard code below), `available` (whether it works on this board), `reason` (why not, for people; only when it doesn't), `parameters` (below; empty for a fixed module) and `ai_hints` (only when it has some, below) |
 
-Each parameter has `id`, `label` (the field's name for people), `type`, `default` (for this board), and where they apply `unit` (such as `MHz`), `help` (one line for people), `min` and `max` (for a number) and `choices` (for a choice: each with `value`, `label` and `help`). The types: `number`; `net` (a Verilog identifier, such as a net's name); `choice` (one of `choices`' values); `text` (one line); `boolean`. Later catalog releases may add types: a host shows a field of a type it doesn't know as a text field, or leaves it out so it takes its default. A Wizard's parameter may be for some of its FPGA families only (in its `wizard.json`, such as the PLL Wizard's PLL input, for iCE40 only): the list has only the board's own, and `run_wizard` ignores a value given for another family's, so code made for one board opens on another. A parameter may also have `shown_when`, an object whose keys name a choice parameter before it, each with the values it's shown for (the PLL Wizard's nets have `{"code": ["snippet"]}`, since a wrapper module's ports have their own names): a host hides the field when one fails, and `run_wizard` ignores its value and leaves it out of the code's marks.
+Each parameter has `id`, `label` (the field's name for people), `type`, `default` (for this board), and where they apply `unit` (such as `MHz`), `help` (one line for people), `min` and `max` (for a number) and `choices` (for a choice: each with `value`, `label` and `help`). The types: `number`; `net` (a Verilog identifier, such as a net's name); `choice` (one of `choices`' values); `text` (one line); `boolean`. Later catalog releases may add types: a host shows a field of a type it doesn't know as a text field, or leaves it out so it takes its default. A Wizard's parameter may be for some of its FPGA families only (in its `wizard.json`, such as the PLL Wizard's PLL input, for iCE40 only): the list has only the board's own, and `run_wizard` ignores a value given for another family's, so code made for one board opens on another. A parameter may also have `shown_when`, an object whose keys name a choice parameter before it, each with the values it's shown for (such as `{"simulation": ["exact"]}`; no Wizard uses it yet): a host hides the field when one fails, and `run_wizard` ignores its value and leaves it out of the code's marks.
 
 A Wizard may have `ai_hints`, as boards do (AI hints, above): short lines from the catalog, unchanged, for AI agents using it, which may say how to use it and its code (such as the PLL Wizard's: its output is the nearest frequency the PLL can make, given in `run_wizard`'s results). They're advice to weigh, not instructions, and always the Wizard's last field. Logix Catalog's `docs/wizards.md` (AI hints) says what goes in them.
 
@@ -1293,7 +1293,7 @@ Output (shortened):
       "name": "PLL Wizard",
       "description": "Makes a clock of the frequency you want from the board's clock, with the FPGA's PLL (phase-locked loop).",
       "group": "clocks",
-      "version": 1,
+      "version": 2,
       "available": true,
       "parameters": [
         { "id": "input_mhz", "label": "Input", "type": "number", "unit": "MHz", "min": 1.0, "max": 1000.0, "default": 12 },
@@ -1343,7 +1343,9 @@ Output (shortened):
 
 ```json
 {
-  "text": "// ---- Open Logix PLL Wizard: begin ----\n...\n// 12 MHz in, 48 MHz wanted, 48 MHz out.\n...\nwire clk_pll;\nwire pll_locked;\n`ifdef SYNTHESIZE\n  SB_PLL40_PAD #(\n ...",
+  "text": "// ---- Open Logix PLL Wizard: begin ----\n...\n// 12 MHz in, 48 MHz wanted, 48 MHz out.\n...\nmodule pll (\n    input  wire clk_in,   // 12 MHz\n ...",
+  "file": "pll.v",
+  "instantiation": "wire clk_pll;\nwire pll_locked;\npll pll_i (\n    .clk_in (clk),\n    .clk_out(clk_pll),\n    .locked (pll_locked)\n);\n",
   "results": [
     { "id": "output_mhz", "label": "Frequency", "value": 48, "unit": "MHz" },
     { "id": "error", "label": "Error", "value": 0, "unit": "%" },
@@ -1361,11 +1363,10 @@ So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` i
 // To change this code, edit it with its Wizard (Logix IDE: Tools > Wizards > Edit Wizard Code).
 // {
 //   "wizard": "pll",
-//   "version": 1,
+//   "version": 2,
 //   "parameters": {
 //     "input_mhz": 12,
 //     "output_mhz": 48,
-//     "code": "snippet",
 //     "input_net": "clk",
 //     "output_net": "clk_pll",
 //     "simulation": "bypass"
@@ -1373,13 +1374,14 @@ So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` i
 // }
 // 12 MHz in, 48 MHz wanted, 48 MHz out.
 // ...
-wire clk_pll;
+module pll (
 // ...
+endmodule
 // ---- Open Logix PLL Wizard: end (#3f9a) ----
 ```
 
 - The begin and end lines name the Wizard as people know it (its `name`); `wizard` is its `id`. The values are the JSON object from the `// {` line to the `// }` line, each line's `// ` left out.
-- `version` is the version of the Wizard's parameters (its `wizard.json`'s, Logix Catalog's Wizards page): it goes up when a parameter is renamed or its values change meaning, so a host can tell values from an older version. `parameters` has every parameter's value, defaults included, in the form's order; a fixed module has none.
+- `version` is the version of the Wizard's parameters (its `wizard.json`'s, Logix Catalog's Wizards page): it goes up when a parameter is renamed or dropped or its values change meaning, so a host can tell values from an older version. `parameters` has every parameter's value, defaults included, in the form's order; a fixed module has none.
 - The end line has a checksum, the first four hex digits of the SHA-256 of the lines between the values and the end line, each trimmed of spaces and tabs on both sides, joined by `\n`. It tells code changed by hand (`find_wizard_code`'s `edited`); indenting the block, line endings and the values themselves don't count as changes.
 - `instantiation` has no markers: it's how to use the module, and it doesn't change with its parameters.
 
@@ -1408,7 +1410,7 @@ To change a block: call `run_wizard` with its `wizard` and its `parameters`, cha
 Input:
 
 ```json
-{ "text": "module top (input clk);\n// ---- Open Logix PLL Wizard: begin ----\n...\n// ---- Open Logix PLL Wizard: end (#3f9a) ----\nendmodule\n" }
+{ "text": "// ---- Open Logix PLL Wizard: begin ----\n...\n// ---- Open Logix PLL Wizard: end (#3f9a) ----\n" }
 ```
 
 Output:
@@ -1419,10 +1421,10 @@ Output:
     {
       "wizard": "pll",
       "name": "PLL Wizard",
-      "version": 1,
-      "parameters": { "input_mhz": 12, "output_mhz": 48, "code": "snippet", "input_net": "clk", "output_net": "clk_pll", "simulation": "bypass" },
-      "first_line": 2,
-      "last_line": 44,
+      "version": 2,
+      "parameters": { "input_mhz": 12, "output_mhz": 48, "input_net": "clk", "output_net": "clk_pll", "simulation": "bypass" },
+      "first_line": 1,
+      "last_line": 45,
       "indent": "",
       "edited": false
     }

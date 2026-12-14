@@ -91,6 +91,17 @@
         "$ref": "#/$defs/Parameter"
       },
       "description": "What the user chooses, in the form's order. Only with a script."
+    },
+    "ai_hints": {
+      "type": "array",
+      "description": "Hints for AI agents, and people, using the Wizard: what its fields and help can't say, such as how its code fits a design. One line each, at most 90 characters. Always the last field.",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 90,
+        "pattern": "^[^\\n\\r]*$"
+      },
+      "minItems": 1
     }
   },
   "required": [
@@ -219,7 +230,7 @@
               "type": "string"
             }
           },
-          "description": "When it's in the form: each key names a choice parameter listed before it, with the values it's shown for (such as {\"code\": [\"snippet\"]}). Hosts hide it otherwise, and Logix Engine leaves its value out of what the script gets and of the code's marks."
+          "description": "When it's in the form: each key names a choice parameter listed before it, with the values it's shown for (such as {\"simulation\": [\"exact\"]}). Hosts hide it otherwise, and Logix Engine leaves its value out of what the script gets and of the code's marks."
         }
       },
       "required": [

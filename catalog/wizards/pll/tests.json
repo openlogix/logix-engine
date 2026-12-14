@@ -16,7 +16,7 @@
           ".FILTER_RANGE    (3'd1)",
           ".PACKAGEPIN",
           ".EXTFEEDBACK     ()",
-          "assign clk_pll = clk;"
+          "assign clk_out = clk_in;"
         ],
         "lacks": ["Default parameters", "FEEDBACK_PATH"]
       }
@@ -72,30 +72,25 @@
       "parameters": {"output_mhz": 48, "input_net": "clk_ext"},
       "expect": {
         "results": {"output_mhz": 48},
-        "contains": ["SB_PLL40_PAD #(", ".PACKAGEPIN      (clk_ext)"],
+        "contains": ["SB_PLL40_PAD #(", ".PACKAGEPIN      (clk_in)", ".clk_in (clk_ext)"],
         "lacks": ["Warning"]
       }
     },
     {
-      "name": "iCE40, a module of its own: the lines that use it name the form's nets",
+      "name": "iCE40, the lines that use the module name the form's nets",
       "board": "icesugar-1-5",
       "fpga_pins": [{"pin": "35", "function": "GBIN/PLL_PAD"}],
-      "parameters": {
-        "output_mhz": 48,
-        "code": "module",
-        "input_net": "clk_a",
-        "output_net": "clk_b"
-      },
+      "parameters": {"output_mhz": 48, "input_net": "clk_a", "output_net": "clk_b"},
       "expect": {
         "results": {"output_mhz": 48},
         "contains": ["module pll", ".clk_in (clk_a)", ".clk_out(clk_b)"]
       }
     },
     {
-      "name": "iCE40, a module of its own, exact in simulation",
+      "name": "iCE40, exact in simulation",
       "board": "icesugar-1-5",
       "fpga_pins": [{"pin": "35", "function": "GBIN/PLL_PAD"}],
-      "parameters": {"output_mhz": 30, "code": "module", "simulation": "exact"},
+      "parameters": {"output_mhz": 30, "simulation": "exact"},
       "expect": {
         "results": {"output_mhz": 30},
         "contains": [
@@ -198,9 +193,9 @@
       }
     },
     {
-      "name": "GW1N-9C, a module of its own, as gowin_pll",
+      "name": "GW1N-9C, as gowin_pll",
       "board": "sipeed-tang-nano-9k",
-      "parameters": {"output_mhz": 48, "code": "module"},
+      "parameters": {"output_mhz": 48},
       "expect": {
         "results": {"output_mhz": 48},
         "contains": ["module pll", ".IDIV_SEL  (8)", ".FBDIV_SEL (15)", ".ODIV_SEL  (16)"],
@@ -259,9 +254,9 @@
       }
     },
     {
-      "name": "Artix-7, an inexact output, a module of its own, exact in simulation",
+      "name": "Artix-7, an inexact output, exact in simulation",
       "board": "alchitry-au",
-      "parameters": {"output_mhz": 148.5, "code": "module", "simulation": "exact"},
+      "parameters": {"output_mhz": 148.5, "simulation": "exact"},
       "expect": {
         "results": {"output_mhz": 148.571429},
         "contains": [

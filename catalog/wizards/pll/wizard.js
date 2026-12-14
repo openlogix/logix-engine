@@ -485,7 +485,6 @@ function run(parameters, context) {
   var inp = String(parameters.input_net);
   var out = String(parameters.output_net);
   var sim = parameters.simulation || "bypass";
-  var code = parameters.code || "snippet";
   if (!(fin > 0)) return { error: "The input frequency must be a number above 0 MHz." };
   if (!(fout > 0)) return { error: "The output frequency must be a number above 0 MHz." };
   if (!NET.test(inp)) return { error: "The input net, " + inp + ", isn't a Verilog name." };
@@ -503,10 +502,11 @@ function run(parameters, context) {
       fmt(fin, 6) + " MHz is outside that range.\nSelect an input frequency between " + range.min + " and " + range.max + " MHz." };
   }
 
-  var module = code === "module";
-  var cin = module ? "clk_in" : inp;
-  var cout = module ? "clk_out" : out;
-  var clocked = module ? "locked" : "pll_locked";
+  // The code is always a module of its own, pll.v, with these ports; the
+  // instantiation names the user's nets.
+  var cin = "clk_in";
+  var cout = "clk_out";
+  var clocked = "locked";
   var indent = "  ";
   var inner = sim === "none" ? indent : indent + "  ";
 
@@ -593,40 +593,29 @@ function run(parameters, context) {
     body = ["`ifdef SYNTHESIZE"].concat(made.cell).concat(["`else"]).concat(simLines(indent + "  ")).concat(["`endif"]);
   }
 
-  var text, instantiation = null, file = null;
-  if (module) {
-    file = "pll.v";
-    var lines = [];
-    if (sim === "exact") lines.push("`timescale 1ns / 1ps", "");
-    lines = lines.concat(header);
-    lines.push("module pll (");
-    lines.push("    input  wire clk_in,   // " + fmt(fin, 6) + " MHz");
-    lines.push("    output wire clk_out,  // " + fmt(s.out, 6) + " MHz");
-    lines.push("    output wire locked");
-    lines.push(");");
-    lines = lines.concat(body);
-    lines.push("endmodule");
-    text = lines.join("\n") + "\n";
-    instantiation = [
-      "wire " + out + ";",
-      "wire pll_locked;",
-      "pll pll_i (",
-      "    .clk_in (" + inp + "),",
-      "    .clk_out(" + out + "),",
-      "    .locked (pll_locked)",
-      ");"
-    ].join("\n") + "\n";
-  } else {
-    var snippet = header.slice();
-    snippet.push("wire " + out + ";", "wire pll_locked;");
-    // A snippet sits inside a module: indent the cell's lines one level less.
-    body.forEach(function (l) { snippet.push(l.indexOf(indent) === 0 ? l.substring(indent.length) : l); });
-    text = snippet.join("\n") + "\n";
-  }
+  var file = "pll.v";
+  var lines = [];
+  if (sim === "exact") lines.push("`timescale 1ns / 1ps", "");
+  lines = lines.concat(header);
+  lines.push("module pll (");
+  lines.push("    input  wire clk_in,   // " + fmt(fin, 6) + " MHz");
+  lines.push("    output wire clk_out,  // " + fmt(s.out, 6) + " MHz");
+  lines.push("    output wire locked");
+  lines.push(");");
+  lines = lines.concat(body);
+  lines.push("endmodule");
+  var text = lines.join("\n") + "\n";
+  var instantiation = [
+    "wire " + out + ";",
+    "wire pll_locked;",
+    "pll pll_i (",
+    "    .clk_in (" + inp + "),",
+    "    .clk_out(" + out + "),",
+    "    .locked (pll_locked)",
+    ");"
+  ].join("\n") + "\n";
 
-  var result = { text: text, results: results };
-  if (file) result.file = file;
-  if (instantiation) result.instantiation = instantiation;
+  var result = { text: text, file: file, instantiation: instantiation, results: results };
   if (warnings.length) result.warnings = warnings;
   return result;
 }
