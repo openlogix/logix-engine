@@ -65,7 +65,7 @@
       "choices": [
         {
           "value": "bypass",
-          "label": "Pass the input clock through",
+          "label": "Pass through",
           "help": "The output clock is the input clock, and the PLL is locked from the start."
         },
         {

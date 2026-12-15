@@ -98,7 +98,7 @@ pub struct Module {
     /// label and its value as text, with its unit or choice label.
     pub values: Vec<ModuleValue>,
     /// Its values in one short line, as the Wizard's summary says, such
-    /// as "12 MHz → 48 MHz, SB_PLL40_PAD, Pass the input clock through";
+    /// as "12 MHz → 48 MHz, SB_PLL40_PAD, Pass through";
     /// for a Wizard without one, every value but the module's name, each
     /// with its label, such as "Width: 8, Depth: 16".
     pub summary: String,
@@ -666,7 +666,7 @@ mod tests {
         assert_eq!(m.module_name, "pll");
         assert!(
             m.summary
-                .starts_with("12 MHz → 48 MHz, SB_PLL40_PAD, Pass the input clock through"),
+                .starts_with("12 MHz → 48 MHz, SB_PLL40_PAD, Pass through"),
             "{}",
             m.summary
         );
