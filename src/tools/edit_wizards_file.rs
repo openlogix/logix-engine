@@ -16,7 +16,7 @@ pub struct EditWizardsFile;
 impl EngineTool for EditWizardsFile {
     const NAME: &'static str = "edit_wizards_file";
     const DESCRIPTION: &'static str = "Lists and edits a project's Wizards file: one \
-        Verilog file (such as wizards.v) holding the project's Wizard modules, each the \
+        SystemVerilog file (such as wizards.sv) holding the project's Wizard modules, each the \
         marked block run_wizard makes. The file builds as it is. A module can be off: \
         it stays in the file, with its values, between an `ifdef on a macro nothing \
         defines and an `endif, so it isn't built; at most one module of a name is on, \

@@ -1433,7 +1433,7 @@ Output:
 
 ### edit_wizards_file tool
 
-Lists and edits a project's **Wizards file**: one Verilog file (Logix IDE's is `wizards.v`) that holds every Wizard module of a project, each as the marked block `run_wizard` makes (Wizard code, above). The file is valid Verilog and builds as it is, so a build, a lint or an AI agent needs nothing else to use it. It takes the file's text and gives the new text back: it writes no files and needs no board, so the host writes the file where its project model says.
+Lists and edits a project's **Wizards file**: one SystemVerilog file (Logix IDE's is `wizards.sv`) that holds every Wizard module of a project, each as the marked block `run_wizard` makes (Wizard code, above). SystemVerilog, since a Wizard's code may use it, such as the Clock Divider's `DIVISOR`, a parameter with no default that each instantiation must set; the project's other files can stay Verilog. The file is valid SystemVerilog and builds as it is, so a build, a lint or an AI agent needs nothing else to use it. It takes the file's text and gives the new text back: it writes no files and needs no board, so the host writes the file where its project model says.
 
 A module can be **off**: it stays in the file, with its values, but isn't built. Its block is then between two lines outside its marks, so its checksum doesn't change:
 

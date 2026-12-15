@@ -1,11 +1,12 @@
 //! A project's Wizards file (docs/tool-api.md, Wizards, edit_wizards_file):
-//! one Verilog file holding a project's Wizard modules, each as the marked
-//! block run_wizard makes (wizard_code). It's valid Verilog that builds as
-//! it is. A module can be off: its block is then between an `` `ifdef `` on
-//! a macro nothing defines and an `` `endif ``, so it stays in the file,
-//! with its values, but isn't built. That lets a user keep several modules
-//! of the same name (two PLLs, say) and switch between them: at most one
-//! module of a name is on, so turning one on turns the others off.
+//! one SystemVerilog file holding a project's Wizard modules, each as the
+//! marked block run_wizard makes (wizard_code). It's valid SystemVerilog
+//! that builds as it is. A module can be off: its block is then between an
+//! `` `ifdef `` on a macro nothing defines and an `` `endif ``, so it stays
+//! in the file, with its values, but isn't built. That lets a user keep
+//! several modules of the same name (two PLLs, say) and switch between them:
+//! at most one module of a name is on, so turning one on turns the others
+//! off.
 //!
 //! The engine writes no files: edit takes the file's text and gives the new
 //! text back, and the host writes it where its project model says.
