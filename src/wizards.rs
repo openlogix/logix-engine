@@ -580,6 +580,12 @@ pub struct Output {
     /// range.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// The module name the Wizard suggests for these values, such as
+    /// clock_divider_1khz, or the plain name for a generic module whose
+    /// values are Verilog parameters. A host's Module name field follows
+    /// it until people type a name of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module_name: Option<String>,
 }
 
 /// One thing a Wizard worked out.
@@ -641,6 +647,7 @@ pub fn run(
                 instantiation: None,
                 results: Vec::new(),
                 warnings: Vec::new(),
+                module_name: None,
             });
         }
         Source::Script { name, code } => (name, code),
