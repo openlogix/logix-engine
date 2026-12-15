@@ -28,6 +28,7 @@ pub mod serial;
 pub mod simulate;
 pub mod test;
 pub mod uninstall_driver;
+pub mod update_wizard_code;
 
 use std::sync::Arc;
 
@@ -211,6 +212,7 @@ pub fn all_definitions() -> Vec<Tool> {
         definition::<run_wizard::RunWizard>(),
         definition::<find_wizard_code::FindWizardCode>(),
         definition::<edit_wizards_file::EditWizardsFile>(),
+        definition::<update_wizard_code::UpdateWizardCode>(),
         definition::<lint::Lint>(),
         definition::<test::Test>(),
         definition::<simulate::Simulate>(),
@@ -342,6 +344,7 @@ pub async fn call(
     use simulate::Simulate;
     use test::Test;
     use uninstall_driver::UninstallDriver;
+    use update_wizard_code::UpdateWizardCode;
     // Paths named as the request says: in the live output now, in the
     // result below.
     let display = match crate::display_paths::Display::from_arguments(arguments.as_ref()) {
@@ -591,6 +594,16 @@ pub async fn call(
             with_commands(
                 match parse_input::<EditWizardsFile>(arguments) {
                     Ok(input) => edit_wizards_file::run(state, input, call).await,
+                    Err(e) => Err(e),
+                },
+                call,
+            ),
+        ),
+        UpdateWizardCode::NAME => to_call_result(
+            display,
+            with_commands(
+                match parse_input::<UpdateWizardCode>(arguments) {
+                    Ok(input) => update_wizard_code::run(state, input, call).await,
                     Err(e) => Err(e),
                 },
                 call,

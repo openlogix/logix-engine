@@ -3722,6 +3722,229 @@
     }
   },
   {
+    "name": "update_wizard_code",
+    "description": "Makes the Wizard code in a file's text (each block find_wizard_code finds) again for a board, with the Wizard Logix Catalog has now and the values the block was made with, read for the Wizard's current version (its script's upgrade() reads an older version's values). Each block says whether the code would change (outdated: the Wizard now makes other code than the block holds, comments and spacing aside), was changed by hand (edited) or can't be made again (problem). Without update it only checks; with update (block indexes), it returns the text with those blocks made again in place, each in its own values. Making an edited block again loses the hand changes: ask the user first. Use it to bring a project's Wizard code up to date after a newer Logix Catalog, such as the Wizards file's modules. It writes no files.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "UpdateWizardCodeInput",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The file's text, such as the Wizards file's.",
+          "type": "string"
+        },
+        "board": {
+          "description": "The target board's ID, as for build.",
+          "type": "string"
+        },
+        "board_variant": {
+          "description": "The board variant, as for build.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VariantChoice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "custom_boards_folder": {
+          "description": "A folder of custom boards, as for build.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "update": {
+          "description": "The blocks to make again, by index (blocks' index, from 0). Left\nout or empty: only check, and text is the text given.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "board"
+      ],
+      "$defs": {
+        "VariantChoice": {
+          "description": "A board variant in a request: some or all of a selector's values, such\nas {\"memory\": \"ram\"}. The board's first variant with these values is\nused, so {} means its first variant, its default.",
+          "type": "object",
+          "properties": {
+            "connection": {
+              "description": "The connection, such as usb or ft232h. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "memory": {
+              "description": "The memory, flash or ram. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "UpdateWizardCodeOutput",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The text with the blocks in update made again (those with a problem\nare left as they are); the text given when there's nothing to update.",
+          "type": "string"
+        },
+        "blocks": {
+          "description": "Every Wizard's code in the text given, in order, as find_wizard_code\nfinds it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BlockUpdate"
+          }
+        }
+      },
+      "required": [
+        "text",
+        "blocks"
+      ],
+      "$defs": {
+        "BlockUpdate": {
+          "description": "One block of Wizard code, checked or made again.",
+          "type": "object",
+          "properties": {
+            "index": {
+              "description": "Its place among the text's blocks, from 0: update's index.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "code": {
+              "description": "The block as find_wizard_code finds it in the text given (its lines\nare the given text's, not the new one's).",
+              "$ref": "#/$defs/WizardCode"
+            },
+            "current_version": {
+              "description": "The Wizard's current version of its parameters (get_wizards'), when\nthe catalog has the Wizard.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "parameters": {
+              "description": "The block's values for the Wizard's current version, the ones it's\nmade again with: for run_wizard, or a Wizard's form. Absent with a\nproblem.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": true
+            },
+            "outdated": {
+              "description": "True when the Wizard now makes other code than the block holds\n(than its Wizard made, when it was changed by hand since), comments\nand spacing aside: making it again changes it.",
+              "type": "boolean"
+            },
+            "updated": {
+              "description": "True when it was made again in text.",
+              "type": "boolean"
+            },
+            "warnings": {
+              "description": "What making it again warns of, such as a frequency outside a PLL's\nrange (run_wizard's warnings).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "problem": {
+              "description": "Why it can't be made again: code that can't be read, a Wizard the\ncatalog doesn't have or this board can't use, or values the Wizard\nnow refuses. It's then left as it is.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "index",
+            "code",
+            "outdated",
+            "updated"
+          ]
+        },
+        "WizardCode": {
+          "description": "One Wizard's code found in a text.",
+          "type": "object",
+          "properties": {
+            "wizard": {
+              "description": "The Wizard's ID, such as pll: run_wizard's wizard. Empty when its\nvalues can't be read (problem).",
+              "type": "string"
+            },
+            "name": {
+              "description": "The Wizard's name for people, such as PLL Wizard: the catalog's\nname for its ID, or \"Wizard\" when the catalog has none.",
+              "type": "string"
+            },
+            "version": {
+              "description": "The version of the Wizard's parameters the code was made with\n(get_wizards gives the current one).",
+              "type": "integer",
+              "minimum": 0
+            },
+            "parameters": {
+              "description": "The parameters' values the code was made with, by ID, for\nrun_wizard.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "first_line": {
+              "description": "Its begin line, counted from 1.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "last_line": {
+              "description": "Its end line, counted from 1: replace first_line to last_line,\nboth included, with run_wizard's text to make it again.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "indent": {
+              "description": "The spaces or tabs before the begin line: put them before each\nline of the new text so it lines up as the old one did.",
+              "type": "string"
+            },
+            "edited": {
+              "description": "True when the code was changed after the Wizard made it (its\nchecksum doesn't match, or its end line has none it can read):\nmaking it again loses those changes, so ask first.",
+              "type": "boolean"
+            },
+            "problem": {
+              "description": "Why the block can't be opened in its Wizard, such as values that\naren't JSON or a missing end line. The other fields are then only\nwhat could be read.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "wizard",
+            "name",
+            "version",
+            "parameters",
+            "first_line",
+            "last_line",
+            "indent",
+            "edited"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "lint",
     "description": "Checks Verilog and SystemVerilog sources for errors and likely mistakes with Verilator, without building. It is much faster than build and finds problems synthesis accepts, such as width mismatches. List the design files and, optionally, the testbenches; the engine doesn't search for them. The board selects the FPGA's primitive models, so designs that use them lint cleanly. Problems found are the result, not an error: passed is false and diagnostics lists each problem at file and line, with Verilator's warning code at the end of the text, which a /* verilator lint_off CODE */ comment can silence. The first call may download the toolchain package first, which takes a few minutes. Writes nothing.",
     "inputSchema": {
