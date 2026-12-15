@@ -7,12 +7,8 @@
 // prod-channel.jsonc again).
 {
   "$schema": "https://www.openlogix.org/schemas/logix-remote-config-v1.json",
-  // The same as prod-channel.jsonc: the newest engine release on prod.
-  "latest": {
-    "repo": "openlogix/logix-engine",
-    "release": "2026-12-11",
-    "file": "logix-engine-${PLATFORM}-${YYYYMMDD}.tgz"
-  },
+  // No latest: it names a release on this channel, and no engine release is
+  // on dev in assign.jsonc.
   "dependencies": {
     // The FPGA tools: the YosysHQ OSS CAD Suite, openXC7, Verible, elkjs and
     // Logix Viewer.
