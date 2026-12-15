@@ -1237,7 +1237,7 @@ Output (shortened):
 
 A *Wizard* makes Verilog from what the user chooses: a PLL from the input and output frequencies, say, or a fixed module with nothing to choose. Wizards are data in Logix Catalog (its `wizards/` folder and its docs' Wizards page), not engine code, so a new Wizard comes with a catalog release, like a new board, and works with any engine that has these tools. Each Wizard belongs to one group (such as Clocks) for a host's menus, and may work only on some FPGA families or boards, saying why it doesn't on the others.
 
-The engine gives the text and writes no files: a host shows it, copies it, or adds a file to the project the way its own project model does (Logix IDE: Project > Wizards). A Wizard with parameters is a small JavaScript program that the engine runs in a sandbox (QuickJS, with no files, network, time or random numbers, a time limit and a memory limit), so the same parameters on the same board always give the same text.
+The engine gives the text and writes no files: a host shows it, copies it, or adds a file to the project the way its own project model does (Logix IDE: Project > Add Wizard Module). A Wizard with parameters is a small JavaScript program that the engine runs in a sandbox (QuickJS, with no files, network, time or random numbers, a time limit and a memory limit), so the same parameters on the same board always give the same text.
 
 ### Wizard context
 
@@ -1328,6 +1328,7 @@ Runs a Wizard for a board and returns its Verilog. Parameters left out take thei
 | `instantiation` | string | With `file`: the lines that use its module, to paste where it's used |
 | `results` | list of objects | What the Wizard worked out, for people, such as the frequency a PLL really makes: each with `id`, `label`, `value` (a number or a string), where it applies `unit`, and `emphasize: true` when people should notice it, such as a frequency other than the one asked for (hosts show it emphasized) |
 | `warnings` | list of strings | Things the user should know, such as an input clock that isn't on the PLL's own pin |
+| `module_name` | string | Optional: the module name the Wizard suggests for these values, such as `clock_divider_1khz`, or its plain name (`clock_divider`) for a generic module, whose values are Verilog parameters set where it's instantiated. A host's Module name field can follow it until people type a name of their own (Logix IDE does) |
 
 **Errors:** request errors for an unknown Wizard, an unknown parameter, a value that doesn't fit its parameter (out of range, not a Verilog identifier, not one of the choices), a Wizard that doesn't work on this board (with its reason), and a Wizard that can't make what was asked, saying why (such as a frequency the PLL can't reach). An engine error when the Wizard's program fails or runs too long. Setup errors as for `get_wizards`.
 
@@ -1356,7 +1357,7 @@ Output (shortened):
 
 ### Wizard code
 
-So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` is always between two marker lines, with the values it was made with, as JSON in comments, after the first. A host finds them with `find_wizard_code`, fills the Wizard's form with the values, runs it again with what the user changes, and puts the new text in place of the old lines (Logix IDE: its Wizards page, or right-click a block in another file, Edit Wizard Code). A project can keep all its Wizard modules in one file, edited with `edit_wizards_file`.
+So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` is always between two marker lines, with the values it was made with, as JSON in comments, after the first. A host finds them with `find_wizard_code`, fills the Wizard's form with the values, runs it again with what the user changes, and puts the new text in place of the old lines (Logix IDE: Edit on its Wizards page). A project can keep all its Wizard modules in one file, edited with `edit_wizards_file`.
 
 ```verilog
 // ---- Begin Open Logix Wizard ----
