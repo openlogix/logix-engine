@@ -684,9 +684,9 @@ async fn lint_first_joins_its_problems_without_repeats() {
     std::fs::write(
         src.join("main.v"),
         "module main(input CLK, output LED0, output LED1);
+  reg [7:0] count = 0;
   assign LED0 = count[7];
   reg [3:0] nibble = 0;
-  reg [7:0] count = 0;
   always @(posedge CLK) begin count <= count + 1; nibble <= count; end
   assign LED1 = nibble[0];
 endmodule
