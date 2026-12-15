@@ -15,7 +15,7 @@ The Logix Engine is a program, `logix-engine`, that a host runs and talks to. It
 
 1. **Launch.** The host starts the Logix Engine as a child process, with command-line arguments such as `--engine-folder` (see Command line). For an AI agent, this launch command is part of the agent app's MCP server settings.
 2. **Channel.** The host writes requests to the engine's standard input and reads responses from its standard output. Each message is one JSON-RPC 2.0 document on a single line.
-3. **Handshake.** The host sends `initialize`, and the two sides agree on an MCP protocol version (the Logix Engine accepts 2026-07-28 and 2025-11-25). The engine's reply carries its name and version, the website URL, and short instructions for AI agents: what the engine does, that requests are self-contained, the error model, that getting the tools can take minutes and is a step of its own (before the first other call in a session, call `check_updates` with `cached_config_ok` and `check_only`; when `to_download` or `updates` isn't empty, download as a step of its own, telling the user how much, by calling `check_updates` with `cached_config_ok`, then show its `summary` lines), to call `get_wizards` before writing a block a Wizard makes (such as a PLL) and use `run_wizard` rather than writing the cell by hand, keeping its code in the project's Wizards file with `edit_wizards_file`, a short form of the Default project model, where to read about Open Logix frontends' own project models (`https://www.openlogix.org/llms.txt`, the site's guide for AI agents, or the home page if it isn't there; naming no product, so the engine needn't change when a frontend does), and links to this document and Command line on GitHub, so an agent can find the full reference.
+3. **Handshake.** The host sends `initialize`, and the two sides agree on an MCP protocol version (the Logix Engine accepts 2026-07-28 and 2025-11-25). The engine's reply carries its name and version, the website URL, and short instructions for AI agents: what the engine does, that requests are self-contained, the error model, that getting the tools can take minutes and is a step of its own (before the first other call in a session, call `check_updates` with `cached_config_ok` and `check_only`; when `to_download` or `updates` isn't empty, download as a step of its own, telling the user how much, by calling `check_updates` with `cached_config_ok`, then show its `summary` lines), to call `get_wizards` before writing a block a Wizard makes (such as a PLL) and use `run_wizard` rather than writing the cell by hand, keeping its code in the project's Wizards file with `edit_wizards_file` (and `update_wizard_code` to tell which code a newer catalog would make differently, updating it only when the user asks), a short form of the Default project model, where to read about Open Logix frontends' own project models (`https://www.openlogix.org/llms.txt`, the site's guide for AI agents, or the home page if it isn't there; naming no product, so the engine needn't change when a frontend does), and links to this document and Command line on GitHub, so an agent can find the full reference.
 4. **Discovery.** The host calls `tools/list` and gets every tool's name, description, input schema and output schema. An AI agent reads these to decide what to call; an application can rely on this document instead.
 5. **Calls.** The host calls `tools/call` with a tool's name and its arguments as a JSON object. The response carries the tool's result as JSON in `structuredContent`, or an error object when `isError` is true.
 6. **Notifications.** While a tool runs, the engine can send one-way messages that need no reply: progress, and live tool output when the host asks for it. The host can also send a cancel notification to stop a call.
@@ -1400,7 +1400,7 @@ Finds the code Wizards made in a file's text (Wizard code, above). It only reads
 | --- | --- | --- |
 | `blocks` | list of objects | Every Wizard's code in the text, in order; empty when there's none. Each has `wizard` (its `id`, for `run_wizard`), `name` (the Wizard's `name` from the catalog, for people, or `Wizard` when the catalog doesn't have it), `version`, `parameters` (the values, by `id`), `first_line` and `last_line` (the begin and end lines, counted from 1), `indent` (the spaces or tabs before the begin line), `edited` (true when the code changed after the Wizard made it) and, for a block that can't be opened in its Wizard, `problem` (why, for people, such as a missing end line or values that aren't JSON) |
 
-To change a block: call `run_wizard` with its `wizard` and its `parameters`, changed as the user wants, then replace lines `first_line` to `last_line`, both included, with the new `text`, each line led by `indent`. When `edited` is true, ask the user first: the changes made by hand are lost. When the Wizard's current `version` (from `get_wizards`) differs from the block's, use the values whose parameters still exist, with the defaults for the rest, and tell the user to check them. Parameters the Wizard no longer has are left out, since `run_wizard` refuses them.
+To change a block: call `run_wizard` with its `wizard` and its `parameters`, changed as the user wants, then replace lines `first_line` to `last_line`, both included, with the new `text`, each line led by `indent`. When `edited` is true, ask the user first: the changes made by hand are lost. When the Wizard's current `version` (from `get_wizards`) differs from the block's, take the values for the current version from `update_wizard_code` (its block's `parameters`, below), which the Wizard's script converts, and tell the user to check them. To make a block again with the same values, as a newer Logix Catalog's Wizard makes it, use `update_wizard_code`.
 
 **Errors:** none for the text itself: what can't be read is a block's `problem`.
 
@@ -1496,6 +1496,31 @@ Output (shortened):
   ]
 }
 ```
+
+### update_wizard_code tool
+
+Brings Wizard code up to date. A newer Logix Catalog may have a Wizard that makes better code from the same values (a fix, say), and code it made before stays as it was in the project until it's made again: nothing changes it by itself, not even a build. This tool makes every block of a file's text (Wizard code, above) again for a board, each with the Wizard the catalog has now and the block's own values, and compares: a block is **outdated** when the Wizard now makes other code than the block's Wizard made (compared as the checksum compares code: comments and spacing don't count), so a host can mark it and offer to update it (Logix IDE: the Wizards page's Update available, Update and Update all). Without `update` it only checks; with `update`, it also returns the text with those blocks made again in place. It writes no files.
+
+**Values from an older version.** When a block was made by an older `version` of its Wizard's parameters, the Wizard's script reads them: its optional `upgrade(parameters, version, context)` function gets the block's values and version and returns the values for its current version (or `{"error": "..."}` when it can't). A Wizard without one keeps the values as they are. Either way, values whose parameter the Wizard no longer has are left out, and parameters without a value take their defaults for the board, as for `run_wizard`. A block made by a newer version than the catalog's can't be made again (`problem`). Logix Catalog's Wizards page owns how scripts write `upgrade()`.
+
+**Table 71.** update_wizard_code tool inputs
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `text` | string | Yes | The file's text, such as the Wizards file's |
+| `board` | ID | Yes | The target board, as for build |
+| `board_variant` | object | No | The board variant, as for build |
+| `custom_boards_folder` | absolute folder | No | A folder of custom boards, as for build |
+| `update` | list of numbers | No | The blocks to make again, by their `index` (from 0). Left out or empty: only check |
+
+**Table 72.** update_wizard_code tool outputs
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `text` | string | The text with the blocks in `update` made again in place, each line led by the block's `indent`, with the text's line endings; the same text when nothing was made again. A block with a `problem` is left as it is |
+| `blocks` | list of objects | Every block of the text given, in order. Each has `index`; `code` (`find_wizard_code`'s fields for the block, its lines those of the text given); `current_version` (the Wizard's version now, when the catalog has it); `parameters` (the values it's made again with, for the current version, by `id`: for `run_wizard` or a Wizard's form); `outdated`; `updated` (made again in `text`); `warnings` (what making it again warns of, as `run_wizard`'s) and, when it can't be made again, `problem` (why, for people: code that can't be read, a Wizard the catalog doesn't have or the board can't use, or values the Wizard now refuses) |
+
+Making a block again after it was changed by hand (`code.edited`) loses those changes: ask the user first. Its `outdated` compares with the code its Wizard made, not with the hand changes. Values written for an older `version` don't make a block outdated by themselves: only a change to its code does.
 
 ## get_engine_info tool
 

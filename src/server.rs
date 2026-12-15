@@ -45,7 +45,9 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     must drive (requires) and its ai_hints. Before writing a block a Wizard makes, such as \
     a PLL for another clock frequency, call get_wizards for the board: a Wizard's code fits \
     the FPGA's limits, so use run_wizard (read the Wizard's ai_hints) rather than writing the \
-    cell by hand, and keep its code in the project's Wizards file with edit_wizards_file. To use another FPGA primitive (a cell, such as a block RAM or an LED \
+    cell by hand, and keep its code in the project's Wizards file with edit_wizards_file \
+    (update_wizard_code tells which code a newer catalog would make differently; update it \
+    only when the user asks). To use another FPGA primitive (a cell, such as a block RAM or an LED \
     driver), read its ports and parameters in the library files \
     get_catalog's families give for its family (libraries); they're read only, and never \
     look for them in the engine folder. In testbenches, report each failed check with $error, giving the expected and actual \

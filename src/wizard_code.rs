@@ -170,6 +170,12 @@ pub struct WizardCode {
     /// what could be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+    /// The checksum of the code its Wizard made: its end line's, or, when
+    /// that has none it can read, the code's as it is now. Two blocks with
+    /// the same one hold the same code (update_wizard_code compares them).
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub made: String,
 }
 
 /// Every Wizard's code in `text`, in order.
@@ -195,6 +201,7 @@ pub fn find(text: &str) -> Vec<WizardCode> {
             indent: begin[1].to_string(),
             edited: false,
             problem: None,
+            made: String::new(),
         };
         // The end line: the first one after the begin line, unless another
         // begin line comes first.
@@ -241,7 +248,9 @@ pub fn find(text: &str) -> Vec<WizardCode> {
             .unwrap()
             .get(1)
             .map(|m| m.as_str().to_lowercase());
-        block.edited = sum != Some(checksum(code.iter().copied()));
+        let now = checksum(code.iter().copied());
+        block.edited = sum.as_ref() != Some(&now);
+        block.made = sum.unwrap_or(now);
         out.push(block);
         i = end + 1;
     }

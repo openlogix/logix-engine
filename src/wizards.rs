@@ -683,6 +683,66 @@ pub fn run(
     })
 }
 
+/// The values for the Wizard's current version from code made with
+/// `version` of its parameters (find_wizard_code's version and
+/// parameters): what its script's optional upgrade(parameters, version,
+/// context) gives, or the values as they are without one; then only those
+/// whose parameter the Wizard still has, so run() takes defaults for the
+/// rest. An error says why the code can't be made again, such as code made
+/// by a newer version of the Wizard than this catalog has.
+pub fn upgrade(
+    wizard: &Wizard,
+    context: &Value,
+    saved: &Map<String, Value>,
+    version: u32,
+) -> Result<BTreeMap<String, Value>, String> {
+    let current = wizard.version();
+    let mut values = saved.clone();
+    if version > current {
+        return Err(format!(
+            "This code was made by version {version} of the {}'s parameters, newer than \
+             this Logix Catalog's ({current}): a newer Logix Catalog may have it.",
+            wizard.def.name
+        ));
+    }
+    if version < current
+        && let Source::Script { name, code } = &wizard.source
+    {
+        let answers = run_script(
+            name,
+            code,
+            &[(
+                "?upgrade",
+                vec![
+                    Value::Object(saved.clone()).to_string(),
+                    version.to_string(),
+                    context.to_string(),
+                ],
+            )],
+        )
+        .map_err(|e| format!("The {} failed: {e}", wizard.def.name))?;
+        match answers.into_iter().next().unwrap_or(Value::Null) {
+            Value::Null => {}
+            Value::Object(o) => {
+                if let Some(e) = o.get("error").and_then(Value::as_str) {
+                    return Err(e.to_string());
+                }
+                values = o;
+            }
+            other => {
+                return Err(format!(
+                    "The {}'s upgrade() gave {other}, not the values.",
+                    wizard.def.name
+                ));
+            }
+        }
+    }
+    Ok(values
+        .into_iter()
+        .filter(|(id, _)| wizard.def.parameters.iter().any(|p| &p.id == id))
+        .collect())
+}
+
 /// Whether a value fits a parameter.
 fn check_value(p: &Parameter, v: &Value) -> Result<(), String> {
     match p.kind.as_str() {
@@ -786,9 +846,14 @@ fn run_script(name: &str, code: &str, calls: &[(&str, Vec<String>)]) -> Result<V
                 globals.set(format!("__arg{i}"), a.as_str()).map_err(fail)?;
             }
             let list: Vec<String> = (0..args.len()).map(|i| format!("JSON.parse(__arg{i})")).collect();
+            // A function named with a leading ? is optional: its answer
+            // is null when the script has none.
+            let (function, missing) = match function.strip_prefix('?') {
+                Some(f) => (f, "return 'null';".to_string()),
+                None => (*function, format!("throw new Error('{name} has no {function}()');")),
+            };
             let call = format!(
-                "(function () {{ if (typeof {function} !== 'function') \
-                 throw new Error('{name} has no {function}()'); \
+                "(function () {{ if (typeof {function} !== 'function') {missing} \
                  var r = {function}({}); return r === undefined ? 'null' : JSON.stringify(r); }})()",
                 list.join(", ")
             );
@@ -800,8 +865,55 @@ fn run_script(name: &str, code: &str, calls: &[(&str, Vec<String>)]) -> Result<V
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// The catalog's Wizards, the iCESugar v1.5 and its Wizard context,
+    /// from the repo's catalog copy.
+    pub(crate) fn icesugar_setup() -> (Wizards, ResolvedBoard, Value) {
+        let all = load(&crate::catalog::test_copy_folder()).unwrap();
+        let b = board("icesugar-1-5");
+        let c = ctx(&b, Vec::new());
+        (all, b, c)
+    }
+
+    /// A Wizard with a script, for upgrade().
+    fn scripted(code: &str) -> Wizard {
+        let (all, _, _) = icesugar_setup();
+        let mut w = all.get("heartbeat").unwrap().clone();
+        w.source = Source::Script {
+            name: "test.js".into(),
+            code: code.into(),
+        };
+        w
+    }
+
+    #[test]
+    fn upgrade_reads_older_values() {
+        let saved: Map<String, Value> =
+            serde_json::from_value(serde_json::json!({"clock_mhz": 25, "gone": 1})).unwrap();
+        let ctx = serde_json::json!({});
+        let w = scripted("function run() {}");
+        let current = w.version();
+        // No upgrade(): the values as they are, without parameters it lost.
+        let v = upgrade(&w, &ctx, &saved, current - 1).unwrap();
+        assert_eq!(v.get("clock_mhz"), Some(&serde_json::json!(25)));
+        assert!(!v.contains_key("gone"));
+        // upgrade() gets the values and their version.
+        let w = scripted(
+            "function upgrade(p, v, c) { return { clock_mhz: p.clock_mhz * 2 + v, gone: 3 }; }",
+        );
+        let v = upgrade(&w, &ctx, &saved, 1).unwrap();
+        assert_eq!(v.get("clock_mhz"), Some(&serde_json::json!(51)));
+        assert!(!v.contains_key("gone"));
+        // Not called for the current version.
+        let v = upgrade(&w, &ctx, &saved, current).unwrap();
+        assert_eq!(v.get("clock_mhz"), Some(&serde_json::json!(25)));
+        let w = scripted("function upgrade() { return { error: 'too old' }; }");
+        assert_eq!(upgrade(&w, &ctx, &saved, 1).unwrap_err(), "too old");
+        let e = upgrade(&w, &ctx, &saved, current + 1).unwrap_err();
+        assert!(e.contains("newer"), "{e}");
+    }
 
     fn script(code: &str, calls: &[(&str, Vec<String>)]) -> Result<Vec<Value>, String> {
         run_script("test.js", code, calls)
