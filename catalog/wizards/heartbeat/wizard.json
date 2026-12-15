@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "heartbeat",
+      "help": "The module's name, and its file's (heartbeat.v)."
+    },
+    {
       "id": "clock_mhz",
       "label": "Clock",
       "type": "number",
@@ -50,17 +57,10 @@
         {"value": "low", "label": "0 (active low)", "help": "The LED lights when its pin is 0."}
       ],
       "help": "Set from the board's LEDs."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "heartbeat",
-      "help": "The module's name, and its file's (heartbeat.v)."
     }
   ],
   "ai_hints": [
     "For an LED in a vector of LEDs, assign <module_name>_led to one bit.",
-    "Save text as file (such as heartbeat.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

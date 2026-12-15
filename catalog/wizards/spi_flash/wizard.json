@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "spi_flash",
+      "help": "The module's name, and its file's (spi_flash.v)."
+    },
+    {
       "id": "clock_mhz",
       "label": "Clock",
       "type": "number",
@@ -44,19 +51,12 @@
         {"value": "block_64k", "label": "64 KB blocks", "help": "Faster for large areas."}
       ],
       "help": "What one erase sets to 1s."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "spi_flash",
-      "help": "The module's name, and its file's (spi_flash.v)."
     }
   ],
   "ai_hints": [
     "Program and erase only from the Free from address on: the FPGA's design is before it.",
     "Erase before programming: programming only turns 1s into 0s.",
     "A program op stays in one 256-byte page; ready waits for the flash to finish.",
-    "Save text as file (such as spi_flash.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

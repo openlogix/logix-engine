@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "test_pattern",
+      "help": "The module's name, and its file's (test_pattern.v)."
+    },
+    {
       "id": "bits",
       "label": "Bits",
       "type": "number",
@@ -55,19 +62,12 @@
           "help": "Checks values that should follow the pattern."
         }
       ]
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "test_pattern",
-      "help": "The module's name, and its file's (test_pattern.v)."
     }
   ],
   "ai_hints": [
     "Send pattern through what's tested; feed what comes out to check_data with check_valid.",
     "The checker follows the values it gets, so it needs no start signal or common start.",
     "A generator and a checker made with the same bits and pattern work together.",
-    "Save text as file (such as test_pattern.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

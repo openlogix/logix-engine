@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "spi",
+      "help": "The module's name, and its file's (spi.v)."
+    },
+    {
       "id": "clock_mhz",
       "label": "Clock",
       "type": "number",
@@ -81,19 +88,12 @@
           "help": "For the few chips that send bit 0 first."
         }
       ]
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "spi",
-      "help": "The module's name, and its file's (spi.v)."
     }
   ],
   "ai_hints": [
     "Wait for ready, then pulse start for a cycle; rx_valid pulses when rx_data is in.",
     "For a command then its data, set hold on every transfer but the last: cs_n stays low.",
     "For a chip that only receives, assign 0 to <module_name>_miso.",
-    "Save text as file (such as spi.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

@@ -97,9 +97,10 @@ pub struct Module {
     /// Its values for people, in the Wizard's order: each parameter's
     /// label and its value as text, with its unit or choice label.
     pub values: Vec<ModuleValue>,
-    /// One line with the values that matter most, such as "Output
-    /// frequency: 48 MHz, Input frequency: 12 MHz": every value but the
-    /// module's name.
+    /// Its values in one short line, as the Wizard's summary says, such
+    /// as "12 MHz → 48 MHz, SB_PLL40_PAD, Pass the input clock through";
+    /// for a Wizard without one, every value but the module's name, each
+    /// with its label, such as "Width: 8, Depth: 16".
     pub summary: String,
     /// The module's ports, read from its code.
     pub ports: Vec<Port>,
@@ -290,6 +291,38 @@ fn value_text(p: Option<&crate::wizards::Parameter>, v: &Value) -> String {
     }
 }
 
+/// A module's values in one line: the Wizard's summary parts, each with
+/// its {id}s replaced by those values' text, leaving out a part with a
+/// value the module hasn't; without parts, every value but the module's
+/// name, with its label.
+fn summary(parts: &[String], values: &[ModuleValue]) -> String {
+    if parts.is_empty() {
+        return values
+            .iter()
+            .filter(|v| v.id != "module_name")
+            .map(|v| format!("{}: {}", v.label, v.text))
+            .collect::<Vec<_>>()
+            .join(", ");
+    }
+    parts
+        .iter()
+        .filter_map(|part| {
+            let mut out = String::new();
+            let mut rest = part.as_str();
+            while let Some(open) = rest.find('{') {
+                let close = rest[open..].find('}')? + open;
+                let id = &rest[open + 1..close];
+                out.push_str(&rest[..open]);
+                out.push_str(&values.iter().find(|v| v.id == id)?.text);
+                rest = &rest[close + 1..];
+            }
+            out.push_str(rest);
+            Some(out)
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn describe(lines: &[String], spans: &[Span], wizards: Option<&Wizards>) -> Vec<Module> {
     spans
         .iter()
@@ -314,12 +347,7 @@ fn describe(lines: &[String], spans: &[Span], wizards: Option<&Wizards>) -> Vec<
                     }
                 })
                 .collect();
-            let summary = values
-                .iter()
-                .filter(|v| v.id != "module_name")
-                .map(|v| format!("{}: {}", v.label, v.text))
-                .collect::<Vec<_>>()
-                .join(", ");
+            let summary = summary(wizard.map(|w| w.summary()).unwrap_or_default(), &values);
             Module {
                 index,
                 on: s.on,
@@ -484,7 +512,8 @@ mod tests {
         let code = format!(
             "module {module} (\n    input  wire clk_in,   // 12 MHz\n    output wire [1:0] clk_out,  // {mhz} MHz\n    output wire locked\n);\n  assign clk_out = {{clk_in, clk_in}};\n  assign locked = 1'b1;\nendmodule\n"
         );
-        let values = serde_json::json!({ "output_mhz": mhz, "module_name": module });
+        let values =
+            serde_json::json!({ "input_mhz": 12, "output_mhz": mhz, "module_name": module });
         let wizards = crate::wizards::load(&crate::catalog::test_copy_folder()).unwrap();
         let pll = wizards.get("pll").unwrap();
         wizard_code::wrap(pll, values.as_object().unwrap(), &code)
@@ -602,8 +631,9 @@ mod tests {
             ]
         );
         assert_eq!(m.ports[0].comment, "12 MHz");
-        assert!(m.summary.contains("48 MHz"), "{}", m.summary);
-        assert!(!m.summary.contains("module_name"));
+        // The PLL Wizard's summary parts: the PLL cell and the simulation
+        // part are left out, since the block has no such values.
+        assert_eq!(m.summary, "12 MHz → 48 MHz");
     }
 
     /// The PLL Wizard's own code on the iCESugar, as run_wizard makes it:
@@ -636,7 +666,7 @@ mod tests {
         assert_eq!(m.module_name, "pll");
         assert!(
             m.summary
-                .starts_with("Input: 12 MHz, Output: 48 MHz, PLL cell: SB_PLL40_PAD"),
+                .starts_with("12 MHz → 48 MHz, SB_PLL40_PAD, Pass the input clock through"),
             "{}",
             m.summary
         );

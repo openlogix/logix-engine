@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "uart",
+      "help": "The module's name, and its file's (uart.v). Give each UART of a project its own."
+    },
+    {
       "id": "clock_mhz",
       "label": "Clock",
       "type": "number",
@@ -78,13 +85,6 @@
         }
       ],
       "help": "Bytes waiting to be sent, and those received but not yet taken, wait in a FIFO."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "uart",
-      "help": "The module's name, and its file's (uart.v). Give each UART of a project its own."
     }
   ],
   "ai_hints": [
@@ -92,6 +92,6 @@
     "Results give the real baud rate and its error: keep the error within 2%.",
     "tx_valid sends tx_data when tx_ready is 1; rx_valid is 1 for a cycle per byte received.",
     "With a FIFO, rx_valid stays 1 while bytes wait; rx_read takes rx_data.",
-    "Save text as file (such as uart.v); paste instantiation where the UART is used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

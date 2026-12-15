@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "pwm",
+      "help": "The module's name, and its file's (pwm.v)."
+    },
+    {
       "id": "clock_mhz",
       "label": "Clock",
       "type": "number",
@@ -48,19 +55,12 @@
       "max": 32,
       "default": 1,
       "help": "How many outputs, each with its own duty, all with the same period."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "pwm",
-      "help": "The module's name, and its file's (pwm.v)."
     }
   ],
   "ai_hints": [
     "pwm is on for duty steps of 2^bits: 0 is off, the largest duty is one step short of on.",
     "With several outputs, duty holds them side by side, output 0's in the lowest bits.",
     "For an LED that is on when its pin is low, invert pwm where it drives the pin.",
-    "Save text as file (such as pwm.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

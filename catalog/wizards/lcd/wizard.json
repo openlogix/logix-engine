@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "lcd",
+      "help": "The module's name, and its file's (lcd.v)."
+    },
+    {
       "id": "clock_mhz",
       "label": "Clock",
       "type": "number",
@@ -34,19 +41,12 @@
         {"value": "c20x4", "label": "20 x 4"}
       ],
       "help": "Characters per row, and rows."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "lcd",
-      "help": "The module's name, and its file's (lcd.v)."
     }
   ],
   "ai_hints": [
     "Wire the LCD's RW to ground; D0 to D3 stay unconnected.",
     "Give the character from position, such as a ROM of the text or logic that shows numbers.",
     "Most such LCDs run on 5 V but read 3.3 V inputs; check the module's data sheet.",
-    "Save text as file (such as lcd.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

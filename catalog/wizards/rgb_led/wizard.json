@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "rgb_led_driver",
+      "help": "The module's name, and its file's (rgb_led_driver.v)."
+    },
+    {
       "id": "clock_mhz",
       "label": "Clock",
       "type": "number",
@@ -58,19 +65,12 @@
         {"value": "high", "label": "1 (active high)", "help": "A color is lit when its pin is 1."},
         {"value": "low", "label": "0 (active low)", "help": "A color is lit when its pin is 0."}
       ]
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "rgb_led_driver",
-      "help": "The module's name, and its file's (rgb_led_driver.v)."
     }
   ],
   "ai_hints": [
     "On the board's RGB LED, the code follows its wiring: the iCE40 driver, or plain pins.",
     "Lit when its pin is applies only to an LED that isn't one of the board's.",
     "Run it once per LED on boards with several; the module is the same for each.",
-    "Save text as file (such as rgb_led_driver.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }
