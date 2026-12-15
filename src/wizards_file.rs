@@ -335,7 +335,7 @@ fn describe(lines: &[String], spans: &[Span], wizards: Option<&Wizards>) -> Vec<
             }
             let parameter =
                 |id: &str| wizard.and_then(|w| w.parameters().iter().find(|p| p.id == id));
-            let values: Vec<ModuleValue> = code
+            let mut values: Vec<ModuleValue> = code
                 .parameters
                 .iter()
                 .map(|(id, v)| {
@@ -347,6 +347,18 @@ fn describe(lines: &[String], spans: &[Span], wizards: Option<&Wizards>) -> Vec<
                     }
                 })
                 .collect();
+            // In the Wizard's order, whatever order the block keeps them in
+            // (code made before a Wizard moved a parameter); values the
+            // Wizard no longer has come last, as the block has them.
+            if let Some(w) = wizard {
+                let place = |id: &str| {
+                    w.parameters()
+                        .iter()
+                        .position(|p| p.id == id)
+                        .unwrap_or(usize::MAX)
+                };
+                values.sort_by_key(|v| place(&v.id));
+            }
             let summary = summary(wizard.map(|w| w.summary()).unwrap_or_default(), &values);
             Module {
                 index,
@@ -631,6 +643,10 @@ mod tests {
             ]
         );
         assert_eq!(m.ports[0].comment, "12 MHz");
+        // The values in the Wizard's order (Module name first), though the
+        // block keeps module_name last.
+        let ids: Vec<_> = m.values.iter().map(|v| v.id.as_str()).collect();
+        assert_eq!(ids, vec!["module_name", "input_mhz", "output_mhz"]);
         // The PLL Wizard's summary parts: the PLL cell and the simulation
         // part are left out, since the block has no such values.
         assert_eq!(m.summary, "12 MHz → 48 MHz");
