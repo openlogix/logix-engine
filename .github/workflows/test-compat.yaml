@@ -94,6 +94,20 @@ jobs:
           git checkout FETCH_HEAD -- remote-config
           git status --short
 
+      # Old releases' tests whose own Verilog newer tools reject, the user's
+      # decision (2026-12-15): logix-core 2026-12-15's Verilator makes a signal
+      # used before its declaration a lint error (USEBEFOREDECL), and this
+      # test's Verilog did that until engine#206 fixed it (2026-12-15). Skipped
+      # only for releases older than the fix; the engine itself is unchanged.
+      - name: Skip old tests that newer tools reject
+        env:
+          RELEASE: ${{ matrix.release }}
+        run: |
+          if [[ ! "$RELEASE" < 2026-12-15 ]]; then exit 0; fi
+          sed -i.bak 's/^cargo test --locked --no-fail-fast$/& -- --skip lint_first_joins_its_problems_without_repeats/' scripts/test.sh
+          rm scripts/test.sh.bak
+          grep -n -- '--skip' scripts/test.sh
+
       - name: Set up Rust
         run: |
           rustup toolchain install
