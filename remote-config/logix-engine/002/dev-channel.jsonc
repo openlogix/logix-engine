@@ -1,0 +1,35 @@
+// What Logix Engine on config 002 uses on the dev channel (Remote updates, in
+// the website repo's CLAUDE.md): every engine release assign.jsonc doesn't
+// list (daily builds and local builds). Users are on prod-channel.jsonc and
+// never read this file. Change it only by pull request, saying why in a
+// comment; the tests run with what it names, on a channel of their own.
+// Delete it once a promotion has caught prod up (dev then uses
+// prod-channel.jsonc again).
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-remote-config-v1.json",
+  // The same as prod-channel.jsonc: the newest engine release on prod.
+  "latest": {
+    "repo": "openlogix/logix-engine",
+    "release": "2026-12-11",
+    "file": "logix-engine-${PLATFORM}-${YYYYMMDD}.tgz"
+  },
+  "dependencies": {
+    // The FPGA tools: the YosysHQ OSS CAD Suite, openXC7, Verible, elkjs and
+    // Logix Viewer.
+    // 2026-12-15: logix-core's first release on one YosysHQ date (OSS CAD
+    // Suite and openXC7 2026-12-14, openXC7's Latest), so dev tries the newer
+    // tools before a promotion.
+    "logix-core": {
+      "repo": "openlogix/logix-core",
+      "release": "2026-12-15",
+      "file": "logix-core-${PLATFORM}-${YYYYMMDD}.tgz"
+    },
+
+    // The boards and FPGAs: the same as prod-channel.jsonc.
+    "logix-catalog": {
+      "repo": "openlogix/logix-catalog",
+      "release": "2026-12-11",
+      "file": "logix-catalog-${YYYYMMDD}.tgz"
+    }
+  }
+}
