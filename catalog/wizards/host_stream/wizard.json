@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "stream",
+      "help": "The module's name, and its file's (stream.v)."
+    },
+    {
       "id": "clock_mhz",
       "label": "Clock",
       "type": "number",
@@ -29,13 +36,6 @@
       "max": 12000000,
       "default": 115200,
       "help": "The serial line's speed, the same in the script on the computer: 115200 works with every USB serial port."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "stream",
-      "help": "The module's name, and its file's (stream.v)."
     }
   ],
   "ai_hints": [
@@ -43,6 +43,6 @@
     "Send: tx_valid with tx_data when tx_ready; tx_end 1 with a frame's last byte.",
     "Receive: rx_valid per byte of a frame, then rx_end for a cycle when it ends.",
     "Results give the real baud rate and its error: keep the error within 2%.",
-    "Save text as file (such as stream.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

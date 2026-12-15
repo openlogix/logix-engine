@@ -148,6 +148,10 @@ struct Definition {
     file: Option<String>,
     #[serde(default)]
     parameters: Vec<Parameter>,
+    /// How a module's values read in one line: parts with {id} for a
+    /// parameter's value (edit_wizards_file's summary).
+    #[serde(default)]
+    summary: Vec<String>,
     /// Hints for AI agents using the Wizard, given unchanged.
     #[serde(default)]
     ai_hints: Vec<String>,
@@ -194,6 +198,10 @@ impl Wizard {
     /// Its hints for AI agents, as wizard.json gives them.
     pub fn ai_hints(&self) -> &[String] {
         &self.def.ai_hints
+    }
+    /// Its summary's parts, as wizard.json gives them (empty without one).
+    pub fn summary(&self) -> &[String] {
+        &self.def.summary
     }
     /// The fixed module's file name, for a Wizard without a script.
     pub fn fixed_file(&self) -> Option<&str> {

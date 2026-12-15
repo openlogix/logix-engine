@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "i2c",
+      "help": "The module's name, and its file's (i2c.v)."
+    },
+    {
       "id": "clock_mhz",
       "label": "Clock",
       "type": "number",
@@ -29,13 +36,6 @@
       "max": 5000000,
       "default": 100000,
       "help": "I2C's clock, at most what every chip on the bus allows: 100000 (standard), 400000 (fast) or 1000000 (fast plus). The frequency made is never higher."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "i2c",
-      "help": "The module's name, and its file's (i2c.v)."
     }
   ],
   "ai_hints": [
@@ -43,6 +43,6 @@
     "Check acked after each write: 0 means no chip answered (wrong address, no pull-ups).",
     "Read bytes with ack_read 1, the last with 0, then stop.",
     "SCL and SDA need pull-ups (a few kOhm), on the board or the FPGA pins' own.",
-    "Save text as file (such as i2c.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

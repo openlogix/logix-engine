@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "multiplier",
+      "help": "The module's name, and its file's (multiplier.v)."
+    },
+    {
       "id": "width_a",
       "label": "A bits",
       "type": "number",
@@ -37,19 +44,12 @@
         {"value": "unsigned", "label": "Unsigned", "help": "0 and up."},
         {"value": "signed", "label": "Signed", "help": "Two's complement."}
       ]
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "multiplier",
-      "help": "The module's name, and its file's (multiplier.v)."
     }
   ],
   "ai_hints": [
     "Write a * b in plain code for other uses: this Wizard is for a multiply in a DSP block.",
     "On iCE40 it places SB_MAC16 by hand (the build doesn't infer it); yosys does elsewhere.",
     "The product comes 2 cycles after A and B; a new multiply can start every cycle.",
-    "Save text as file (such as multiplier.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

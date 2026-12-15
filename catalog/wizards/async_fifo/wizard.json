@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "async_fifo",
+      "help": "The module's name, and its file's (async_fifo.v)."
+    },
+    {
       "id": "width",
       "label": "Width",
       "type": "number",
@@ -29,19 +36,12 @@
       "max": 65536,
       "default": 16,
       "help": "How many words it holds: a power of 2."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "async_fifo",
-      "help": "The module's name, and its file's (async_fifo.v)."
     }
   ],
   "ai_hints": [
     "Each side uses its own clock's ports: write, write_data and full; read, read_data, empty.",
     "Positions cross in Gray code through two flip-flops: safe at any clock ratio.",
     "full and empty clear a few cycles late, never early; for one clock use the FIFO Wizard.",
-    "Save text as file (such as async_fifo.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

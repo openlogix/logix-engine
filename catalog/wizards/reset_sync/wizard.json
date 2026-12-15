@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "reset_sync",
+      "help": "The module's name, and its file's (reset_sync.v)."
+    },
+    {
       "id": "reset_input",
       "label": "Reset input",
       "type": "choice",
@@ -47,19 +54,12 @@
       "max": 16,
       "default": 2,
       "help": "The cycles of the clock the reset lasts after the input ends; 2 is enough to keep it in step with the clock."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "reset_sync",
-      "help": "The module's name, and its file's (reset_sync.v)."
     }
   ],
   "ai_hints": [
     "Registers start at their declared values: add a reset only when the design needs one.",
     "Use it, for example, to hold logic until a PLL locks, or for a restart button.",
     "Give each clock its own synchronizer, on that clock.",
-    "Save text as file (such as reset_sync.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

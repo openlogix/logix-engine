@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "fifo",
+      "help": "The module's name, and its file's (fifo.v)."
+    },
+    {
       "id": "width",
       "label": "Width",
       "type": "number",
@@ -29,19 +36,12 @@
       "max": 65536,
       "default": 16,
       "help": "How many words it holds: a power of 2."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "fifo",
-      "help": "The module's name, and its file's (fifo.v)."
     }
   ],
   "ai_hints": [
     "First-word fall-through: read_data is the oldest word while empty is 0; read takes it.",
     "write is ignored while full, read while empty; count says how many words it holds.",
     "For two clocks, use the Two-Clock FIFO Wizard (async_fifo) instead.",
-    "Save text as file (such as fifo.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

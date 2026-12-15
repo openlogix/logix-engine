@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "shift_register",
+      "help": "The module's name, and its file's (shift_register.v)."
+    },
+    {
       "id": "bits",
       "label": "Bits",
       "type": "number",
@@ -50,17 +57,10 @@
       "type": "boolean",
       "default": false,
       "help": "Inputs that load all the bits at once."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "shift_register",
-      "help": "The module's name, and its file's (shift_register.v)."
     }
   ],
   "ai_hints": [
     "Serial to parallel: shift bits in, read data. Parallel to serial: load, then shift out.",
-    "Save text as file (such as shift_register.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

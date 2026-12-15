@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "seven_segment",
+      "help": "The module's name, and its file's (seven_segment.v)."
+    },
+    {
       "id": "clock_mhz",
       "label": "Clock",
       "type": "number",
@@ -65,19 +72,12 @@
         {"value": "high", "label": "1 (active high)", "help": "A digit is on when its pin is 1."},
         {"value": "low", "label": "0 (active low)", "help": "A digit is on when its pin is 0."}
       ]
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "seven_segment",
-      "help": "The module's name, and its file's (seven_segment.v)."
     }
   ],
   "ai_hints": [
     "For displays wired with a pin per segment and per digit (common anode or cathode).",
     "Check the board's schematic for the active levels: transistors often invert digits.",
     "value holds a hex digit per display digit, digit 0 (the rightmost) in bits 3:0.",
-    "Save text as file (such as seven_segment.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

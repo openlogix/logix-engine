@@ -92,6 +92,16 @@
       },
       "description": "What the user chooses, in the form's order. Only with a script."
     },
+    "summary": {
+      "type": "array",
+      "description": "The module's values in one short line for people, such as a list row's: its parts, each a text with parameters' values as {id} (a choice's label, a number with its unit), joined with \", \". A part whose parameter has no value is left out. Optional: without it, every value but the module's name, each with its label. Only with parameters.",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[^\\n\\r]*$"
+      },
+      "minItems": 1
+    },
     "ai_hints": {
       "type": "array",
       "description": "Hints for AI agents, and people, using the Wizard: what its fields and help can't say, such as how its code fits a design. One line each, at most 90 characters. Always the last field.",

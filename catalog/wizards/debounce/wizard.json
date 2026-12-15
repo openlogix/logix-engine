@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "debounce",
+      "help": "The module's name, and its file's (debounce.v)."
+    },
+    {
       "id": "clock_mhz",
       "label": "Clock",
       "type": "number",
@@ -60,19 +67,12 @@
       "type": "boolean",
       "default": false,
       "help": "Adds on_press and on_release, each 1 for one clock cycle when a button is pressed or released."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "debounce",
-      "help": "The module's name, and its file's (debounce.v)."
     }
   ],
   "ai_hints": [
     "pressed is 1 while a button is pressed, whatever its pins' level; one bit per button.",
     "on_press and on_release (optional) are 1 for one clock cycle: use them to count presses.",
     "Defaults come from the board's buttons (or switches): their count and level.",
-    "Save text as file (such as debounce.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

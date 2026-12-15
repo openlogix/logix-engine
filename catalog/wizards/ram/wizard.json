@@ -11,6 +11,13 @@
   "script": "wizard.js",
   "parameters": [
     {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "ram",
+      "help": "The module's name, and its file's (ram.v)."
+    },
+    {
       "id": "width",
       "label": "Width",
       "type": "number",
@@ -90,19 +97,12 @@
         }
       ],
       "help": "How the file writes its words."
-    },
-    {
-      "id": "module_name",
-      "label": "Module name",
-      "type": "net",
-      "default": "ram",
-      "help": "The module's name, and its file's (ram.v)."
     }
   ],
   "ai_hints": [
     "A read gives its word one clock cycle after the address, as block RAM does.",
     "A start file is read from the project folder, one word per line; missing words start as x.",
     "Warns when it won't fit in the FPGA's block RAM (iCE40 UltraPlus SPRAM isn't counted).",
-    "Save text as file (such as ram.v); paste instantiation where it's used."
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }
