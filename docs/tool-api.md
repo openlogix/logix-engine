@@ -1237,7 +1237,7 @@ Output (shortened):
 
 A *Wizard* makes Verilog from what the user chooses: a PLL from the input and output frequencies, say, or a fixed module with nothing to choose. Wizards are data in Logix Catalog (its `wizards/` folder and its docs' Wizards page), not engine code, so a new Wizard comes with a catalog release, like a new board, and works with any engine that has these tools. Each Wizard belongs to one group (such as Clocks) for a host's menus, and may work only on some FPGA families or boards, saying why it doesn't on the others.
 
-The engine gives the text and writes no files: a host shows it, copies it, or adds a file to the project the way its own project model does (Logix IDE: Tools > Wizards). A Wizard with parameters is a small JavaScript program that the engine runs in a sandbox (QuickJS, with no files, network, time or random numbers, a time limit and a memory limit), so the same parameters on the same board always give the same text.
+The engine gives the text and writes no files: a host shows it, copies it, or adds a file to the project the way its own project model does (Logix IDE: Project > Wizards). A Wizard with parameters is a small JavaScript program that the engine runs in a sandbox (QuickJS, with no files, network, time or random numbers, a time limit and a memory limit), so the same parameters on the same board always give the same text.
 
 ### Wizard context
 
