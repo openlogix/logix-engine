@@ -3279,6 +3279,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "module_name": {
+          "description": "The module name the Wizard suggests for these values, such as\nclock_divider_1khz, or the plain name for a generic module whose\nvalues are Verilog parameters. A host's Module name field follows\nit until people type a name of their own.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
