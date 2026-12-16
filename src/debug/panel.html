@@ -1127,7 +1127,9 @@
 
   function addSample(t, values) {
     const bits = {};
-    for (const v of values) bits[v.name] = v.bits;
+    // Only the watched nets: a net both watched and driven also comes back
+    // as driven, with the value the debugger writes, under the same name.
+    for (const v of values) if (v.driven == null) bits[v.name] = v.bits;
     keep({ t, bits });
   }
 
@@ -1195,14 +1197,18 @@
     g.clearRect(0, 0, cssW, cssH);
     const text = cssVar("--text"), muted = cssVar("--muted"), line = cssVar("--line"), accent = cssVar("--accent");
     const mono = getComputedStyle(document.body).getPropertyValue("--mono") || "monospace";
+    // The tables' fonts, so a name reads the same in every section.
+    const bodyStyle = getComputedStyle(document.body);
+    const FONT_PX = bodyStyle.fontSize, TEXT_FONT = `${FONT_PX} ${bodyStyle.fontFamily}`;
+    const HEAD_FONT = `12px ${bodyStyle.fontFamily}`;
     // The name column fits the longest name; the value column the widest
     // value a row can show in its format (all its bits at 1), with room
     // on its left so values stand apart from the traces.
-    g.font = "13px system-ui, -apple-system, sans-serif";
+    g.font = TEXT_FONT;
     NAME_W = Math.ceil(Math.max(g.measureText("Name").width, ...rows.map((r) => g.measureText(r.name).width)) + 24);
     NAME_W = Math.min(Math.max(NAME_W, 80), 320);
     LABEL_W = NAME_W + BITS_W;
-    g.font = `13px ${mono}`;
+    g.font = `${FONT_PX} ${mono}`;
     VALUE_W = Math.ceil(Math.max(40, ...rows.map((r) => g.measureText(shown("1".repeat(r.width), r.fmt)).width)) + 36);
     VALUE_W = Math.min(VALUE_W, Math.max(120, cssW - LABEL_W - 200));
     const span = Number($("plot-window").value);
@@ -1222,7 +1228,7 @@
 
     g.textBaseline = "middle";
     // The column titles, as the tables' headers.
-    g.font = "600 13px system-ui, -apple-system, sans-serif";
+    g.font = `500 ${HEAD_FONT}`;
     g.fillStyle = muted;
     g.fillText("Name", 12, HEAD_H / 2);
     g.textAlign = "right";
@@ -1234,7 +1240,7 @@
     g.beginPath(); g.moveTo(0, HEAD_H - 0.5); g.lineTo(cssW, HEAD_H - 0.5); g.stroke();
     // A column line between the names and their numbers of bits.
     g.beginPath(); g.moveTo(NAME_W - 0.5, 0); g.lineTo(NAME_W - 0.5, HEAD_H + Math.max(1, rows.length) * ROW_H); g.stroke();
-    g.font = "13px system-ui, -apple-system, sans-serif";
+    g.font = TEXT_FONT;
     if (!rows.length) {
       g.fillStyle = muted;
       g.fillText("The debug configuration watches no nets.", 12, HEAD_H + ROW_H / 2);
@@ -1292,11 +1298,11 @@
       const b = shownAt?.bits[row.name];
       if (b !== undefined) {
         g.fillStyle = color;
-        g.font = `${hoverT !== null ? "600 " : ""}13px ${mono}`;
+        g.font = `${hoverT !== null ? "600 " : ""}${FONT_PX} ${mono}`;
         g.textAlign = "right";
         g.fillText(shown(b, row.fmt), cssW - 12, top + ROW_H / 2, VALUE_W - 36);
         g.textAlign = "left";
-        g.font = "13px system-ui, -apple-system, sans-serif";
+        g.font = TEXT_FONT;
       }
     });
 
