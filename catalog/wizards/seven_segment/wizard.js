@@ -75,18 +75,18 @@ function pad(s, n) { while (s.length < n) s += " "; return s; }
 // A module's ports, as Verible formats them: direction, kind, width and
 // name in columns, and the comments lined up after the longest line.
 // `list` is a list of [direction, kind, width, name, comment], where name
-// may carry a starting value ("rx_valid = 1'b0").
+// may carry a starting value ("rx_valid = 1'b0"), and width may be a
+// parameter's text, such as "WIDTH" for [WIDTH-1:0].
 function ports(list) {
-  // Verible pads the ranges' left numbers to one width: [ 2:0] by [29:0].
+  // Verible pads the ranges' left sides to one width: [ 2:0] by [29:0],
+  // [   AW-1:0] by [WIDTH-1:0].
+  function leftOf(p) { return typeof p[2] === "number" ? String(p[2] - 1) : p[2] + "-1"; }
   var msb = 0;
-  // A width may also be a parameter's name, such as W: [W-1:0].
-  var wide = function (p) { return typeof p[2] === "string" || p[2] > 1; };
-  var left = function (p) { return typeof p[2] === "string" ? p[2] + "-1" : String(p[2] - 1); };
-  list.forEach(function (p) { if (wide(p)) msb = Math.max(msb, left(p).length); });
+  list.forEach(function (p) { if (typeof p[2] !== "number" || p[2] > 1) msb = Math.max(msb, leftOf(p).length); });
   var rows = columns(list.map(function (p, i) {
-    var l = left(p);
-    while (l.length < msb) l = " " + l;
-    return [p[0], p[1], wide(p) ? "[" + l + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
+    var left = leftOf(p);
+    while (left.length < msb) left = " " + left;
+    return [p[0], p[1], typeof p[2] !== "number" || p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
   }), "    ");
   return withComments(rows, list.map(function (p) { return p[4]; }));
 }
@@ -99,8 +99,8 @@ function withComments(lines, notes) {
 }
 
 // The instantiation of a module, as Verible formats it: its ports' names
-// aligned. `conns` is a list of [port, net]; `overrides`, optional, a list
-// of [parameter, value].
+// aligned. `conns` is a list of [port, net], `overrides` an optional list of
+// [parameter, value].
 function instantiation(decls, name, conns, overrides) {
   var width = 0;
   conns.forEach(function (c) { if (c[0].length > width) width = c[0].length; });
@@ -125,8 +125,8 @@ function instantiation(decls, name, conns, overrides) {
 // its clock port (clk, or the one given) on the net clk, a port in fixed
 // on the board net it names, and every other port on a wire named
 // <module>_<port>, declared above it, which you rename or connect. A reset
-// input starts tied to 0, so the module runs as it is. `overrides`,
-// optional, sets the module's parameters ([parameter, value]).
+// input starts tied to 0, so the module runs as it is. `overrides` sets
+// the module's parameters, as instantiation() takes them.
 function wiring(name, list, clock, fixed, overrides) {
   var decls = [], conns = [];
   list.forEach(function (p) {
@@ -225,6 +225,74 @@ function alignRanges(lines) {
 
 // The text of generated lines, lined up as Verible lines them up.
 function verible(lines) { return alignRanges(alignAssignments(lines)).join("\n") + "\n"; }
+// ---------- Numbers as parameters ----------
+
+// A number the module takes as it is (fixed), or as a parameter with a
+// default (optional) or without one (required), as its _mode field says.
+// Each is { name, mode, value, example, what, note }: value is the number
+// (undefined when required), example the one the instantiation and the
+// results use, what the description's words for it, note the header's.
+function isNum(x) { return typeof x === "number"; }
+function whole(x) { return Math.abs(x - Math.round(x)) < 1e-6; }
+
+// range() and a zero for a width that may be a parameter's name.
+function rangeOf(w) { return isNum(w) ? range(w) : "[" + w + "-1:0] "; }
+function zeroOf(w) { return isNum(w) ? dec(0, w) : "'0"; }
+
+function param(mode, name, value, example, what, note) {
+  mode = mode || "fixed";
+  return {
+    mode: mode, name: name, value: value, example: example, what: what,
+    note: note, fixed: mode === "fixed"
+  };
+}
+
+// The description's points on the parameters, none when all are fixed.
+function paramPoints(list) {
+  var out = [];
+  list.forEach(function (p) {
+    if (p.mode === "optional") {
+      out.push(p.name + ", " + p.what + ", is " + p.value + " unless the instantiation sets it.");
+    } else if (p.mode === "required") {
+      out.push(p.name + ", " + p.what + ", has no default: the instantiation sets it.");
+    }
+  });
+  return out;
+}
+
+// The module's first lines: "module name (", or with its parameters.
+function paramHeader(name, list) {
+  var items = [];
+  list.forEach(function (p) {
+    if (p.mode === "optional") items.push(["parameter integer " + p.name + " = " + p.value, p.note]);
+    if (p.mode === "required") items.push(["parameter integer " + p.name, "required, " + p.note]);
+  });
+  if (!items.length) return ["module " + name + " ("];
+  var L = ["module " + name + " #("];
+  // Verible leaves each comment two spaces after its line.
+  items.forEach(function (it, i) {
+    L.push("    " + it[0] + (i < items.length - 1 ? "," : "") + "  // " + it[1]);
+  });
+  L.push(") (");
+  return L;
+}
+
+// The instantiation's parameter values: every required one, its example.
+function paramOverrides(list) {
+  return list.filter(function (p) { return p.mode === "required"; }).map(function (p) {
+    return [p.name, p.example];
+  });
+}
+
+// A check that stops the build when `cond` holds, with `message`.
+function buildCheck(label, cond, message) {
+  return [
+    "  if (" + cond + ") begin : g_" + label + "_check",
+    "    $error(\"" + message + "\");",
+    "  end"
+  ];
+}
+
 // ---------- The Seven-Segment Display Wizard ----------
 
 // Each hex digit's segments, g to a (bit 0 is a).
@@ -261,46 +329,78 @@ function defaults(context) {
   return out;
 }
 
+// The clock cycles each digit is lit, as the module rounds them: CYCLES,
+// from the clock in Hz and the refresh rate in Hz (or mHz, for a fixed
+// rate that isn't whole).
+function cyclesLines(hz, refresh, n) {
+  var clk = hz === null ? "64'(CLOCK_HZ)" : "64'd" + hz;
+  var two = "2", r = "REFRESH_HZ";
+  if (refresh !== null && whole(refresh)) r = String(Math.round(refresh));
+  if (refresh !== null && !whole(refresh)) {
+    two = "2000";
+    r = String(Math.round(refresh * 1000));
+  }
+  var rhs = "(" + two + " * " + clk + " + " + r + " * " + n + ") / (2 * " + r + " * " + n + ");";
+  var line = "  localparam [63:0] CYCLES = " + rhs;
+  return line.length <= 80 ? [line] : ["  localparam [63:0] CYCLES =", "      " + rhs];
+}
+
 function run(params, context) {
   var name = params.module_name;
   var bad = badName("module name", name);
   if (bad) return { error: bad };
   var n = params.digits;
   var dots = params.decimal_points;
-  // With Refresh rate Parameter, CYCLES sets the clock cycles per digit
-  // where the module is instantiated (a generic module). The Clock and
-  // Refresh rate fields are hidden then, so the instantiation's example
-  // CYCLES is for 250 Hz from 12 MHz. One digit needs no count.
-  var noClock = params.refresh_by === "parameter";
-  var byParam = noClock && n > 1;
-  if (noClock) {
-    params.clock_mhz = 12;
-    params.refresh_hz = 250;
+  // With one digit, it's always on: the clock and the refresh rate don't
+  // matter, so they're never parameters.
+  var many = n > 1;
+  var mhz = params.clock_mhz, refresh = params.refresh_hz;
+  var d = defaults(context);
+  var exMhz = mhz !== undefined ? mhz : d.clock_mhz || 12;
+  var exRefresh = refresh !== undefined ? refresh : 250;
+  var clockP = param(many ? params.clock_mhz_mode : "fixed", "CLOCK_HZ",
+    mhz === undefined ? undefined : Math.round(mhz * 1e6), Math.round(exMhz * 1e6),
+    "the clock in Hz", "the clock in Hz");
+  var refreshP = param(many ? params.refresh_hz_mode : "fixed", "REFRESH_HZ",
+    refresh === undefined ? undefined : Math.round(refresh), Math.round(exRefresh),
+    "the refresh rate", "the refresh rate in Hz, 1 or more");
+  var list = [clockP, refreshP];
+  if (clockP.mode === "optional" && !whole(mhz * 1e6)) {
+    return { error: "CLOCK_HZ takes the clock in whole Hz: give the clock in at most 6 decimals of MHz." };
   }
-  var clockHz = params.clock_mhz * 1e6;
+  if (refreshP.mode === "optional" && !whole(refresh)) {
+    return { error: "REFRESH_HZ takes the refresh rate in whole Hz: give a whole number of Hz." };
+  }
+  if (!refreshP.fixed) exRefresh = refreshP.example;
+  var byParam = list.some(function (p) { return !p.fixed; });
+  var clockHz = exMhz * 1e6;
   // Each digit is lit for `divide` cycles in turn.
-  var divide = n === 1 ? 1 : Math.round(clockHz / (params.refresh_hz * n));
+  var divide = n === 1 ? 1 : Math.round(clockHz / (exRefresh * n));
   if (n > 1 && divide < 2) return { error: "The refresh rate is too high for the clock. Choose a lower rate or a faster clock." };
   if (divide > 4294967296) return { error: "The refresh rate is too low for the clock. Choose a higher rate or a slower clock." };
   var actual = clockHz / (divide * n);
   var warnings = [];
-  if (n > 1 && actual < 60 && !byParam) {
+  if (n > 1 && actual < 60) {
     warnings.push("At " + fmt(actual, 1) + " Hz the display may flicker. Choose 60 Hz or more.");
   }
   var segLow = params.segments_active === "low";
   var digLow = params.digits_active === "low";
   var sw = dots ? 8 : 7;
   var dw = bitsFor(n - 1);
-  var cw = bitsFor(divide - 1);
+  var cycles = byParam ? "CYCLES" : divide;
+  var cw = byParam ? "W" : bitsFor(divide - 1);
+  var noClock = !clockP.fixed || mhz === undefined;
   // What it shows and how, its pins, then reset and power-up, in short
   // lines (docs/wizards.md).
   var L = describe("Seven-segment display: " + n + " digit" + (n > 1 ? "s" : "") +
-    " of hex (0 to F)" + (noClock ? "." : ", from a " + fmt(params.clock_mhz, 6) + " MHz clock."), (byParam ? [
+    " of hex (0 to F)" + (noClock ? "." : ", from a " + fmt(mhz, 6) + " MHz clock."), (byParam ? [
     "The digits are lit one at a time, each for CYCLES clock cycles.",
-    "So the display is drawn clk's frequency / CYCLES / " + n + " times a second.",
-    "From 60 times a second it doesn't flicker.",
-    "CYCLES (1 or more) has no default: set it where you instantiate it."
-  ] : n > 1 ? [
+    "So the display is drawn about " + (refreshP.fixed ? fmt(refresh, 1) : "REFRESH_HZ") + " times a second.",
+    "From 60 times a second it doesn't flicker."
+  ].concat(paramPoints(list)).concat([
+    "CYCLES, the cycles per digit, comes from the clock and the refresh rate.",
+    "A refresh rate too high or too low for the clock stops the build."
+  ]) : n > 1 ? [
     "The digits are lit one at a time, each for " + divide + " clock cycles.",
     "The whole display is drawn " + fmt(actual, 1) + " times a second."
   ] : ["The digit is always on."]).concat([
@@ -310,37 +410,44 @@ function run(params, context) {
   ]).concat(n > 1 ? ["Digit 0 is the rightmost."] : []).concat([
     "While reset is 1, the display is dark, as at power-up."
   ]).concat(n > 1 ? ["After reset, it starts again from digit 0."] : []));
-  if (byParam) {
-    // W is in the parameter list, since it comes from CYCLES.
-    L.push("module " + name + " #(");
-    L.push("    parameter integer CYCLES,  // required, 1 to 2147483647");
-    L = L.concat(comment("    ", ["W is count's width in bits: 0 to CYCLES - 1, and 1 at least."]));
-    L.push("    localparam W = CYCLES > 1 ? $clog2(CYCLES) : 1");
-    L.push(") (");
-  } else {
-    L.push("module " + name + " (");
-  }
-  var list = [
-    ["input", "wire", 1, "clk", noClock ? "The clock" : fmt(params.clock_mhz, 6) + " MHz"],
+  L = L.concat(paramHeader(name, list));
+  var ports_ = [
+    ["input", "wire", 1, "clk", noClock ? (clockP.fixed ? "The clock" : "CLOCK_HZ Hz") : fmt(mhz, 6) + " MHz"],
     ["input", "wire", 1, "reset", "1: stop, display dark"],
     ["input", "wire", 4 * n, "value", n > 1 ? "A hex digit each, digit 0's lowest" : "The hex digit"]
   ];
-  if (dots) list.push(["input", "wire", n, "dots", n > 1 ? "Each digit's decimal point, lit when 1" : "The decimal point, lit when 1"]);
-  list.push(["output", "wire", sw, "segments", "To the segments' pins"]);
-  list.push(["output", "wire", n, "digits", "To the digits' pins"]);
-  L = L.concat(ports(list));
+  if (dots) ports_.push(["input", "wire", n, "dots", n > 1 ? "Each digit's decimal point, lit when 1" : "The decimal point, lit when 1"]);
+  ports_.push(["output", "wire", sw, "segments", "To the segments' pins"]);
+  ports_.push(["output", "wire", n, "digits", "To the digits' pins"]);
+  L = L.concat(ports(ports_));
   L.push(");");
+  if (byParam) {
+    L = L.concat(comment("  ", [
+      "CYCLES is the clock cycles each digit is lit, rounded.",
+      "64'(x) makes x 64 bits wide, so the product can't overflow.",
+      "W is count's width in bits: 0 to CYCLES - 1, and 1 at least.",
+      "LAST is count's last value, CYCLES - 1."
+    ]));
+    L = L.concat(cyclesLines(clockP.fixed ? Math.round(mhz * 1e6) : null, refreshP.fixed ? refresh : null, n));
+    L.push("  localparam integer W = CYCLES > 1 ? $clog2(CYCLES) : 1;");
+    L.push("  localparam [63:0] LAST = CYCLES - 1;");
+    L.push("  // A refresh rate too high or too low for the clock stops the build.");
+    if (!refreshP.fixed) {
+      L = L.concat(buildCheck("refresh", "REFRESH_HZ < 1", "REFRESH_HZ must be 1 or more."));
+    }
+    L = L.concat(buildCheck("fast", "CYCLES < 2", "The refresh rate is too high for the clock."));
+    L = L.concat(buildCheck("slow", "CYCLES > 64'd4294967296", "The refresh rate is too low for the clock."));
+  }
   if (n > 1) {
     // One short sentence per line (docs/wizards.md).
     L = L.concat(comment("  ", [
       "count counts clock cycles from 0 to " + (byParam ? "LAST (CYCLES - 1)" : divide - 1) + ", then starts again.",
-      "So each digit is lit for " + (byParam ? "CYCLES" : divide) + " cycles.",
+      "So each digit is lit for " + cycles + " cycles.",
       "digit is the digit to light, 0 to " + (n - 1) + ".",
       "It moves to the next one each time count starts again.",
       Math.pow(2, dw) === n ? "After " + (n - 1) + " it overflows back to 0." : "After " + (n - 1) + " it goes back to 0."
-    ].concat(byParam ? ["[W-1:0] takes LAST's low W bits, count's width."] : [])));
+    ].concat(byParam ? ["'0 is 0 in every bit.", "[W-1:0] takes LAST's low W bits, count's width."] : [])));
     if (byParam) {
-      L.push("  localparam integer LAST = CYCLES - 1;");
       L.push("  reg [W-1:0] count = '0;");
     } else {
       L.push("  reg " + range(cw) + "count = " + dec(0, cw) + ";");
@@ -415,19 +522,14 @@ function run(params, context) {
   L = alignAssigns(L);
 
   // The name suggested says its digits: seven_segment_4digit.
-  if (byParam) {
-    return {
-      text: verible(L), file: name + ".sv",
-      instantiation: wiring(name, list, null, null, [["CYCLES", divide]]),
-      results: [], module_name: "seven_segment_" + n + "digit"
-    };
-  }
+  var as = byParam ? ", as instantiated" : "";
   var out = {
-    text: verible(L), file: name + ".v", instantiation: wiring(name, list),
+    text: verible(L), file: name + (byParam ? ".sv" : ".v"),
+    instantiation: wiring(name, ports_, null, null, paramOverrides(list)),
     module_name: "seven_segment_" + n + "digit",
     results: n === 1 ? [] : [
-      { id: "refresh", label: "Refresh rate", value: Math.round(actual * 10) / 10, unit: "Hz", emphasize: actual < 60 },
-      { id: "cycles", label: "Clock cycles per digit", value: divide }
+      { id: "refresh", label: "Refresh rate" + as, value: Math.round(actual * 10) / 10, unit: "Hz", emphasize: actual < 60 },
+      { id: "cycles", label: "Clock cycles per digit" + as, value: divide }
     ]
   };
   if (warnings.length) out.warnings = warnings;

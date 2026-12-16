@@ -5,7 +5,7 @@
   "group": "clocks",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,7 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "reset_gen",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as reset_gen_16."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as reset_gen_16; with the period as a parameter, reset_gen."
+    },
+    {
+      "id": "period_mode",
+      "label": "Period as",
+      "type": "choice",
+      "mode_for": "period",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: PERIOD, a parameter with this default. Required param: PERIOD, which each instantiation sets."
     },
     {
       "id": "period",
@@ -25,7 +38,8 @@
       "min": 1,
       "max": 100000000,
       "default": 16,
-      "help": "The cycles of the clock the reset lasts when the FPGA starts."
+      "help": "The cycles of the clock the reset lasts when the FPGA starts.",
+      "shown_when": {"period_mode": ["fixed", "optional"]}
     }
   ],
   "ai_hints": [

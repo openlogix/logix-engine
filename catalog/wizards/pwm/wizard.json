@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 4,
+  "version": 5,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,25 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "pwm",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as pwm_8bit_1khz, with _low when it's active low; with Frequency Parameter, one module serves every frequency: pwm."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as pwm_8bit_1khz, with _low when it's active low; values that are parameters are left out, such as pwm_8bit when the frequency is one (a .sv file)."
     },
     {
-      "id": "frequency_by",
-      "label": "Frequency",
+      "id": "clock_mhz_mode",
+      "label": "Clock as",
       "type": "choice",
-      "default": "frequency",
+      "mode_for": "clock_mhz",
       "choices": [
-        {
-          "value": "frequency",
-          "label": "Frequency",
-          "help": "Give the clock and the frequency wanted: the Wizard finds how many clock cycles make a step."
-        },
-        {
-          "value": "parameter",
-          "label": "Parameter",
-          "help": "The module takes the clock cycles per step as a Verilog parameter, DIVIDE, set where it's instantiated: one module serves several frequencies. The frequency is the clock divided by DIVIDE and by the steps of a period."
-        }
-      ]
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -43,8 +38,21 @@
       "min": 1,
       "max": 1000,
       "default": 12,
-      "shown_when": {"frequency_by": ["frequency"]},
-      "help": "The frequency of the clock the module runs on, such as the board's clock."
+      "help": "The frequency of the clock the module runs on, such as the board's clock.",
+      "shown_when": {"clock_mhz_mode": ["fixed", "optional"]}
+    },
+    {
+      "id": "frequency_khz_mode",
+      "label": "Frequency as",
+      "type": "choice",
+      "mode_for": "frequency_khz",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: FREQUENCY_HZ, a parameter with this default. Required param: FREQUENCY_HZ, which each instantiation sets."
     },
     {
       "id": "frequency_khz",
@@ -54,8 +62,21 @@
       "min": 0.001,
       "max": 10000,
       "default": 1,
-      "shown_when": {"frequency_by": ["frequency"]},
-      "help": "How many periods a second. 1 kHz suits LEDs; motors often use 20 kHz."
+      "help": "How many periods a second. 1 kHz suits LEDs; motors often use 20 kHz.",
+      "shown_when": {"frequency_khz_mode": ["fixed", "optional"]}
+    },
+    {
+      "id": "bits_mode",
+      "label": "Resolution as",
+      "type": "choice",
+      "mode_for": "bits",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: BITS, a parameter with this default. Required param: BITS, which each instantiation sets."
     },
     {
       "id": "bits",
@@ -65,7 +86,8 @@
       "min": 1,
       "max": 16,
       "default": 8,
-      "help": "The duty's bits: 8 bits gives 256 steps per period."
+      "help": "The duty's bits: 8 bits gives 256 steps per period.",
+      "shown_when": {"bits_mode": ["fixed", "optional"]}
     },
     {
       "id": "dimming",
@@ -140,7 +162,8 @@
     "With dimming, out is on for duty steps of 2^(bits+k).",
     "Dimming keeps the frequency with fewer clock cycles a step, until a step is one cycle.",
     "With several channels, channel i has its own input duty<i> and drives out[i].",
-    "With Frequency Parameter, set DIVIDE (1 or more).",
+    "A parameter (CLOCK_HZ, FREQUENCY_HZ, BITS) makes one module for several PWMs.",
+    "DIVIDE, the clock cycles of a step, follows from the clock, frequency and bits.",
     "The frequency is clock / DIVIDE / 2^bits, or / 2^(bits+k) with dimming.",
     "For an LED lit by a 0, choose Active Low: out is then 0 while on.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."

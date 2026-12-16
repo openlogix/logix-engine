@@ -357,23 +357,69 @@ function defaults(context) {
 // parameter, then its FIFO, such as uart_115200 or uart_tx_9600_fifo16.
 function suggestedName(params) {
   var name = "uart" + (params.parts === "tx" ? "_tx" : params.parts === "rx" ? "_rx" : "");
-  if (params.baud_by !== "parameter") name += "_" + String(params.baud).replace(".", "_");
+  if ((params.baud_mode || "fixed") === "fixed") name += "_" + String(params.baud).replace(".", "_");
   if (params.fifo !== "none") name += "_fifo" + params.fifo.replace("depth", "");
   return name;
+}
+
+// The baud rate a required BAUD's instantiation sets.
+var EXAMPLE_BAUD = 115200;
+
+// The clock and the baud rate (docs/wizards.md, mode_for): each a number,
+// built into the module, or a parameter, CLOCK_HZ and BAUD, optional (with
+// the field's value as its default) or required (no default: the
+// instantiation sets an example, the board's first clock, 115200 baud).
+// The clock cycles per bit are then CYCLES, from them. `mhz` and `baud`
+// are the values the results are for: the fixed ones, the defaults or the
+// instantiation's.
+function uartRates(params, context) {
+  var c = clocks(context);
+  var s = {
+    cMode: params.clock_mode || "fixed",
+    bMode: params.baud_mode || "fixed",
+    mhz: params.clock_mhz !== undefined ? params.clock_mhz : c.length ? c[0].mhz : 12,
+    baud: params.baud !== undefined ? params.baud : EXAMPLE_BAUD
+  };
+  s.byParam = s.cMode !== "fixed" || s.bMode !== "fixed";
+  s.hz = Math.round(s.mhz * 1e6);
+  // In the module's Verilog: the clock in Hz and the baud rate.
+  s.clock = s.cMode === "fixed" ? String(s.hz) : "CLOCK_HZ";
+  s.rate = s.bMode === "fixed" ? String(s.baud) : "BAUD";
+  return s;
+}
+
+// The parameters' lines, from "module" to ") (", or the plain module line.
+function uartHeader(name, s) {
+  if (!s.byParam) return ["module " + name + " ("];
+  var items = [];
+  if (s.cMode === "optional") items.push(["parameter integer CLOCK_HZ = " + s.hz, "clk's frequency in Hz"]);
+  if (s.cMode === "required") items.push(["parameter integer CLOCK_HZ", "required, clk's frequency in Hz"]);
+  if (s.bMode === "optional") items.push(["parameter integer BAUD = " + s.baud, "the baud rate"]);
+  if (s.bMode === "required") items.push(["parameter integer BAUD", "required, the baud rate"]);
+  var L = ["module " + name + " #("];
+  // Verible leaves each comment two spaces after its line.
+  items.forEach(function (it, i) {
+    L.push("    " + it[0] + (i < items.length - 1 ? "," : "") + "  // " + it[1]);
+  });
+  L.push(") (");
+  return L;
 }
 
 function run(params, context) {
   var name = params.module_name;
   var hasTx = params.parts !== "rx";
   var hasRx = params.parts !== "tx";
-  // Parameter: the clock cycles per bit are the module's CYCLES, set where
-  // it's instantiated. CYCLES has no default, so an instantiation without
-  // it is an error; that's SystemVerilog, so the module's file is .sv. The
-  // Clock and Baud rate fields are hidden then, and the instantiation's
-  // example CYCLES is for 115200 baud from 12 MHz.
-  var byParam = params.baud_by === "parameter";
-  var clockHz = byParam ? 12e6 : params.clock_mhz * 1e6;
-  var baud = byParam ? 115200 : params.baud;
+  var s = uartRates(params, context);
+  var byParam = s.byParam;
+  if (s.cMode === "optional" && Math.abs(params.clock_mhz * 1e6 - s.hz) > 1e-6) {
+    return { error: "CLOCK_HZ's default must be a whole number of Hz, and " +
+      fmt(params.clock_mhz, 9) + " MHz isn't." };
+  }
+  if (s.bMode === "optional" && params.baud !== Math.floor(params.baud)) {
+    return { error: "BAUD's default must be a whole number, and " + params.baud + " isn't." };
+  }
+  var clockHz = s.mhz * 1e6;
+  var baud = s.baud;
   var depth = params.fifo === "none" ? 0 : Number(params.fifo.replace("depth", ""));
   var txFifo = hasTx && depth > 0;
   var rxFifo = hasRx && depth > 0;
@@ -384,16 +430,17 @@ function run(params, context) {
 
   var cycles = Math.round(clockHz / baud);
   if (cycles < 8) {
-    return { error: "A " + fmt(params.clock_mhz, 6) + " MHz clock can't make " + baud +
+    return { error: "A " + fmt(s.mhz, 6) + " MHz clock can't make " + baud +
       " baud. The clock must be at least 8 times the baud rate." };
   }
   var real = clockHz / cycles;
   // Rounded to 0.01%, and never -0 (a baud rate a bit slow that rounds to 0).
   var errorPct = Math.round((real - baud) / baud * 10000) / 100 || 0;
-  var tooFar = !byParam && Math.abs(errorPct) > 2;
+  var tooFar = Math.abs(errorPct) > 2;
   var warnings = [];
   if (tooFar) {
-    warnings.push("The baud rate is " + fmt(Math.abs(errorPct), 2) + "% off " + baud +
+    warnings.push("The baud rate" + (byParam ? ", as instantiated," : "") + " is " +
+      fmt(Math.abs(errorPct), 2) + "% off " + baud +
       ", and more than 2% may lose bytes. Choose a baud rate that divides the clock better.");
   }
 
@@ -409,10 +456,13 @@ function run(params, context) {
   var what = hasTx && hasRx ? "a transmitter and a receiver" : hasTx ? "a transmitter" : "a receiver";
   var points = ["8N1 is 8 data bits, no parity and 1 stop bit."];
   if (byParam) {
+    if (s.cMode === "optional") points.push("CLOCK_HZ, the clock in Hz, is " + s.hz + " unless the instantiation sets it.");
+    if (s.cMode === "required") points.push("CLOCK_HZ, the clock in Hz, has no default: the instantiation sets it.");
+    if (s.bMode === "optional") points.push("BAUD, the baud rate, is " + s.baud + " unless the instantiation sets it.");
+    if (s.bMode === "required") points.push("BAUD, the baud rate, has no default: the instantiation sets it.");
     points = points.concat([
-      "Each bit lasts CYCLES clk cycles, the clock divided by the baud rate.",
-      "CYCLES (8 or more) has no default: set it where you instantiate it.",
-      "Such as 104 for 115200 baud from a 12 MHz clock, 0.16% fast.",
+      "Each bit lasts CYCLES clk cycles: the clock over the baud rate, rounded.",
+      "A clock less than 8 times the baud rate stops the build.",
       "Keep the clock / CYCLES within 2% of the baud rate at the other end."
     ]);
   } else {
@@ -457,16 +507,15 @@ function run(params, context) {
   if (hasTx) points.push("tx is 1 during reset, as when the line rests.");
   if (txFifo || rxFifo) points.push("Reset empties the " + (txFifo && rxFifo ? "FIFOs." : "FIFO."));
   if (hasRx && !rxFifo) points.push("Reset sets rx_data to 0.");
-  if (tooFar) {
+  if (tooFar && !byParam) {
     points = points.concat([
       "Warning: it's " + fmt(Math.abs(errorPct), 2) + "% off, and more than 2% may lose bytes.",
       "Choose a baud rate that divides the clock better."
     ]);
   }
-  var L = describe("UART: " + what + (byParam ? " at the clock / CYCLES baud, 8N1." :
-    " at " + baud + " baud, 8N1."), points);
+  var L = describe("UART: " + what + " at " + s.rate + " baud, 8N1.", points);
 
-  var p = [["input", "wire", 1, "clk", byParam ? "The clock" : fmt(params.clock_mhz, 6) + " MHz"],
+  var p = [["input", "wire", 1, "clk", s.cMode !== "fixed" ? "CLOCK_HZ Hz" : fmt(s.mhz, 6) + " MHz"],
     ["input", "wire", 1, "reset", "1: stop, drop what it holds"]];
   if (hasTx) {
     p.push(["input", "wire", 8, "tx_data", "The byte to send"]);
@@ -487,26 +536,26 @@ function run(params, context) {
     }
     p.push(["output", "reg", 1, "rx_error = 1'b0", "1 for a cycle: no stop bit"]);
   }
-  if (byParam) {
-    L.push("module " + name + " #(");
-    L.push("    parameter integer CYCLES  // required, 8 or more: clk cycles per bit");
-    L.push(") (");
-  } else {
-    L.push("module " + name + " (");
-  }
+  L = L.concat(uartHeader(name, s));
   L = L.concat(ports(p));
   L.push(");");
   if (byParam) {
     L.push("");
     L = L.concat(comment("  ", [
+      "CYCLES is the clk cycles per bit: the clock over the baud rate, rounded.",
       "W is the cycle counts' width in bits, enough for 0 to CYCLES - 1.",
       "LAST is a bit's last cycle."
     ].concat(hasRx ? ["HALF is the wait from a start bit's fall to its middle."] : [],
       ["{W{1'b0}} is W bits of 0.",
         "[W-1:0] takes the low W bits of a number, the counts' width."])));
+    L.push("  localparam integer CYCLES = (" + s.clock + " + " + s.rate + " / 2) / " + s.rate + ";");
     L.push("  localparam W = $clog2(CYCLES);");
     L.push("  localparam integer LAST = CYCLES - 1;");
     if (hasRx) L.push("  localparam integer HALF = CYCLES / 2 - 1;");
+    L.push("  // A clock less than 8 times the baud rate stops the build.");
+    L.push("  if (CYCLES < 8) begin : g_cycles_check");
+    L.push("    $error(\"The clock must be 8 or more times the baud rate.\");");
+    L.push("  end");
   }
 
   if (hasTx) {
@@ -640,13 +689,17 @@ function run(params, context) {
     L = L.concat(fifoModule(fifoName, 8, depth, true));
   }
 
+  var overrides = [];
+  if (s.cMode === "required") overrides.push(["CLOCK_HZ", s.hz]);
+  if (s.bMode === "required") overrides.push(["BAUD", s.baud]);
+  var as = byParam ? ", as instantiated" : "";
   var r = {
     text: verible(L), file: name + (byParam ? ".sv" : ".v"),
-    instantiation: wiring(name, p, null, null, byParam ? [["CYCLES", cycles]] : null),
-    results: byParam ? [] : [
-      { id: "cycles", label: "Clock cycles per bit", value: cycles },
-      { id: "baud", label: "Baud rate", value: Number(fmt(real, 1)), unit: "baud", emphasize: tooFar },
-      { id: "error", label: "Error", value: errorPct, unit: "%", emphasize: tooFar }
+    instantiation: wiring(name, p, null, null, overrides),
+    results: [
+      { id: "cycles", label: "Clock cycles per bit" + as, value: cycles },
+      { id: "baud", label: "Baud rate" + as, value: Number(fmt(real, 1)), unit: "baud", emphasize: tooFar },
+      { id: "error", label: "Error" + as, value: errorPct, unit: "%", emphasize: tooFar }
     ],
     module_name: suggestedName(params)
   };

@@ -32,6 +32,40 @@
         ],
         "module_name": "shift_register_10bit"
       }
+    },
+    {
+      "name": "Bits as an optional parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"bits_mode": "optional", "bits": 16},
+      "expect": {
+        "file": "shift_register.sv",
+        "module_name": "shift_register",
+        "contains": [
+          "module shift_register #(\n    parameter integer BITS = 16  // 2 or more\n) (",
+          "  if (BITS < 2) begin : g_bits_check",
+          "  assign serial_out = data[BITS-1];",
+          "    else data <= {data[BITS-2:0], serial_in};",
+          "wire [15:0] shift_register_data;",
+          "shift_register shift_register_i ("
+        ],
+        "lacks": [".BITS("]
+      }
+    },
+    {
+      "name": "Bits as a required parameter, bit 0 first, with load",
+      "board": "icesugar-1-5",
+      "parameters": {"bits_mode": "required", "order": "lsb_first", "load": true},
+      "expect": {
+        "file": "shift_register.sv",
+        "module_name": "shift_register",
+        "contains": [
+          "    parameter integer BITS  // required, 2 or more",
+          "    $error(\"BITS must be 2 or more.\");",
+          "    input  wire [BITS-1:0] data_in,",
+          "    else data <= {serial_in, data[BITS-1:1]};",
+          "shift_register #(\n    .BITS(8)\n) shift_register_i ("
+        ]
+      }
     }
   ]
 }

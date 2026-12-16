@@ -101,12 +101,21 @@ function withComments(lines, notes) {
 }
 
 // The instantiation of a module, as Verible formats it: its ports' names
-// aligned. `conns` is a list of [port, net].
-function instantiation(decls, name, conns) {
+// aligned. `conns` is a list of [port, net]; `overrides`, optional, a list
+// of [parameter, value] to set.
+function instantiation(decls, name, conns, overrides) {
   var width = 0;
   conns.forEach(function (c) { if (c[0].length > width) width = c[0].length; });
   var lines = decls.slice();
-  lines.push(name + " " + name + "_i (");
+  if (overrides && overrides.length) {
+    lines.push(name + " #(");
+    overrides.forEach(function (o, i) {
+      lines.push("    ." + o[0] + "(" + o[1] + ")" + (i < overrides.length - 1 ? "," : ""));
+    });
+    lines.push(") " + name + "_i (");
+  } else {
+    lines.push(name + " " + name + "_i (");
+  }
   conns.forEach(function (c, i) {
     lines.push("    ." + pad(c[0], width) + "(" + c[1] + ")" + (i < conns.length - 1 ? "," : ""));
   });
@@ -118,8 +127,9 @@ function instantiation(decls, name, conns) {
 // its clock port (clk, or the one given) on the net clk, a port in fixed
 // on the board net it names, and every other port on a wire named
 // <module>_<port>, declared above it, which you rename or connect. A reset
-// input starts tied to 0, so the module runs as it is.
-function wiring(name, list, clock, fixed) {
+// input starts tied to 0, so the module runs as it is. `overrides`,
+// optional, are parameters to set, as instantiation() takes them.
+function wiring(name, list, clock, fixed, overrides) {
   var decls = [], conns = [];
   list.forEach(function (p) {
     var port = p[3].split(" ")[0];
@@ -130,7 +140,7 @@ function wiring(name, list, clock, fixed) {
       (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
-  return instantiation(decls, name, conns);
+  return instantiation(decls, name, conns, overrides);
 }
 
 // Checks names given in the form: the first problem, or null.
@@ -281,12 +291,55 @@ function defaults(context) {
 }
 
 // The module name for these values (docs/wizards.md, Generic and specific
-// modules): spi_flash and SCK's frequency, such as spi_flash_6mhz. No
-// Parameter mode: the module drives the board's own flash pins, through a
-// family's configuration cell on ECP5 and Xilinx, and its wake-up wait is
-// counted in clock cycles, so it's made for one board and one clock.
+// modules): spi_flash and SCK's frequency, such as spi_flash_6mhz, or
+// spi_flash alone when it's a parameter. The module drives the board's own
+// flash pins, through a family's configuration cell on ECP5 and Xilinx, so
+// it's made for one board.
 function suggestedName(params) {
-  return "spi_flash_" + freqName(params.sck_hz);
+  return (params.sck_mode || "fixed") !== "fixed" ? "spi_flash" : "spi_flash_" + freqName(params.sck_hz);
+}
+
+// The SCK frequency a required parameter's instantiation sets (the clock's
+// is the board's first clock).
+var EXAMPLE_SCK_HZ = 6000000;
+
+// The clock and SCK's frequency (docs/wizards.md, mode_for): each a number,
+// built into the module, or a parameter, CLOCK_HZ and SCK_HZ, optional (with
+// the field's value as its default) or required (no default: the
+// instantiation sets an example). `mhz` and `sck` are the values the results
+// are for: the fixed ones, the defaults or the instantiation's.
+function flashRates(params, context) {
+  var c = clocks(context);
+  var s = {
+    cMode: params.clock_mode || "fixed",
+    sMode: params.sck_mode || "fixed",
+    mhz: params.clock_mhz !== undefined ? params.clock_mhz : c.length ? c[0].mhz : 12,
+    sck: params.sck_hz !== undefined ? params.sck_hz : EXAMPLE_SCK_HZ
+  };
+  s.byParam = s.cMode !== "fixed" || s.sMode !== "fixed";
+  s.hz = Math.round(s.mhz * 1e6);
+  // In the module's Verilog: the clock and SCK in Hz.
+  s.clock = s.cMode === "fixed" ? String(s.hz) : "CLOCK_HZ";
+  // A fixed SCK in whole Hz, rounded down, so SCK is never faster.
+  s.rate = s.sMode === "fixed" ? String(Math.floor(s.sck)) : "SCK_HZ";
+  return s;
+}
+
+// The parameters' lines, from "module" to ") (", or the plain module line.
+function flashHeader(name, s) {
+  if (!s.byParam) return ["module " + name + " ("];
+  var items = [];
+  if (s.cMode === "optional") items.push(["parameter integer CLOCK_HZ = " + s.hz, "clk's frequency in Hz"]);
+  if (s.cMode === "required") items.push(["parameter integer CLOCK_HZ", "required, clk's frequency in Hz"]);
+  if (s.sMode === "optional") items.push(["parameter integer SCK_HZ = " + s.sck, "SCK's top frequency in Hz"]);
+  if (s.sMode === "required") items.push(["parameter integer SCK_HZ", "required, SCK's top frequency in Hz"]);
+  var L = ["module " + name + " #("];
+  // Verible leaves each comment two spaces after its line.
+  items.forEach(function (it, i) {
+    L.push("    " + it[0] + (i < items.length - 1 ? "," : "") + "  // " + it[1]);
+  });
+  L.push(") (");
+  return L;
 }
 
 function run(params, context) {
@@ -295,7 +348,20 @@ function run(params, context) {
   var name = params.module_name;
   var bad = badName("module name", name);
   if (bad) return { error: bad };
-  var clockHz = params.clock_mhz * 1e6, asked = params.sck_hz;
+  var s = flashRates(params, context);
+  if (s.cMode === "optional" && Math.abs(params.clock_mhz * 1e6 - s.hz) > 1e-6) {
+    return { error: "CLOCK_HZ's default must be a whole number of Hz, and " +
+      fmt(params.clock_mhz, 9) + " MHz isn't." };
+  }
+  if (s.sMode === "optional" && params.sck_hz !== Math.floor(params.sck_hz)) {
+    return { error: "SCK_HZ's default must be a whole number of Hz, and " + params.sck_hz + " isn't." };
+  }
+  // With a parameter, the module works out HALF and WAKE itself, as
+  // localparams, and the results are for the values instantiated, in whole
+  // Hz.
+  var byParam = s.byParam;
+  var clockHz = byParam ? s.hz : s.mhz * 1e6;
+  var asked = byParam ? Math.floor(s.sck) : s.sck;
   if (!(clockHz > 0) || !(asked > 0)) return { error: "The clock and SCK's frequency must be more than 0." };
   var family = context.fpga.family;
   var flash = resource(context, "spi_flash");
@@ -310,15 +376,34 @@ function run(params, context) {
   var off = Math.abs(real - asked) / asked > 0.005;
   var warnings = [];
   if (asked > clockHz / 2) {
-    warnings.push("SCK can be at most half the clock, so it gets " + fmt(real / 1e6, 6) + " MHz.");
+    warnings.push("SCK can be at most half the clock, so it gets " + fmt(real / 1e6, 6) + " MHz" +
+      (byParam ? ", as instantiated." : "."));
   }
   // Release from power-down takes a few µs; 50 µs covers every flash.
   var wake = Math.ceil(50e-6 * clockHz);
   var cw = bitsFor(half - 1), ww = bitsFor(wake);
+  // count's and timer's widths, zeros and ones, a half period's last cycle
+  // and the wake-up's end, as numbers or from HALF and WAKE.
+  var cRange = byParam ? "[W-1:0] " : range(cw);
+  var cZero = byParam ? "{W{1'b0}}" : dec(0, cw);
+  var cOne = byParam ? "1'b1" : dec(1, cw);
+  var cLast = byParam ? "LAST[W-1:0]" : dec(half - 1, cw);
+  var wRange = byParam ? "[WW-1:0] " : range(ww);
+  var wZero = byParam ? "{WW{1'b0}}" : dec(0, ww);
+  var wOne = byParam ? "1'b1" : dec(1, ww);
+  var wEnd = byParam ? "WAKE[WW-1:0]" : dec(wake, ww);
+  var points = [];
+  if (s.cMode === "optional") points.push("CLOCK_HZ, the clock in Hz, is " + s.hz + " unless the instantiation sets it.");
+  if (s.cMode === "required") points.push("CLOCK_HZ, the clock in Hz, has no default: the instantiation sets it.");
+  if (s.sMode === "optional") points.push("SCK_HZ, SCK's top frequency, is " + s.sck + " unless the instantiation sets it.");
+  if (s.sMode === "required") points.push("SCK_HZ, SCK's top frequency, has no default: the instantiation sets it.");
   var end = bitstreamEnd(context);
   var L = describe("SPI flash: reads, programs and erases the FPGA's SPI flash.", [
-    "It's the flash the FPGA loads its design from.",
-    "SCK runs at " + fmtHz(real) + " from a " + fmt(params.clock_mhz, 6) + " MHz clock.",
+    "It's the flash the FPGA loads its design from."
+  ].concat(points).concat([
+    byParam ? "SCK's half period is HALF clk cycles: SCK is at most " +
+      (s.sMode === "fixed" ? fmtHz(asked) : "SCK_HZ") + "." :
+      "SCK runs at " + fmtHz(real) + " from a " + fmt(s.mhz, 6) + " MHz clock.",
     "A read gives bytes one by one.",
     "A program writes 1 to 256 bytes in one 256-byte page of erased memory.",
     "An erase sets a " + (erase === 0x20 ? "4 KB sector" : "64 KB block") + " to 1s.",
@@ -338,9 +423,9 @@ function run(params, context) {
     "Reset also sets rd_data to 0.",
     "A program or an erase stopped by reset may leave the flash half written.",
     "It has no fast or quad reads, and can't write-protect the flash."
-  ]));
+  ])));
   var p = [
-    ["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"],
+    ["input", "wire", 1, "clk", s.cMode !== "fixed" ? "CLOCK_HZ Hz" : fmt(s.mhz, 6) + " MHz"],
     ["input", "wire", 1, "reset", "1: stop, start again"],
     ["input", "wire", 1, "start", "1: start op, if ready"],
     ["input", "wire", 2, "op", "0: read, 1: program, 2: erase"],
@@ -358,7 +443,7 @@ function run(params, context) {
   p.push(["input", "wire", 1, "miso", "Data from the flash"]);
   if (f.wp) p.push(["output", "wire", 1, "wp_n", "Write protect, kept off"]);
   if (f.hold) p.push(["output", "wire", 1, "hold_n", "Hold, kept off"]);
-  L.push("module " + name + " (");
+  L = L.concat(flashHeader(name, s));
   L = L.concat(ports(p));
   L.push(");");
   L = L.concat(comment("  ", [
@@ -380,9 +465,22 @@ function run(params, context) {
   L = L.concat(comment("  ", [
     "Every register starts at 0, and reset sets them back to 0.",
     "A byte goes out and comes in over 8 SCK periods (SPI mode 0).",
-    "Each half period is " + half + " clock cycle" + (half > 1 ? "s" : "") + "."
+    byParam ? "Each half period is HALF clock cycles." :
+      "Each half period is " + half + " clock cycle" + (half > 1 ? "s" : "") + "."
   ]));
-  L.push("  reg " + range(cw) + "count = " + dec(0, cw) + ";  // Cycles of the half period");
+  if (byParam) {
+    L = L.concat(comment("  ", [
+      "HALF is the clock cycles per half period of SCK: the clock over twice SCK, rounded up, so SCK is never faster.",
+      "W is count's width in bits, enough for 0 to HALF - 1, and at least 1.",
+      "WAKE is the clock cycles in 50 us, rounded up; WW is timer's width."
+    ]));
+    L.push("  localparam integer HALF = (" + s.clock + " + 2 * " + s.rate + " - 1) / (2 * " + s.rate + ");");
+    L.push("  localparam W = HALF > 1 ? $clog2(HALF) : 1;");
+    L.push("  localparam integer LAST = HALF - 1;");
+    L.push("  localparam integer WAKE = (" + s.clock + " + 19999) / 20000;");
+    L.push("  localparam WW = $clog2(WAKE + 1);");
+  }
+  L.push("  reg " + cRange + "count = " + cZero + ";  // Cycles of the half period");
   L.push("  reg [4:0] edges = 5'd0;  // SCK edges left in the byte");
   L.push("  reg level = 1'b0;  // SCK, which flips after each half period");
   L = L.concat(comment("  ", [
@@ -410,7 +508,7 @@ function run(params, context) {
   L.push("  reg writing = 1'b0;  // 1 while data bytes come from wr_data, in a program");
   L.push("  reg to_user = 1'b0;  // Bytes read go to rd_data");
   L.push("  reg busy_bit = 1'b0;  // The status register's WIP bit, 1 while busy");
-  L.push("  reg " + range(ww) + "timer = " + dec(0, ww) + ";  // The 50 us wake-up");
+  L.push("  reg " + wRange + "timer = " + wZero + ";  // The 50 us wake-up");
   L.push("  wire shifting = edges != 5'd0;  // 1 while a byte goes out and in");
   var assigns = [["cs_n", "!selected"], ["mosi", "tx[7]"]];
   if (f.wp) assigns.push(["wp_n", "1'b1"]);
@@ -465,11 +563,11 @@ function run(params, context) {
   L.push("      stage    <= START;");
   L.push("      phase    <= NONE;");
   L.push("      edges    <= 5'd0;");
-  L.push("      count    <= " + dec(0, cw) + ";");
+  L.push("      count    <= " + cZero + ";");
   L.push("      level    <= 1'b0;");
   L.push("      selected <= 1'b0;");
   L.push("      ready    <= 1'b0;");
-  L.push("      timer    <= " + dec(0, ww) + ";");
+  L.push("      timer    <= " + wZero + ";");
   L.push("      tx       <= 8'd0;");
   L.push("      rx       <= 8'd0;");
   L.push("      kind     <= 2'd0;");
@@ -484,10 +582,10 @@ function run(params, context) {
   L.push("      header_left <= 3'd0;");
   L.push("    end else begin");
   L.push("      if (shifting) begin");
-  L.push("        if (count != " + dec(half - 1, cw) + ") begin");
-  L.push("          count <= count + " + dec(1, cw) + ";");
+  L.push("        if (count != " + cLast + ") begin");
+  L.push("          count <= count + " + cOne + ";");
   L.push("        end else begin");
-  L.push("          count <= " + dec(0, cw) + ";");
+  L.push("          count <= " + cZero + ";");
   L.push("          edges <= edges - 5'd1;");
   L.push("          level <= !level;");
   L.push("          if (!level) rx <= {rx[6:0], miso};  // SCK rises: read");
@@ -541,7 +639,7 @@ function run(params, context) {
   L.push("            tx     <= 8'd171;");
   L.push("          end");
   L.push("          WAKING: begin");
-  L.push("            if (timer != " + dec(wake, ww) + ") timer <= timer + " + dec(1, ww) + ";");
+  L.push("            if (timer != " + wEnd + ") timer <= timer + " + wOne + ";");
   L.push("            else begin");
   L.push("              stage <= IDLE;");
   L.push("              ready <= 1'b1;");
@@ -618,13 +716,18 @@ function run(params, context) {
   pin("miso", "miso");
   if (f.wp) pin("wp_n", "wp");
   if (f.hold) pin("hold_n", "hold");
+  var inst = byParam ? ", as instantiated" : "";
+  var overrides = [];
+  if (s.cMode === "required") overrides.push(["CLOCK_HZ", s.hz]);
+  if (s.sMode === "required") overrides.push(["SCK_HZ", asked]);
   var results = [
-    { id: "sck_hz", label: "SCK", value: Number(fmt(real, 1)), unit: "Hz", emphasize: off },
-    { id: "half", label: "Clock cycles per half period", value: half }
+    { id: "sck_hz", label: "SCK" + inst, value: Number(fmt(real, 1)), unit: "Hz", emphasize: off },
+    { id: "half", label: "Clock cycles per half period" + inst, value: half }
   ];
   if (end) results.push({ id: "free_from", label: "Free from address", value: hex(end) });
   var r = {
-    text: verible(L), file: name + ".v", instantiation: wiring(name, p, "clk", fixed),
+    text: verible(L), file: name + (byParam ? ".sv" : ".v"),
+    instantiation: wiring(name, p, "clk", fixed, overrides),
     results: results, module_name: suggestedName(params)
   };
   if (warnings.length) r.warnings = warnings;

@@ -75,15 +75,18 @@ function pad(s, n) { while (s.length < n) s += " "; return s; }
 // A module's ports, as Verible formats them: direction, kind, width and
 // name in columns, and the comments lined up after the longest line.
 // `list` is a list of [direction, kind, width, name, comment], where name
-// may carry a starting value ("rx_valid = 1'b0").
+// may carry a starting value ("rx_valid = 1'b0"), and width may be a
+// parameter's text, such as "WIDTH" for [WIDTH-1:0].
 function ports(list) {
-  // Verible pads the ranges' left numbers to one width: [ 2:0] by [29:0].
+  // Verible pads the ranges' left sides to one width: [ 2:0] by [29:0],
+  // [   AW-1:0] by [WIDTH-1:0].
+  function leftOf(p) { return typeof p[2] === "number" ? String(p[2] - 1) : p[2] + "-1"; }
   var msb = 0;
-  list.forEach(function (p) { if (p[2] > 1) msb = Math.max(msb, String(p[2] - 1).length); });
+  list.forEach(function (p) { if (typeof p[2] !== "number" || p[2] > 1) msb = Math.max(msb, leftOf(p).length); });
   var rows = columns(list.map(function (p, i) {
-    var left = String(p[2] - 1);
+    var left = leftOf(p);
     while (left.length < msb) left = " " + left;
-    return [p[0], p[1], p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
+    return [p[0], p[1], typeof p[2] !== "number" || p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
   }), "    ");
   return withComments(rows, list.map(function (p) { return p[4]; }));
 }
@@ -96,8 +99,8 @@ function withComments(lines, notes) {
 }
 
 // The instantiation of a module, as Verible formats it: its ports' names
-// aligned. `conns` is a list of [port, net]; `overrides`, optional, a list
-// of [parameter, value].
+// aligned. `conns` is a list of [port, net], `overrides` an optional list of
+// [parameter, value].
 function instantiation(decls, name, conns, overrides) {
   var width = 0;
   conns.forEach(function (c) { if (c[0].length > width) width = c[0].length; });
@@ -122,8 +125,8 @@ function instantiation(decls, name, conns, overrides) {
 // its clock port (clk, or the one given) on the net clk, a port in fixed
 // on the board net it names, and every other port on a wire named
 // <module>_<port>, declared above it, which you rename or connect. A reset
-// input starts tied to 0, so the module runs as it is. `overrides`,
-// optional, sets the module's parameters ([parameter, value]).
+// input starts tied to 0, so the module runs as it is. `overrides` sets
+// the module's parameters, as instantiation() takes them.
 function wiring(name, list, clock, fixed, overrides) {
   var decls = [], conns = [];
   list.forEach(function (p) {
@@ -223,6 +226,74 @@ function alignRanges(lines) {
 // The text of generated lines, lined up as Verible lines them up.
 function verible(lines) { return alignRanges(alignAssignments(lines)).join("\n") + "\n"; }
 
+// ---------- Numbers as parameters ----------
+
+// A number the module takes as it is (fixed), or as a parameter with a
+// default (optional) or without one (required), as its _mode field says.
+// Each is { name, mode, value, example, what, note }: value is the number
+// (undefined when required), example the one the instantiation and the
+// results use, what the description's words for it, note the header's.
+function isNum(x) { return typeof x === "number"; }
+function whole(x) { return Math.abs(x - Math.round(x)) < 1e-6; }
+
+// range() and a zero for a width that may be a parameter's name.
+function rangeOf(w) { return isNum(w) ? range(w) : "[" + w + "-1:0] "; }
+function zeroOf(w) { return isNum(w) ? dec(0, w) : "'0"; }
+
+function param(mode, name, value, example, what, note) {
+  mode = mode || "fixed";
+  return {
+    mode: mode, name: name, value: value, example: example, what: what,
+    note: note, fixed: mode === "fixed"
+  };
+}
+
+// The description's points on the parameters, none when all are fixed.
+function paramPoints(list) {
+  var out = [];
+  list.forEach(function (p) {
+    if (p.mode === "optional") {
+      out.push(p.name + ", " + p.what + ", is " + p.value + " unless the instantiation sets it.");
+    } else if (p.mode === "required") {
+      out.push(p.name + ", " + p.what + ", has no default: the instantiation sets it.");
+    }
+  });
+  return out;
+}
+
+// The module's first lines: "module name (", or with its parameters.
+function paramHeader(name, list) {
+  var items = [];
+  list.forEach(function (p) {
+    if (p.mode === "optional") items.push(["parameter integer " + p.name + " = " + p.value, p.note]);
+    if (p.mode === "required") items.push(["parameter integer " + p.name, "required, " + p.note]);
+  });
+  if (!items.length) return ["module " + name + " ("];
+  var L = ["module " + name + " #("];
+  // Verible leaves each comment two spaces after its line.
+  items.forEach(function (it, i) {
+    L.push("    " + it[0] + (i < items.length - 1 ? "," : "") + "  // " + it[1]);
+  });
+  L.push(") (");
+  return L;
+}
+
+// The instantiation's parameter values: every required one, its example.
+function paramOverrides(list) {
+  return list.filter(function (p) { return p.mode === "required"; }).map(function (p) {
+    return [p.name, p.example];
+  });
+}
+
+// A check that stops the build when `cond` holds, with `message`.
+function buildCheck(label, cond, message) {
+  return [
+    "  if (" + cond + ") begin : g_" + label + "_check",
+    "    $error(\"" + message + "\");",
+    "  end"
+  ];
+}
+
 // ---------- The Button Debounce Wizard ----------
 
 function available(context) { return null; }
@@ -246,38 +317,81 @@ function timeName(ms) {
   return (fmt(ms, 3) + "ms").replace(".", "_");
 }
 
+// The values the instantiation and the results use for a parameter
+// without a default: the board's clock and buttons, and 10 ms.
+var EXAMPLE_MS = 10;
+
+// The clock cycles in a time, as the module rounds them: CYCLES, from the
+// clock in Hz and the time in microseconds (or nanoseconds, for a fixed
+// time that isn't whole in microseconds).
+function cyclesLines(mhz, ms) {
+  var clk = mhz === null ? "64'(CLOCK_HZ)" : "64'd" + Math.round(mhz * 1e6);
+  var t = "TIME_US", half = "500000", div = "1000000";
+  if (ms !== null && whole(ms * 1000)) t = String(Math.round(ms * 1000));
+  if (ms !== null && !whole(ms * 1000)) {
+    t = String(Math.round(ms * 1e6));
+    half = "500000000";
+    div = "1000000000";
+  }
+  var rhs = "(" + clk + " * " + t + " + " + half + ") / " + div + ";";
+  var line = "  localparam [63:0] CYCLES = " + rhs;
+  return line.length <= 80 ? [line] : ["  localparam [63:0] CYCLES =", "      " + rhs];
+}
+
 function run(params, context) {
   var name = params.module_name;
-  var n = params.inputs;
   var bad = badName("module name", name);
   if (bad) return { error: bad };
-  if (!(n >= 1 && n <= 32 && n === Math.floor(n))) return { error: "The buttons must be 1 to 32." };
-  // Parameter: the number of cycles is the module's CYCLES, set where
-  // it's instantiated. CYCLES has no default, so an instantiation without
-  // it is an error. The instantiation shows an example: 10 ms at 12 MHz.
-  var byParam = params.time_by === "parameter";
-  var mhz = byParam ? 12 : params.clock_mhz;
-  var ms = byParam ? 10 : params.time_ms;
-  var cycles = Math.round(mhz * 1000 * ms);
-  if (!(cycles >= 2)) return { error: "The debounce time must last at least 2 clock cycles." };
-  var cw = bitsFor(cycles - 1);
+  var given = params.inputs;
+  if (given !== undefined && !(given >= 1 && given <= 32 && given === Math.floor(given))) {
+    return { error: "The buttons must be 1 to 32." };
+  }
+  var d = defaults(context);
+  var mhz = params.clock_mhz, ms = params.time_ms;
+  var exMhz = mhz !== undefined ? mhz : d.clock_mhz || 12;
+  var exMs = ms !== undefined ? ms : EXAMPLE_MS;
+  var clockP = param(params.clock_mhz_mode, "CLOCK_HZ",
+    mhz === undefined ? undefined : Math.round(mhz * 1e6), Math.round(exMhz * 1e6),
+    "the clock in Hz", "the clock in Hz");
+  var inputsP = param(params.inputs_mode, "INPUTS", given, given !== undefined ? given : d.inputs || 1,
+    "the buttons", "the buttons, 1 or more");
+  var timeP = param(params.time_ms_mode, "TIME_US",
+    ms === undefined ? undefined : Math.round(ms * 1000), Math.round(exMs * 1000),
+    "the debounce time", "the debounce time in microseconds");
+  var list = [clockP, inputsP, timeP];
+  if (clockP.mode === "optional" && !whole(mhz * 1e6)) {
+    return { error: "CLOCK_HZ takes the clock in whole Hz: give the clock in at most 6 decimals of MHz." };
+  }
+  if (timeP.mode === "optional" && !whole(ms * 1000)) {
+    return { error: "TIME_US takes the time in whole microseconds: give the time in at most 3 decimals of ms." };
+  }
+  var byParam = list.some(function (p) { return !p.fixed; });
+  var cyclesFixed = clockP.fixed && timeP.fixed;
+  // The cycles: a number, or CYCLES, from the clock and time parameters.
+  var exCycles = Math.round(exMhz * 1000 * exMs);
+  if (!(exCycles >= 2)) return { error: "The debounce time must last at least 2 clock cycles." };
+  var cycles = cyclesFixed ? exCycles : "CYCLES";
+  var cw = cyclesFixed ? bitsFor(cycles - 1) : "W";
+  var n = inputsP.fixed ? given : "INPUTS";
   var low = params.active === "low";
   var pulses = params.pulses;
   var one = n === 1;
   var at = function (s) { return one ? s : s + "[i]"; };
   var pin = one ? "the pin" : "a pin";
-  var time = byParam ? "CYCLES cycles" : fmt(ms, 3) + " ms";
+  var time = timeP.fixed ? fmt(ms, 3) + " ms" : "TIME_US microseconds";
 
   var points = [
-    "pressed changes only after " + pin + " keeps its new level for " + time + ".",
+    timeP.fixed ? "pressed changes only after " + pin + " keeps its new level for " + time + "."
+      : "pressed changes once " + pin + " keeps its new level for " + time + ".",
     "So a button's bounces count as one press, and a shorter press is ignored."
-  ];
-  if (byParam) {
-    points.push("CYCLES (2 or more) has no default: set it where you instantiate it.");
-    points.push("CYCLES is the time in ms times the clock in kHz: 10 ms at 12 MHz is 120000.");
-  } else {
+  ].concat(paramPoints(list));
+  if (cyclesFixed) {
     points.push("The " + fmt(ms, 3) + " ms are " + cycles + " cycles of the " + fmt(mhz, 6) + " MHz clock.");
+  } else {
+    points.push("CYCLES, the time in clock cycles, comes from the clock and the time.");
+    points.push("A time under 2 clock cycles stops the build.");
   }
+  if (!inputsP.fixed) points.push("INPUTS under 1 stops the build.");
   points.push("The pins first go through two flip-flops, which adds 2 cycles.");
   if (pulses) {
     points.push("on_press and on_release are 1 for one cycle when pressed changes.");
@@ -285,26 +399,23 @@ function run(params, context) {
   points.push("While reset is 1, every button counts as released (pressed is 0).");
   points.push("That is as at power-up" + (pulses ? ", with no pulses." : "."));
   var L = describe("Button debounce: " + (one ? "a button's state, without its bounces." :
-    n + " buttons' state, without their bounces."), points);
+    (isNum(n) ? n + " buttons'" : "the buttons'") + " state, without their bounces."), points);
+  var portsFor = function (w) {
+    var p = [
+      ["input", "wire", 1, "clk", clockP.fixed ? fmt(mhz, 6) + " MHz" : "CLOCK_HZ Hz"],
+      ["input", "wire", 1, "reset", "1: stop, all released"],
+      ["input", "wire", w, "buttons", (one ? "The pin, " : "The pins, ") + (low ? "0" : "1") + " while pressed"],
+      ["output", "reg", w, "pressed = " + zeroOf(w), "1 while pressed"]
+    ];
+    if (pulses) {
+      p.push(["output", "reg", w, "on_press = " + zeroOf(w), "1 for a cycle when pressed"]);
+      p.push(["output", "reg", w, "on_release = " + zeroOf(w), "1 for a cycle when released"]);
+    }
+    return p;
+  };
   var w = n;
-  var p = [
-    ["input", "wire", 1, "clk", byParam ? "The clock" : fmt(mhz, 6) + " MHz"],
-    ["input", "wire", 1, "reset", "1: stop, all released"],
-    ["input", "wire", w, "buttons", (one ? "The pin, " : "The pins, ") + (low ? "0" : "1") + " while pressed"],
-    ["output", "reg", w, "pressed = " + dec(0, w), "1 while pressed"]
-  ];
-  if (pulses) {
-    p.push(["output", "reg", w, "on_press = " + dec(0, w), "1 for a cycle when pressed"]);
-    p.push(["output", "reg", w, "on_release = " + dec(0, w), "1 for a cycle when released"]);
-  }
-  if (byParam) {
-    L.push("module " + name + " #(");
-    L.push("    parameter integer CYCLES  // required, 2 to 2147483647");
-    L.push(") (");
-  } else {
-    L.push("module " + name + " (");
-  }
-  L = L.concat(ports(p));
+  L = L.concat(paramHeader(name, list));
+  L = L.concat(ports(portsFor(w)));
   L.push(");");
   L = L.concat(comment("  ", [
     "sync0 and sync1 hold the pins, one cycle apart."
@@ -312,37 +423,46 @@ function run(params, context) {
     "A pin can change at any time.",
     "So it goes through two flip-flops before the logic uses it."
   ])));
-  L.push("  reg " + range(w) + "sync0 = " + dec(0, w) + ";");
-  L.push("  reg " + range(w) + "sync1 = " + dec(0, w) + ";");
+  L.push("  reg " + rangeOf(w) + "sync0 = " + zeroOf(w) + ";");
+  L.push("  reg " + rangeOf(w) + "sync1 = " + zeroOf(w) + ";");
   L.push("  always @(posedge clk) begin");
   L.push("    if (reset) begin");
-  L.push("      sync0 <= " + dec(0, w) + ";");
-  L.push("      sync1 <= " + dec(0, w) + ";");
+  L.push("      sync0 <= " + zeroOf(w) + ";");
+  L.push("      sync1 <= " + zeroOf(w) + ";");
   L.push("    end else begin");
   L.push("      sync0 <= " + (low ? "~buttons" : "buttons") + ";");
   L.push("      sync1 <= sync0;");
   L.push("    end");
   L.push("  end");
-  var z = byParam ? "{W{1'b0}}" : dec(0, cw);
-  if (byParam) {
+  var z = zeroOf(cw);
+  if (!cyclesFixed) {
     L = L.concat(comment("  ", [
+      "CYCLES is the time in clock cycles, rounded.",
+      "64'(x) makes x 64 bits wide, so the product can't overflow.",
       "W is the count's width in bits, enough for the counts 0 to CYCLES - 1.",
       "LAST is the count's last value, CYCLES - 1."
     ]));
-    L.push("  localparam W = $clog2(CYCLES);");
-    L.push("  localparam integer LAST = CYCLES - 1;");
+    L = L.concat(cyclesLines(clockP.fixed ? mhz : null, timeP.fixed ? ms : null));
+    L.push("  localparam integer W = CYCLES > 1 ? $clog2(CYCLES) : 1;");
+    L.push("  localparam [63:0] LAST = CYCLES - 1;");
+    L.push("  // A time under 2 clock cycles stops the build.");
+    L = L.concat(buildCheck("time", "CYCLES < 2", "The debounce time must last at least 2 clock cycles."));
+  }
+  if (!inputsP.fixed) {
+    L.push("  // INPUTS under 1 stops the build.");
+    L = L.concat(buildCheck("inputs", "INPUTS < 1", "INPUTS must be 1 or more."));
   }
   var body = function (ind) {
     var B = [];
     B = B.concat(comment(ind, [
       "count counts the cycles " + (one ? "the pin has" : "this button's pin has") + " differed from pressed.",
       "It starts again when they agree.",
-      "After " + (byParam ? "CYCLES" : String(cycles)) + " cycles in a row, pressed takes the pin's level."
-    ].concat(byParam ? [
-      "{W{1'b0}} is W bits of 0.",
+      "After " + cycles + " cycles in a row, pressed takes the pin's level."
+    ].concat(cyclesFixed ? [] : [
+      "'0 is 0 in every bit.",
       "[W-1:0] takes the low W bits of a number, the count's width."
-    ] : [])));
-    B.push(ind + "reg " + (byParam ? "[W-1:0] " : range(cw)) + "count = " + z + ";");
+    ])));
+    B.push(ind + "reg " + rangeOf(cw) + "count = " + z + ";");
     B.push(ind + "always @(posedge clk) begin");
     if (pulses) {
       B = B.concat(comment(ind + "  ", [
@@ -358,7 +478,7 @@ function run(params, context) {
     B.push(ind + "    " + at("pressed") + " <= 1'b0;");
     B.push(ind + "  end else if (" + at("sync1") + " == " + at("pressed") + ") begin");
     B.push(ind + "    count <= " + z + ";");
-    B.push(ind + "  end else if (count == " + (byParam ? "LAST[W-1:0]" : dec(cycles - 1, cw)) + ") begin");
+    B.push(ind + "  end else if (count == " + (cyclesFixed ? dec(cycles - 1, cw) : "LAST[W-1:0]") + ") begin");
     B.push(ind + "    count <= " + z + ";");
     B.push(ind + "    " + at("pressed") + " <= " + at("sync1") + ";");
     if (pulses) {
@@ -366,7 +486,7 @@ function run(params, context) {
       B.push(ind + "    " + at("on_release") + " <= !" + at("sync1") + ";");
     }
     B.push(ind + "  end else begin");
-    B.push(ind + "    count <= count + " + (byParam ? "1'b1" : dec(1, cw)) + ";");
+    B.push(ind + "    count <= count + " + (cyclesFixed ? dec(1, cw) : "1'b1") + ";");
     B.push(ind + "  end");
     B.push(ind + "end");
     return B;
@@ -386,8 +506,10 @@ function run(params, context) {
 
   return {
     text: verible(L), file: name + (byParam ? ".sv" : ".v"),
-    instantiation: wiring(name, p, null, null, byParam ? [["CYCLES", cycles]] : null),
-    results: byParam ? [] : [{ id: "cycles", label: "Clock cycles", value: cycles }],
-    module_name: byParam ? "debounce" : "debounce_" + timeName(ms)
+    instantiation: wiring(name, portsFor(inputsP.example), null, null, paramOverrides(list)),
+    results: [{
+      id: "cycles", label: cyclesFixed ? "Clock cycles" : "Clock cycles, as instantiated", value: exCycles
+    }],
+    module_name: timeP.fixed ? "debounce_" + timeName(ms) : "debounce"
   };
 }

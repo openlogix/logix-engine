@@ -5,7 +5,7 @@
   "group": "clocks",
   "api": 1,
   "context": 1,
-  "version": 4,
+  "version": 5,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,7 +15,7 @@
       "label": "Module name",
       "type": "net",
       "default": "clock_divider",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as clock_divider_1khz; with Divide by Parameter, one module serves every divisor: clock_divider."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as clock_divider_1khz, or clock_divider when the divisor or the frequency is a parameter (a .sv file)."
     },
     {
       "id": "divide_by",
@@ -32,13 +32,22 @@
           "value": "number",
           "label": "Number",
           "help": "Give the whole number to divide the clock by."
-        },
-        {
-          "value": "parameter",
-          "label": "Parameter",
-          "help": "The module takes the number as a Verilog parameter, DIVISOR, set where it's instantiated: one module serves several dividers."
         }
       ]
+    },
+    {
+      "id": "clock_mhz_mode",
+      "label": "Clock as",
+      "type": "choice",
+      "mode_for": "clock_mhz",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "shown_when": {"divide_by": ["frequency"]},
+      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -48,8 +57,22 @@
       "min": 1,
       "max": 1000,
       "default": 12,
-      "shown_when": {"divide_by": ["frequency"]},
+      "shown_when": {"divide_by": ["frequency"], "clock_mhz_mode": ["fixed", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "frequency_hz_mode",
+      "label": "Frequency as",
+      "type": "choice",
+      "mode_for": "frequency_hz",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "shown_when": {"divide_by": ["frequency"]},
+      "help": "Fixed: built into the module. Optional param: FREQUENCY_HZ, a parameter with this default. Required param: FREQUENCY_HZ, which each instantiation sets."
     },
     {
       "id": "frequency_hz",
@@ -59,8 +82,22 @@
       "min": 0.001,
       "max": 500000000,
       "default": 1000,
-      "shown_when": {"divide_by": ["frequency"]},
+      "shown_when": {"divide_by": ["frequency"], "frequency_hz_mode": ["fixed", "optional"]},
       "help": "The frequency wanted: the clock divided by a whole number, as close as it can."
+    },
+    {
+      "id": "divisor_mode",
+      "label": "Number as",
+      "type": "choice",
+      "mode_for": "divisor",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "shown_when": {"divide_by": ["number"]},
+      "help": "Fixed: built into the module. Optional param: DIVISOR, a parameter with this default. Required param: DIVISOR, which each instantiation sets."
     },
     {
       "id": "divisor",
@@ -69,7 +106,7 @@
       "min": 2,
       "max": 4294967296,
       "default": 1000,
-      "shown_when": {"divide_by": ["number"]},
+      "shown_when": {"divide_by": ["number"], "divisor_mode": ["fixed", "optional"]},
       "help": "The whole number the clock is divided by, such as 1000 for 12 kHz from a 12 MHz clock."
     },
     {
@@ -96,7 +133,7 @@
     "Prefer the tick (a clock enable): logic stays on clk, slow work only when tick is 1.",
     "The divided clock is made by logic: fine for a pin or slow logic, not for precise timing.",
     "For a faster clock, or exact frequencies, use the PLL Wizard instead.",
-    "With Divide by Parameter, each instantiation must set DIVISOR (2 or more).",
+    "A parameter (CLOCK_HZ, FREQUENCY_HZ, DIVISOR) makes one module for several dividers.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

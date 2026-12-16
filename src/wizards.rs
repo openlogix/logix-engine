@@ -89,12 +89,47 @@ pub struct Parameter {
     /// number's row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode_for: Option<String>,
+    /// A number's unit by other values, such as a FIFO's depth in bytes
+    /// when its width is 8: the first entry whose when holds gives the
+    /// unit, otherwise unit does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unit_when: Vec<UnitWhen>,
+}
+
+/// One entry of a number's unit_when.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UnitWhen {
+    /// Each key names a parameter before it, with the values this entry is
+    /// for; a parameter that's hidden or has no value holds for none.
+    pub when: BTreeMap<String, Vec<Value>>,
+    /// The unit then.
+    pub unit: String,
 }
 
 impl Parameter {
     /// True when it's for this FPGA family.
     pub fn for_family(&self, family: &str) -> bool {
         self.families.is_empty() || self.families.iter().any(|f| f == family)
+    }
+
+    /// Its unit for these values: its unit_when's first that holds, or its
+    /// unit.
+    pub fn unit_for(&self, values: &Map<String, Value>) -> Option<&str> {
+        let same = |a: &Value, b: &Value| match (a.as_f64(), b.as_f64()) {
+            (Some(x), Some(y)) => x == y,
+            _ => a == b,
+        };
+        self.unit_when
+            .iter()
+            .find(|u| {
+                u.when.iter().all(|(id, allowed)| {
+                    values
+                        .get(id)
+                        .is_some_and(|v| allowed.iter().any(|a| same(a, v)))
+                })
+            })
+            .map(|u| u.unit.as_str())
+            .or(self.unit.as_deref())
     }
 
     /// True when its shown_when holds for the values chosen so far.

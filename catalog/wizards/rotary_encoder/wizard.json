@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,7 +15,7 @@
       "label": "Module name",
       "type": "net",
       "default": "rotary_encoder",
-      "help": "The module's name, and its file's (rotary_encoder.v)."
+      "help": "The module's name, and its file's (rotary_encoder.v, or rotary_encoder.sv with a parameter)."
     },
     {
       "id": "steps_per_detent",
@@ -34,13 +34,27 @@
       "help": "How many times A or B changes from one click (detent) of the knob to the next."
     },
     {
+      "id": "count_bits_mode",
+      "label": "Count bits as",
+      "type": "choice",
+      "mode_for": "count_bits",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: COUNT_BITS, a parameter with this default. Required param: COUNT_BITS, which each instantiation sets."
+    },
+    {
       "id": "count_bits",
       "label": "Count bits",
       "type": "number",
       "min": 0,
       "max": 32,
       "default": 8,
-      "help": "The width of a step counter, going up and down with the knob; 0 for none."
+      "help": "The width of a step counter, going up and down with the knob; 0 for none (fixed only).",
+      "shown_when": {"count_bits_mode": ["fixed", "optional"]}
     },
     {
       "id": "reverse",

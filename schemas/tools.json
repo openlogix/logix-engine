@@ -3135,6 +3135,13 @@
                 "string",
                 "null"
               ]
+            },
+            "unit_when": {
+              "description": "A number's unit by other values, such as a FIFO's depth in bytes\nwhen its width is 8: the first entry whose when holds gives the\nunit, otherwise unit does.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UnitWhen"
+              }
             }
           },
           "required": [
@@ -3167,6 +3174,28 @@
           "required": [
             "value",
             "label"
+          ]
+        },
+        "UnitWhen": {
+          "description": "One entry of a number's unit_when.",
+          "type": "object",
+          "properties": {
+            "when": {
+              "description": "Each key names a parameter before it, with the values this entry is\nfor; a parameter that's hidden or has no value holds for none.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": true
+              }
+            },
+            "unit": {
+              "description": "The unit then.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "when",
+            "unit"
           ]
         }
       }

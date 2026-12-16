@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,26 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "debounce",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its time, such as debounce_10ms; with Time Parameter, one module serves every time: debounce."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its time, such as debounce_10ms; with the time as a parameter, one module serves every time: debounce."
     },
     {
-      "id": "time_by",
-      "label": "Time",
+      "id": "clock_mhz_mode",
+      "label": "Clock as",
       "type": "choice",
-      "default": "time",
+      "mode_for": "clock_mhz",
+      "default": "fixed",
       "choices": [
-        {
-          "value": "time",
-          "label": "Time",
-          "help": "Give the clock and the debounce time: the Wizard works out the clock cycles."
-        },
-        {
-          "value": "parameter",
-          "label": "Parameter",
-          "help": "The module takes the time in clock cycles as a Verilog parameter, CYCLES, set where it's instantiated: one module serves several times and clocks."
-        }
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
       ],
-      "help": "How the debounce time is given."
+      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -44,8 +38,21 @@
       "min": 1,
       "max": 1000,
       "default": 12,
-      "shown_when": {"time_by": ["time"]},
+      "shown_when": {"clock_mhz_mode": ["fixed", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "inputs_mode",
+      "label": "Buttons as",
+      "type": "choice",
+      "mode_for": "inputs",
+      "default": "fixed",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "help": "Fixed: built into the module. Optional param: INPUTS, a parameter with this default. Required param: INPUTS, which each instantiation sets."
     },
     {
       "id": "inputs",
@@ -54,6 +61,7 @@
       "min": 1,
       "max": 32,
       "default": 1,
+      "shown_when": {"inputs_mode": ["fixed", "optional"]},
       "help": "How many buttons (or switches) the module debounces, each on its own."
     },
     {
@@ -72,6 +80,19 @@
       "help": "The pins' level while a button is pressed, as the board wires them."
     },
     {
+      "id": "time_ms_mode",
+      "label": "Debounce time as",
+      "type": "choice",
+      "mode_for": "time_ms",
+      "default": "fixed",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "help": "Fixed: built into the module. Optional param: TIME_US, a parameter with this default. Required param: TIME_US, which each instantiation sets."
+    },
+    {
       "id": "time_ms",
       "label": "Debounce time",
       "type": "number",
@@ -79,7 +100,7 @@
       "min": 0.1,
       "max": 100,
       "default": 10,
-      "shown_when": {"time_by": ["time"]},
+      "shown_when": {"time_ms_mode": ["fixed", "optional"]},
       "help": "How long a pin must keep its new level before the state changes. 5 to 20 ms suits most buttons."
     },
     {
@@ -94,8 +115,7 @@
   "ai_hints": [
     "pressed is 1 while a button is pressed, whatever its pins' level; one bit per button.",
     "on_press and on_release (optional) are 1 for one clock cycle: use them to count presses.",
-    "With Time Parameter, CYCLES is the debounce time in clock cycles.",
-    "The instantiation sets CYCLES.",
+    "With CLOCK_HZ, INPUTS or TIME_US as a parameter, one module serves several designs.",
     "Defaults come from the board's buttons (or switches): their count and level.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]

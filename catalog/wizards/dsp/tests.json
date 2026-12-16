@@ -74,6 +74,50 @@
       "board": "arty-a7-35t",
       "parameters": {},
       "expect": {"results": {"cell": "DSP48E1"}, "warnings": 0}
+    },
+    {
+      "name": "A bits as an optional parameter, on the iCESugar",
+      "board": "icesugar-1-5",
+      "parameters": {"width_a_mode": "optional", "width_a": 12},
+      "expect": {
+        "file": "multiplier.sv",
+        "module_name": "multiplier",
+        "results": {"product_bits": 28, "cell": "SB_MAC16"},
+        "contains": [
+          "module multiplier #(\n    parameter integer WIDTH_A = 12  // 2 to 16\n) (",
+          "  if (WIDTH_A < 2 || WIDTH_A > 16) begin : g_width_a_check",
+          "    output wire [WIDTH_A+16-1:0] p",
+          "  assign p = o[WIDTH_A+16-1:0];",
+          "      .A         (16'(a)),",
+          "      .B         (b),",
+          "wire [27:0] multiplier_p;",
+          "multiplier multiplier_i ("
+        ],
+        "lacks": [".WIDTH_A(", "WIDTH_B"]
+      }
+    },
+    {
+      "name": "Both sizes as required parameters, signed, on the iCESugar-Pro",
+      "board": "icesugar-pro",
+      "parameters": {"width_a_mode": "required", "width_b_mode": "required", "numbers": "signed"},
+      "expect": {
+        "file": "multiplier.sv",
+        "module_name": "multiplier_signed",
+        "results": {"product_bits": 32},
+        "contains": [
+          "    parameter integer WIDTH_A,  // required, 2 to 18",
+          "    parameter integer WIDTH_B  // required, 2 to 18",
+          "    $error(\"WIDTH_B must be 2 to 18.\");",
+          "  reg signed [WIDTH_A+WIDTH_B-1:0] rp = '0;",
+          "multiplier #(\n    .WIDTH_A(16),\n    .WIDTH_B(16)\n) multiplier_i ("
+        ]
+      }
+    },
+    {
+      "name": "An optional parameter's default is checked too",
+      "board": "icesugar-1-5",
+      "parameters": {"width_a_mode": "optional", "width_a": 17},
+      "expect": {"error": "up to 16 by 16 bits. Make A and B 16 bits or less."}
     }
   ]
 }

@@ -234,6 +234,34 @@
           "pattern": "^[a-z][a-z0-9_]*$",
           "description": "Makes this choice the mode of the number parameter it names, which comes right after it: Fixed (fixed, the default), a parameter with the number as its default (optional) or one without a default (required). Its choices are exactly those three, and the number has shown_when {\"<this id>\": [\"fixed\", \"optional\"]}. Hosts may show it as a menu in the number's row."
         },
+        "unit_when": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "when": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": ["string", "number"]
+                  }
+                }
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["when", "unit"],
+            "additionalProperties": false
+          },
+          "description": "A number's unit when other values say better than unit, such as a FIFO's depth in bytes when its width is 8: the first entry whose when holds gives the unit. Each key of when names a parameter listed before it, with the values it holds for; a parameter that's hidden or has no value holds for none. Otherwise, unit."
+        },
         "shown_when": {
           "type": "object",
           "minProperties": 1,

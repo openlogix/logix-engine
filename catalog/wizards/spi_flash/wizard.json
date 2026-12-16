@@ -5,7 +5,7 @@
   "group": "memory",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,7 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "spi_flash",
-      "help": "The module's name, and its file's. The Wizard suggests one that says SCK's frequency, such as spi_flash_6mhz."
+      "help": "The module's name, and its file's. The Wizard suggests one that says SCK's frequency, such as spi_flash_6mhz, or spi_flash when it's a parameter."
+    },
+    {
+      "id": "clock_mode",
+      "label": "Clock as",
+      "type": "choice",
+      "mode_for": "clock_mhz",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -25,7 +38,21 @@
       "min": 1,
       "max": 1000,
       "default": 12,
-      "help": "The frequency of the clock the module runs on, such as the board's clock."
+      "help": "The frequency of the clock the module runs on, such as the board's clock. As a parameter, CLOCK_HZ is in Hz.",
+      "shown_when": {"clock_mode": ["fixed", "optional"]}
+    },
+    {
+      "id": "sck_mode",
+      "label": "SCK frequency as",
+      "type": "choice",
+      "mode_for": "sck_hz",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: SCK_HZ, a parameter with this default. Required param: SCK_HZ, which each instantiation sets."
     },
     {
       "id": "sck_hz",
@@ -35,7 +62,8 @@
       "min": 1,
       "max": 50000000,
       "default": 6000000,
-      "help": "The flash's clock: up to 20 MHz suits every SPI flash. The frequency made is never higher."
+      "help": "The flash's clock: up to 20 MHz suits every SPI flash. The frequency made is never higher.",
+      "shown_when": {"sck_mode": ["fixed", "optional"]}
     },
     {
       "id": "erase_size",
@@ -62,6 +90,7 @@
     "Program and erase only from the Free from address on: the FPGA's design is before it.",
     "Erase before programming: programming only turns 1s into 0s.",
     "A program op stays in one 256-byte page; ready waits for the flash to finish.",
+    "CLOCK_HZ and SCK_HZ may be parameters: SCK is never faster than SCK_HZ.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

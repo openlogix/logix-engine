@@ -42,9 +42,9 @@
       "expect": {"error": "Name the file with the ROM's words."}
     },
     {
-      "name": "Size by parameters",
+      "name": "Width and depth as required parameters",
       "board": "icesugar-1-5",
-      "parameters": {"size": "parameters"},
+      "parameters": {"width_mode": "required", "depth_mode": "required"},
       "expect": {
         "file": "rom.sv",
         "contains": [
@@ -54,7 +54,38 @@
           "    for (i = 0; i < DEPTH; i = i + 1) mem[i] = '0;",
           "rom #(\n    .WIDTH(8),\n    .DEPTH(256)\n) rom_i ("
         ],
-        "module_name": "rom"
+        "module_name": "rom",
+        "results": {"bits": 2048}
+      }
+    },
+    {
+      "name": "Depth optional",
+      "board": "icesugar-1-5",
+      "parameters": {"depth_mode": "optional", "depth": 512},
+      "expect": {
+        "file": "rom.sv",
+        "module_name": "rom",
+        "results": {"bits": 4096},
+        "contains": [
+          "    parameter integer DEPTH = 512,  // 2 or more",
+          "// - DEPTH, the words it holds, is 512 unless the instantiation sets it.",
+          "rom rom_i (",
+          "wire [8:0] rom_addr;"
+        ]
+      }
+    },
+    {
+      "name": "Width optional",
+      "board": "icesugar-1-5",
+      "parameters": {"width_mode": "optional", "width": 12},
+      "expect": {
+        "file": "rom.sv",
+        "module_name": "rom",
+        "contains": [
+          "    parameter integer WIDTH = 12  // 1 or more",
+          "  reg [WIDTH-1:0] mem[0:255];"
+        ],
+        "lacks": ["DEPTH"]
       }
     }
   ]

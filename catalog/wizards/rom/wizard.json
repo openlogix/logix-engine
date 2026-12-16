@@ -5,7 +5,7 @@
   "group": "memory",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": [],
   "script": "wizard.js",
@@ -15,22 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "rom",
-      "help": "The module's name, and its file's (rom.v, or rom.sv with size by parameters)."
+      "help": "The module's name, and its file's (rom.v, or rom.sv with a parameter)."
     },
     {
-      "id": "size",
-      "label": "Size",
+      "id": "width_mode",
+      "label": "Width as",
       "type": "choice",
-      "default": "fixed",
+      "mode_for": "width",
       "choices": [
-        {"value": "fixed", "label": "Fixed size", "help": "Give the width and depth here."},
-        {
-          "value": "parameters",
-          "label": "Size by parameters",
-          "help": "The module takes its width and depth as Verilog parameters, WIDTH and DEPTH, set where it's instantiated: one module serves memories of several sizes."
-        }
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
       ],
-      "help": "Whether the width and depth are given here or where the module is instantiated."
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: WIDTH, a parameter with this default. Required param: WIDTH, which each instantiation sets."
     },
     {
       "id": "width",
@@ -40,8 +38,21 @@
       "min": 1,
       "max": 128,
       "default": 8,
-      "shown_when": {"size": ["fixed"]},
+      "shown_when": {"width_mode": ["fixed", "optional"]},
       "help": "The bits in each word."
+    },
+    {
+      "id": "depth_mode",
+      "label": "Depth as",
+      "type": "choice",
+      "mode_for": "depth",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: DEPTH, a parameter with this default. Required param: DEPTH, which each instantiation sets."
     },
     {
       "id": "depth",
@@ -51,7 +62,7 @@
       "min": 2,
       "max": 16777216,
       "default": 256,
-      "shown_when": {"size": ["fixed"]},
+      "shown_when": {"depth_mode": ["fixed", "optional"]},
       "help": "How many words it holds."
     },
     {
@@ -81,10 +92,9 @@
       "help": "How the file writes its words."
     }
   ],
-  "summary": ["{depth} of {width}", "{size}", "{data_file}"],
+  "summary": ["{depth} of {width}", "{data_file}"],
   "ai_hints": [
     "A read gives its word one clock cycle after the address, as block RAM does.",
-    "Size by parameters: set WIDTH and DEPTH where it's instantiated; one module serves all.",
     "The data file is read from the project folder, one word per line; write every word.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]

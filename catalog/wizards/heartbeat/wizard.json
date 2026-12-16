@@ -5,7 +5,7 @@
   "group": "debug",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,7 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "heartbeat",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as heartbeat_1hz, heartbeat_beat_1hz, or heartbeat_1hz_low for an LED lit by a 0."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as heartbeat_1hz, heartbeat_beat_1hz, or heartbeat_1hz_low for an LED lit by a 0; a rate that's a parameter is left out: heartbeat (a .sv file)."
+    },
+    {
+      "id": "clock_mhz_mode",
+      "label": "Clock as",
+      "type": "choice",
+      "mode_for": "clock_mhz",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -25,6 +38,7 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "shown_when": {"clock_mhz_mode": ["fixed", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
     },
     {
@@ -38,6 +52,19 @@
       ]
     },
     {
+      "id": "rate_hz_mode",
+      "label": "Rate as",
+      "type": "choice",
+      "mode_for": "rate_hz",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: RATE_HZ, a parameter with this default. Required param: RATE_HZ, which each instantiation sets."
+    },
+    {
       "id": "rate_hz",
       "label": "Rate",
       "type": "number",
@@ -45,7 +72,8 @@
       "min": 0.01,
       "max": 1000,
       "default": 1,
-      "help": "How many blinks or beats a second."
+      "shown_when": {"rate_hz_mode": ["fixed", "optional"]},
+      "help": "How many blinks or beats a second; a whole number when it's a parameter."
     },
     {
       "id": "active",
@@ -60,6 +88,7 @@
     }
   ],
   "ai_hints": [
+    "A parameter (CLOCK_HZ, RATE_HZ, whole Hz) makes one module for several heartbeats.",
     "For an LED in a vector of LEDs, assign <module_name>_led to one bit.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]

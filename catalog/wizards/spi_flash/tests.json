@@ -70,6 +70,77 @@
       }
     },
     {
+      "name": "Clock and SCK as required parameters, set by the instantiation",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mode": "required", "sck_mode": "required"},
+      "expect": {
+        "file": "spi_flash.sv",
+        "results": {"sck_hz": 6000000, "half": 1, "free_from": "0x20000"},
+        "emphasized": [],
+        "contains": [
+          "module spi_flash #(",
+          "parameter integer CLOCK_HZ,",
+          "parameter integer SCK_HZ  // required",
+          "localparam integer HALF = (CLOCK_HZ + 2 * SCK_HZ - 1) / (2 * SCK_HZ);",
+          "localparam integer WAKE = (CLOCK_HZ + 19999) / 20000;",
+          "if (count != LAST[W-1:0]) begin",
+          "timer != WAKE[WW-1:0]",
+          "// - CLOCK_HZ, the clock in Hz, has no default: the instantiation sets it.",
+          "    .CLOCK_HZ(12000000),",
+          "    .SCK_HZ(6000000)"
+        ],
+        "lacks": ["Warning", "12 MHz"],
+        "module_name": "spi_flash"
+      }
+    },
+    {
+      "name": "SCK as an optional parameter, 2 MHz",
+      "board": "icesugar-1-5",
+      "parameters": {"sck_mode": "optional", "sck_hz": 2000000},
+      "expect": {
+        "file": "spi_flash.sv",
+        "results": {"sck_hz": 2000000, "half": 3},
+        "contains": [
+          "parameter integer SCK_HZ = 2000000  // SCK's top frequency in Hz",
+          "localparam integer HALF = (12000000 + 2 * SCK_HZ - 1) / (2 * SCK_HZ);",
+          "// - SCK_HZ, SCK's top frequency, is 2000000 unless the instantiation sets it.",
+          "spi_flash spi_flash_i ("
+        ],
+        "lacks": ["CLOCK_HZ"],
+        "module_name": "spi_flash"
+      }
+    },
+    {
+      "name": "The clock as an optional parameter, through STARTUPE2",
+      "board": "arty-a7-35t",
+      "parameters": {"clock_mode": "optional"},
+      "expect": {
+        "file": "spi_flash.sv",
+        "contains": [
+          "parameter integer CLOCK_HZ = 100000000  // clk's frequency in Hz",
+          "STARTUPE2",
+          "// - SCK's half period is HALF clk cycles: SCK is at most 16.666666 MHz.",
+          "localparam integer HALF = (CLOCK_HZ + 2 * 16666666 - 1) / (2 * 16666666);"
+        ],
+        "lacks": ["SCK_HZ"],
+        "module_name": "spi_flash_16_667mhz"
+      }
+    },
+    {
+      "name": "A clock parameter's default is whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mode": "optional", "clock_mhz": 12.0000005},
+      "expect": {
+        "error": "CLOCK_HZ's default must be a whole number of Hz, and 12.0000005 MHz isn't."
+      }
+    },
+    {
+      "name": "An SCK parameter's default is whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"sck_mode": "optional", "sck_hz": 2000000.5},
+      "expect": {"error": "SCK_HZ's default must be a whole number of Hz, and 2000000.5 isn't."}
+    },
+    {
       "name": "Not on Gowin FPGAs",
       "board": "sipeed-tang-nano-9k",
       "parameters": {},

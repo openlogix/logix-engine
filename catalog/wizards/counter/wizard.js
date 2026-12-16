@@ -239,43 +239,25 @@ function run(params, context) {
   var name = params.module_name;
   var bad = badName("module name", name);
   if (bad) return { error: bad };
-  // With Values Parameter, MODULUS sets the number of values where the
-  // module is instantiated (a generic module); the instantiation shows 256.
-  var byParam = params.values_by === "parameter";
-  var n = byParam ? 256 : params.modulus;
-  if (!(n >= 2 && n <= 4294967296 && n === Math.floor(n))) {
-    return { error: "The counter must count 2 to 4294967296 values." };
-  }
   var dir = params.direction;  // up, down, up_down or bounce
   var bounce = dir === "bounce";
-  // Up, then down: it turns at the top, n - 1, and at Lowest. With Values
-  // Parameter, LOWEST is a parameter too; the instantiation shows 0.
-  var lo = byParam ? 0 : params.lowest;
-  if (bounce && !byParam) {
-    if (lo !== Math.floor(lo)) {
-      return { error: "Lowest must be a whole number, such as " + Math.round(lo) + "." };
-    }
-    if (!(lo >= 0 && lo <= n - 2)) {
-      return {
-        error: "Lowest must be below the top value, " + (n - 1) + ". Choose a Lowest of 0 to " + (n - 2) + "."
-      };
-    }
-  }
+  var s = counterValues(params, bounce);
+  if (s.error) return { error: s.error };
+  var mParam = s.mParam, lParam = s.lParam, byParam = mParam || lParam;
+  var n = s.n, lo = s.lo;
   // The values' names in comments, and the code's constants: numbers, or
-  // MODULUS's localparams in the generic module.
-  var N = byParam ? "MODULUS" : String(n), LASTV = byParam ? "LAST" : String(n - 1);
-  var w = byParam ? "W" : bitsFor(n - 1);
-  var full = !byParam && Math.pow(2, w) === n;
-  var last = byParam ? "LAST[W-1:0]" : dec(n - 1, w), zero = byParam ? "'0" : dec(0, w);
-  var one = byParam ? "1'b1" : dec(1, w);
-  var L = describe(summaryLine(params, dir, LASTV, byParam ? "LOWEST" : String(lo)), (byParam ? [
-    "MODULUS, 2 or more, must be set where the module is instantiated.",
-    "MODULUS has no default."
-  ].concat(bounce ? ["LOWEST, 0 to MODULUS - 2, must be set there too."] : []) : [])
-    .concat(bounce ? bounceUsage(params, byParam ? "LOWEST" : String(lo), LASTV) : usage(params, dir, N, LASTV)));
+  // MODULUS's localparams in a module that takes it as a parameter.
+  var N = mParam ? "MODULUS" : String(n), LASTV = mParam ? "LAST" : String(n - 1);
+  var w = mParam ? "W" : bitsFor(n - 1);
+  var full = !mParam && Math.pow(2, w) === n;
+  var last = mParam ? "LAST[W-1:0]" : dec(n - 1, w), zero = mParam ? "'0" : dec(0, w);
+  var one = mParam ? "1'b1" : dec(1, w);
+  var low = lParam ? "LOWEST" : String(lo);
+  var L = describe(summaryLine(params, dir, LASTV, low), counterPoints(s, bounce)
+    .concat(bounce ? bounceUsage(params, low, LASTV) : usage(params, dir, N, LASTV)));
   var p = [
     ["input", "wire", 1, "clk", "The clock"],
-    ["input", "wire", 1, "reset", bounce ? "1: back to " + (byParam ? "LOWEST" : lo) + ", counting up" :
+    ["input", "wire", 1, "reset", bounce ? "1: back to " + low + ", counting up" :
       "1: back to 0, before counting"]
   ];
   if (params.enable) p.push(["input", "wire", 1, "enable", "1: count this cycle"]);
@@ -284,7 +266,7 @@ function run(params, context) {
     p.push(["input", "wire", 1, "load", "1: take load_value, before counting"]);
     p.push(["input", "wire", w, "load_value", "At most " + LASTV]);
   }
-  p.push(["output", "reg", w, "count = " + zero, "The count, " + (bounce ? (byParam ? "LOWEST" : lo) : 0) +
+  p.push(["output", "reg", w, "count = " + zero, "The count, " + (bounce ? low : 0) +
     " to " + LASTV]);
   // Counting up with no enable, wrap is a register itself; otherwise registers
   // that follow count make it with the inputs.
@@ -297,33 +279,28 @@ function run(params, context) {
   else p.push(["output", regWrap ? "reg" : "wire", 1, regWrap ? "wrap = 1'b0" : "wrap",
     dir === "up" ? "1 in the step from " + LASTV + " to 0" :
     dir === "down" ? "1 in the step from 0 to " + LASTV : "1 in a step that wraps around"]);
-  if (byParam) {
-    // W is in the parameter list, since the ports' widths use it.
-    L.push("module " + name + " #(");
-    L.push("    parameter integer MODULUS,  // required, 2 to 2147483647");
-    if (bounce) L.push("    parameter integer LOWEST,  // required, 0 to MODULUS - 2");
-    L = L.concat(comment("    ", ["W is the count's width in bits, enough for 0 to MODULUS - 1."]));
-    L.push("    localparam W = $clog2(MODULUS)");
-    L.push(") (");
-  } else {
-    L.push("module " + name + " (");
-  }
+  L = L.concat(counterHeader(name, s));
   L = L.concat(ports(p));
   L.push(");");
+  L = L.concat(counterChecks(s));
   // The instantiation's wires have the example's width.
-  var ex = p.map(function (q) { return q[2] === "W" ? [q[0], q[1], bitsFor(n - 1), q[3], q[4]] : q; });
-  var overrides = byParam ? [["MODULUS", n]].concat(bounce ? [["LOWEST", lo]] : []) : null;
-  var results = byParam ? [] : [{ id: "bits", label: "Bits", value: w }];
+  var exW = bitsFor(s.exN - 1);
+  var ex = p.map(function (q) { return q[2] === "W" ? [q[0], q[1], exW, q[3], q[4]] : q; });
+  var overrides = [];
+  if (s.mMode === "required") overrides.push(["MODULUS", s.exN]);
+  if (lParam && s.lMode === "required") overrides.push(["LOWEST", s.exLo]);
+  var results = [{ id: "bits", label: mParam ? "Bits, as instantiated" : "Bits", value: mParam ? exW : w }];
   if (bounce) {
-    bounceBody(L, params, byParam, n, w, lo);
+    bounceBody(L, params, s, w);
     return {
       text: verible(L), file: name + (byParam ? ".sv" : ".v"),
       instantiation: wiring(name, ex, null, null, overrides),
       results: results,
-      module_name: byParam ? "counter" : "counter_" + n + "_bounce" + (lo ? "_from_" + lo : "")
+      module_name: mParam ? "counter" :
+        "counter_" + n + "_bounce" + (!lParam && lo ? "_from_" + lo : "")
     };
   }
-  if (byParam) {
+  if (mParam) {
     var consts = [];
     if (dir !== "down" || params.load) consts.push("LAST is the count's last value");
     if (dir !== "down") consts.push("BEFORE_LAST the one before it");
@@ -362,9 +339,9 @@ function run(params, context) {
     if (useAbove) st.push("above_0 <= " + aboveIs + ";");
     return st;
   };
-  var lastM1 = byParam ? "BEFORE_LAST[W-1:0]" : dec(n - 2, w);
+  var lastM1 = mParam ? "BEFORE_LAST[W-1:0]" : dec(n - 2, w);
   var upStep = step(upNext, "count == " + lastM1, "count != " + last);
-  var downStep = step(downNext, "count == " + zero, "count != " + (byParam ? "1" : one));
+  var downStep = step(downNext, "count == " + zero, "count != " + (mParam ? "1" : one));
   // Opens a branch in begin, on the line of the end before it for an else.
   var open = function (ind, head) {
     var prev = L[L.length - 1];
@@ -420,8 +397,102 @@ function run(params, context) {
     text: verible(L), file: name + (byParam ? ".sv" : ".v"),
     instantiation: wiring(name, ex, null, null, overrides),
     results: results,
-    module_name: byParam ? "counter" : "counter_" + n + "_" + dir
+    module_name: mParam ? "counter" : "counter_" + n + "_" + dir
   };
+}
+
+// The number of values and Lowest, each a number or a parameter, from
+// their modes: n and lo are their values (undefined when required),
+// exN and exLo the instantiation's.
+function counterValues(params, bounce) {
+  var mMode = params.modulus_mode || "fixed";
+  var lMode = bounce ? params.lowest_mode || "fixed" : "fixed";
+  var s = { mMode: mMode, lMode: lMode, mParam: mMode !== "fixed", lParam: lMode !== "fixed" };
+  var n = mMode === "required" ? undefined : params.modulus;
+  var lo = !bounce ? 0 : lMode === "required" ? undefined : params.lowest;
+  if (n !== undefined) {
+    if (!(n >= 2 && n <= 4294967296 && n === Math.floor(n))) {
+      return { error: "The counter must count 2 to 4294967296 values." };
+    }
+    if (mMode === "optional" && n > 2147483647) {
+      return { error: "As a parameter, the number of values must be at most 2147483647." };
+    }
+  }
+  if (bounce && lo !== undefined) {
+    if (lo !== Math.floor(lo)) {
+      return { error: "Lowest must be a whole number, such as " + Math.round(lo) + "." };
+    }
+    if (n !== undefined && !(lo >= 0 && lo <= n - 2)) {
+      return {
+        error: "Lowest must be below the top value, " + (n - 1) + ". Choose a Lowest of 0 to " + (n - 2) + "."
+      };
+    }
+    if (lo < 0 || (lMode === "optional" && lo > 2147483645)) {
+      return { error: "As a parameter, Lowest must be 0 to 2147483645." };
+    }
+  }
+  s.n = n;
+  s.lo = lo;
+  // A required MODULUS shows 256 values, or more to fit above Lowest; a
+  // required LOWEST shows 0.
+  s.exN = n !== undefined ? n : Math.max(256, lo !== undefined ? lo + 2 : 0);
+  s.exLo = lo !== undefined ? lo : 0;
+  // A MODULUS with a fixed Lowest must leave room above it.
+  s.least = bounce && !s.lParam ? Math.max(2, lo + 2) : 2;
+  return s;
+}
+
+// The description's points on the parameters.
+function counterPoints(s, bounce) {
+  var out = [];
+  var top = s.mParam ? "MODULUS - 2" : String(s.n - 2);
+  if (s.mMode === "optional") out.push("MODULUS, how many values, is " + s.n + " unless the instantiation sets it.");
+  if (s.mMode === "required") out.push("MODULUS, how many values, has no default: the instantiation sets it.");
+  if (s.mParam) out.push("MODULUS must be " + s.least + " or more.");
+  if (s.lMode === "optional") out.push("LOWEST, the lowest value, is " + s.lo + " unless the instantiation sets it.");
+  if (s.lMode === "required") out.push("LOWEST, the lowest value, has no default: the instantiation sets it.");
+  if (s.lParam) out.push("LOWEST must be 0 to " + top + ".");
+  return out;
+}
+
+// The module's first lines: "module name (", or with its parameters.
+function counterHeader(name, s) {
+  if (!s.mParam && !s.lParam) return ["module " + name + " ("];
+  var items = [];
+  var most = "to 2147483647";
+  if (s.mMode === "optional") items.push(["parameter integer MODULUS = " + s.n, s.least + " " + most]);
+  if (s.mMode === "required") items.push(["parameter integer MODULUS", "required, " + s.least + " " + most]);
+  var top = s.mParam ? "MODULUS - 2" : String(s.n - 2);
+  if (s.lMode === "optional") items.push(["parameter integer LOWEST = " + s.lo, "0 to " + top]);
+  if (s.lMode === "required") items.push(["parameter integer LOWEST", "required, 0 to " + top]);
+  // W is in the parameter list, since the ports' widths use it.
+  if (s.mParam) items.push(["localparam integer W = $clog2(MODULUS)", "the count's width in bits"]);
+  var L = ["module " + name + " #("];
+  // Verible leaves each comment two spaces after its line.
+  items.forEach(function (it, i) {
+    L.push("    " + it[0] + (i < items.length - 1 ? "," : "") + "  // " + it[1]);
+  });
+  L.push(") (");
+  return L;
+}
+
+// The checks that stop a build with values the module can't count.
+function counterChecks(s) {
+  var L = [];
+  if (s.mParam) {
+    L.push("  // A MODULUS below " + s.least + " stops the build.");
+    L.push("  if (MODULUS < " + s.least + ") begin : g_modulus_check");
+    L.push("    $error(\"MODULUS must be " + s.least + " or more.\");");
+    L.push("  end");
+  }
+  if (s.lParam) {
+    var top = s.mParam ? "MODULUS - 2" : String(s.n - 2);
+    L.push("  // A LOWEST outside 0 to " + top + " stops the build.");
+    L.push("  if (LOWEST < 0 || LOWEST > " + top + ") begin : g_lowest_check");
+    L.push("    $error(\"LOWEST must be 0 to " + top + ".\");");
+    L.push("  end");
+  }
+  return L;
 }
 
 // What the counter does: its first line (docs/wizards.md, usage comments).
@@ -456,19 +527,26 @@ function usage(params, dir, N, LASTV) {
 }
 
 // The body of Up, then down: count and down, the direction, in one block.
-function bounceBody(L, params, byParam, n, w, lo) {
-  var top = byParam ? "LAST" : String(n - 1), low = byParam ? "LOWEST" : String(lo);
-  var c = function (v, param) { return byParam ? param + "[W-1:0]" : dec(v, w); };
-  var one = byParam ? "1'b1" : dec(1, w);
-  if (byParam) {
-    L.push.apply(L, comment("  ", [
-      "LAST is the count's top value, BEFORE_LAST the one before it.",
-      "AFTER_LOWEST is the one after LOWEST."
-    ]));
+// Its values are numbers, or MODULUS's and LOWEST's localparams.
+function bounceBody(L, params, s, w) {
+  var n = s.n, lo = s.lo;
+  var top = s.mParam ? "LAST" : String(n - 1), low = s.lParam ? "LOWEST" : String(lo);
+  var msb = s.mParam ? "W-1" : String(w - 1);
+  // A value near the top, then one near Lowest, as the count's width.
+  var hi = function (v, param) { return s.mParam ? param + "[W-1:0]" : dec(v, w); };
+  var lw = function (v, param) {
+    return s.lParam ? param + "[" + msb + ":0]" : s.mParam ? "W'(" + v + ")" : dec(v, w);
+  };
+  var one = s.mParam ? "1'b1" : dec(1, w);
+  var names = [];
+  if (s.mParam) names.push("LAST is the count's top value, BEFORE_LAST the one before it.");
+  if (s.lParam) names.push("AFTER_LOWEST is the one after LOWEST.");
+  if (names.length) L.push.apply(L, comment("  ", names));
+  if (s.mParam) {
     L.push("  localparam integer LAST = MODULUS - 1;");
-    L.push("  localparam integer BEFORE_LAST = MODULUS - 2;");
-    L.push("  localparam integer AFTER_LOWEST = LOWEST + 1;");
+    L.push("  localparam integer BEFORE_LAST = LAST - 1;");
   }
+  if (s.lParam) L.push("  localparam integer AFTER_LOWEST = LOWEST + 1;");
   L.push.apply(L, comment("  ", [
     "count takes a step each cycle" + (params.enable ? " while enable is 1" : "") + ".",
     params.load ? "reset comes first, then load, then counting." : "reset comes before counting.",
@@ -477,17 +555,17 @@ function bounceBody(L, params, byParam, n, w, lo) {
   ].concat(params.load ? ["After a load it counts up, or down from " + top + "."] : [])));
   L.push("  always @(posedge clk) begin");
   L.push("    if (reset) begin");
-  L.push("      count <= " + c(lo, "LOWEST") + ";");
+  L.push("      count <= " + lw(lo, "LOWEST") + ";");
   L.push("      down  <= 1'b0;");
   if (params.load) {
     L.push("    end else if (load) begin");
     L.push("      count <= load_value;");
-    L.push("      down  <= load_value == " + c(n - 1, "LAST") + ";");
+    L.push("      down  <= load_value == " + hi(n - 1, "LAST") + ";");
   }
   var downSt = ["count <= count - " + one + ";",
-    "if (count == " + c(lo + 1, "AFTER_LOWEST") + ") down <= 1'b0;"];
+    "if (count == " + lw(lo + 1, "AFTER_LOWEST") + ") down <= 1'b0;"];
   var upSt = ["count <= count + " + one + ";",
-    "if (count == " + c(n - 2, "BEFORE_LAST") + ") down <= 1'b1;"];
+    "if (count == " + hi(n - 2, "BEFORE_LAST") + ") down <= 1'b1;"];
   var put = function (ind, st) { st.forEach(function (x) { L.push(ind + x); }); };
   if (params.enable) {
     L.push("    end else if (enable) begin");

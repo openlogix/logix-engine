@@ -46,6 +46,45 @@
       "expect": {
         "error": "The reset lasts 1 to 100000000 cycles of the clock. Choose a whole number of clocks for the period in that range."
       }
+    },
+    {
+      "name": "Period as an optional parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"period_mode": "optional", "period": 1000},
+      "expect": {
+        "file": "reset_gen.sv",
+        "module_name": "reset_gen",
+        "results": {"cycles": 1000},
+        "contains": [
+          "module reset_gen #(\n    parameter integer PERIOD = 1000  // cycles, 1 to 100000000\n) (",
+          "  if (PERIOD < 1 || PERIOD > 100000000) begin : g_period_check",
+          "  localparam integer W = $clog2(PERIOD + 1);",
+          "    if (count != W'(PERIOD)) count <= count + W'(1);",
+          "reset_gen reset_gen_i ("
+        ],
+        "lacks": [".PERIOD("]
+      }
+    },
+    {
+      "name": "Period as a required parameter",
+      "board": "arty-s7-25",
+      "parameters": {"period_mode": "required"},
+      "expect": {
+        "file": "reset_gen.sv",
+        "module_name": "reset_gen",
+        "results": {"cycles": 16},
+        "contains": [
+          "    parameter integer PERIOD  // required, cycles, 1 to 100000000",
+          "    $error(\"PERIOD must be 1 to 100000000.\");",
+          "reset_gen #(\n    .PERIOD(16)\n) reset_gen_i ("
+        ]
+      }
+    },
+    {
+      "name": "Too long a period as a parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"period_mode": "optional", "period": 100000001},
+      "expect": {"error": "The reset lasts 1 to 100000000 cycles of the clock."}
     }
   ]
 }

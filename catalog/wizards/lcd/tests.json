@@ -48,6 +48,51 @@
       "board": "icesugar-1-5",
       "parameters": {"clock_mhz": 0.5},
       "expect": {"error": "1 MHz or more"}
+    },
+    {
+      "name": "The clock as an optional parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz_mode": "optional"},
+      "expect": {
+        "file": "lcd.sv",
+        "module_name": "lcd_16x2",
+        "results": {"refresh": 530, "characters": 32},
+        "contains": [
+          "parameter integer CLOCK_HZ = 12000000  // the clock in Hz, 1000000 or more",
+          "input  wire       clk,              // CLOCK_HZ Hz",
+          "localparam [63:0] POWER = (HZ + 10) / 20 - 1;",
+          "localparam [63:0] PULSE = (HZ + 500000) / 1000000 - 1;",
+          "localparam integer CW = $clog2(POWER + 1);",
+          "if (CLOCK_HZ < 1000000) begin : g_clock_check",
+          "reg [CW-1:0] count = '0;",
+          "wait_for = CHAR[CW-1:0];",
+          "count <= count + 1'b1;",
+          "// - That's about 530 times a second with a 12 MHz clock.",
+          "// - CLOCK_HZ, the clock in Hz, is 12000000 unless the instantiation sets it."
+        ],
+        "lacks": [".CLOCK_HZ(", "20'd"]
+      }
+    },
+    {
+      "name": "The clock as a required parameter",
+      "board": "arty-a7-35t",
+      "parameters": {"clock_mhz_mode": "required", "size": "c20x4"},
+      "expect": {
+        "file": "lcd.sv",
+        "module_name": "lcd_20x4",
+        "contains": [
+          "parameter integer CLOCK_HZ  // required, the clock in Hz, 1000000 or more",
+          "lcd #(\n    .CLOCK_HZ(100000000)\n) lcd_i ("
+        ]
+      }
+    },
+    {
+      "name": "An optional clock that isn't whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz_mode": "optional", "clock_mhz": 12.0000005},
+      "expect": {
+        "error": "CLOCK_HZ takes the clock in whole Hz: give the clock in at most 6 decimals of MHz."
+      }
     }
   ]
 }

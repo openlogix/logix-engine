@@ -24,7 +24,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::errors::ToolError;
 use crate::wizard_code::{self, WizardCode};
@@ -271,7 +271,11 @@ fn width(range: &str) -> u32 {
 }
 
 /// A value as text for people: a choice's label, a number with its unit.
-fn value_text(p: Option<&crate::wizards::Parameter>, v: &Value) -> String {
+fn value_text(
+    p: Option<&crate::wizards::Parameter>,
+    v: &Value,
+    values: &Map<String, Value>,
+) -> String {
     let raw = match v {
         Value::String(s) => s.clone(),
         Value::Bool(true) => "yes".into(),
@@ -286,7 +290,7 @@ fn value_text(p: Option<&crate::wizards::Parameter>, v: &Value) -> String {
     {
         return c.label.clone();
     }
-    match &p.unit {
+    match p.unit_for(values) {
         Some(u) if v.is_number() => format!("{raw} {u}"),
         _ => raw,
     }
@@ -388,7 +392,7 @@ fn describe(lines: &[String], spans: &[Span], wizards: Option<&Wizards>) -> Vec<
                     ModuleValue {
                         id: id.clone(),
                         label: p.map(|p| p.label.clone()).unwrap_or_else(|| id.clone()),
-                        text: value_text(p, v),
+                        text: value_text(p, v, &code.parameters),
                     }
                 })
                 .collect();
@@ -745,7 +749,7 @@ mod tests {
             !values.iter().any(|(id, _)| id.ends_with("_mode")),
             "{values:?}"
         );
-        assert_eq!(summary, "16 words of 8 bits");
+        assert_eq!(summary, "16 bytes of 8 bits");
     }
 
     /// The PLL Wizard's own code on the iCESugar, as run_wizard makes it:

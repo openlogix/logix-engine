@@ -5,7 +5,7 @@
   "group": "math",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,25 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "dds",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its frequency, such as dds_1khz; with Frequency Parameter, one module serves every frequency: dds."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its frequency, such as dds_1khz; with the frequency a parameter, one module serves every frequency: dds (a .sv file)."
     },
     {
-      "id": "frequency_by",
-      "label": "Frequency",
+      "id": "clock_mhz_mode",
+      "label": "Clock as",
       "type": "choice",
-      "default": "frequency",
+      "mode_for": "clock_mhz",
       "choices": [
-        {
-          "value": "frequency",
-          "label": "Frequency",
-          "help": "Give the clock and the frequency wanted: the Wizard works out the phase step, STEP."
-        },
-        {
-          "value": "parameter",
-          "label": "Parameter",
-          "help": "The module takes the phase step as a Verilog parameter, STEP, set where it's instantiated: one module serves several frequencies. The frequency is the clock's times STEP, divided by 2 to the power of the phase bits."
-        }
-      ]
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -43,8 +38,21 @@
       "min": 1,
       "max": 1000,
       "default": 12,
-      "shown_when": {"frequency_by": ["frequency"]},
+      "shown_when": {"clock_mhz_mode": ["fixed", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "frequency_mode",
+      "label": "Frequency as",
+      "type": "choice",
+      "mode_for": "frequency",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: FREQUENCY_HZ, a parameter with this default. Required param: FREQUENCY_HZ, which each instantiation sets."
     },
     {
       "id": "frequency",
@@ -54,8 +62,8 @@
       "min": 1e-06,
       "max": 1000000000,
       "default": 1000,
-      "shown_when": {"frequency_by": ["frequency"]},
-      "help": "The sine's frequency. It gets the nearest one its phase bits allow, and says how far off it is."
+      "shown_when": {"frequency_mode": ["fixed", "optional"]},
+      "help": "The sine's frequency. It gets the nearest one its phase bits allow, and says how far off it is. A whole number of Hz when it's a parameter."
     },
     {
       "id": "bits",
@@ -89,7 +97,7 @@
       "min": 8,
       "max": 48,
       "default": 32,
-      "help": "Bits of the phase that grows each cycle. More gives finer frequency steps."
+      "help": "Bits of the phase that grows each cycle. More gives finer frequency steps. At most 32 when the clock or the frequency is a parameter."
     },
     {
       "id": "output",
@@ -109,8 +117,8 @@
   "summary": ["{clock_mhz} → {frequency}", "{bits} bits", "{output}"],
   "ai_hints": [
     "Feed the samples to a PWM or a DAC, with a low-pass filter, to hear or see the sine.",
-    "Another frequency needs only another STEP, set where the module is used.",
-    "The comment above STEP gives the formula (with Frequency Parameter, the description).",
+    "A parameter (CLOCK_HZ, FREQUENCY_HZ, whole Hz) makes one module for several sines.",
+    "STEP, the phase step, follows from the clock and the frequency: see the comment above it.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

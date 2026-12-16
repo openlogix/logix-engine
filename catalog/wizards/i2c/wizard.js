@@ -242,21 +242,68 @@ function defaults(context) {
 // modules): i2c and SCL's frequency, such as i2c_100khz, or i2c alone when
 // it's a parameter.
 function suggestedName(params) {
-  return params.scl_by === "parameter" ? "i2c" : "i2c_" + freqName(params.scl_hz);
+  return (params.scl_mode || "fixed") !== "fixed" ? "i2c" : "i2c_" + freqName(params.scl_hz);
+}
+
+// The SCL frequency a required parameter's instantiation sets (the clock's
+// is the board's first clock).
+var EXAMPLE_SCL_HZ = 100000;
+
+// The clock and SCL's frequency (docs/wizards.md, mode_for): each a number,
+// built into the module, or a parameter, CLOCK_HZ and SCL_HZ, optional (with
+// the field's value as its default) or required (no default: the
+// instantiation sets an example). `mhz` and `scl` are the values the results
+// are for: the fixed ones, the defaults or the instantiation's.
+function i2cRates(params, context) {
+  var c = clocks(context);
+  var s = {
+    cMode: params.clock_mode || "fixed",
+    sMode: params.scl_mode || "fixed",
+    mhz: params.clock_mhz !== undefined ? params.clock_mhz : c.length ? c[0].mhz : 12,
+    scl: params.scl_hz !== undefined ? params.scl_hz : EXAMPLE_SCL_HZ
+  };
+  s.byParam = s.cMode !== "fixed" || s.sMode !== "fixed";
+  s.hz = Math.round(s.mhz * 1e6);
+  // In the module's Verilog: the clock and SCL in Hz.
+  s.clock = s.cMode === "fixed" ? String(s.hz) : "CLOCK_HZ";
+  s.rate = s.sMode === "fixed" ? String(Math.round(s.scl)) : "SCL_HZ";
+  return s;
+}
+
+// The parameters' lines, from "module" to ") (", or the plain module line.
+function i2cHeader(name, s) {
+  if (!s.byParam) return ["module " + name + " ("];
+  var items = [];
+  if (s.cMode === "optional") items.push(["parameter integer CLOCK_HZ = " + s.hz, "clk's frequency in Hz"]);
+  if (s.cMode === "required") items.push(["parameter integer CLOCK_HZ", "required, clk's frequency in Hz"]);
+  if (s.sMode === "optional") items.push(["parameter integer SCL_HZ = " + s.scl, "SCL's top frequency in Hz"]);
+  if (s.sMode === "required") items.push(["parameter integer SCL_HZ", "required, SCL's top frequency in Hz"]);
+  var L = ["module " + name + " #("];
+  // Verible leaves each comment two spaces after its line.
+  items.forEach(function (it, i) {
+    L.push("    " + it[0] + (i < items.length - 1 ? "," : "") + "  // " + it[1]);
+  });
+  L.push(") (");
+  return L;
 }
 
 function run(params, context) {
   var name = params.module_name;
   var bad = badName("module name", name);
   if (bad) return { error: bad };
-  // Parameter: the clock cycles per quarter of SCL's period are the
-  // module's QUARTER, set where it's instantiated. QUARTER has no default,
-  // so an instantiation without it is an error; that's SystemVerilog, so
-  // the module's file is .sv. The Clock and SCL fields are hidden then, and
-  // the instantiation's example QUARTER is for 100 kHz from 12 MHz.
-  var byParam = params.scl_by === "parameter";
-  var clockHz = byParam ? 12e6 : params.clock_mhz * 1e6;
-  var asked = byParam ? 1e5 : params.scl_hz;
+  var s = i2cRates(params, context);
+  if (s.cMode === "optional" && Math.abs(params.clock_mhz * 1e6 - s.hz) > 1e-6) {
+    return { error: "CLOCK_HZ's default must be a whole number of Hz, and " +
+      fmt(params.clock_mhz, 9) + " MHz isn't." };
+  }
+  if (s.sMode === "optional" && params.scl_hz !== Math.floor(params.scl_hz)) {
+    return { error: "SCL_HZ's default must be a whole number of Hz, and " + params.scl_hz + " isn't." };
+  }
+  // With a parameter, the module works out QUARTER itself, as a localparam,
+  // and the results are for the values instantiated, in whole Hz.
+  var byParam = s.byParam;
+  var clockHz = byParam ? s.hz : s.mhz * 1e6;
+  var asked = byParam ? Math.round(s.scl) : s.scl;
   if (!(clockHz > 0) || !(asked > 0)) return { error: "The clock and SCL's frequency must be more than 0." };
   // A quarter of SCL's period, never shorter than asked, and at least 4
   // cycles of the clock, so SCL's input can catch up after it's let go.
@@ -264,7 +311,8 @@ function run(params, context) {
   var real = clockHz / (4 * quarter);
   var warnings = [];
   if (asked > clockHz / 16) {
-    warnings.push("SCL can be at most a 16th of the clock, " + fmtHz(clockHz / 16) + ".");
+    warnings.push("SCL can be at most a 16th of the clock, " + fmtHz(clockHz / 16) +
+      (byParam ? ", as instantiated." : "."));
   }
   var cw = bitsFor(quarter - 1);
   // count's width, its zero and one, and a quarter's last cycle, as
@@ -275,14 +323,17 @@ function run(params, context) {
   var last = byParam ? "LAST[W-1:0]" : dec(quarter - 1, cw);
   // What it does, its commands, then its wiring, in short lines
   // (docs/wizards.md).
-  var first = byParam ? "I2C controller: SCL at up to the clock / (4 * QUARTER)." :
-    "I2C controller: SCL at up to " + fmtHz(real) + " from a " + fmt(params.clock_mhz, 6) +
+  var first = byParam ? "I2C controller: SCL at up to " + (s.sMode === "fixed" ? fmtHz(asked) : "SCL_HZ") + "." :
+    "I2C controller: SCL at up to " + fmtHz(real) + " from a " + fmt(s.mhz, 6) +
     " MHz clock.";
-  var points = byParam ? [
-    "Each quarter of SCL's period lasts QUARTER clk cycles, or more.",
-    "QUARTER (4 or more) has no default: set it where you instantiate it.",
-    "Such as 30 for 100 kHz from a 12 MHz clock."
-  ] : [];
+  var points = [];
+  if (s.cMode === "optional") points.push("CLOCK_HZ, the clock in Hz, is " + s.hz + " unless the instantiation sets it.");
+  if (s.cMode === "required") points.push("CLOCK_HZ, the clock in Hz, has no default: the instantiation sets it.");
+  if (s.sMode === "optional") points.push("SCL_HZ, SCL's top frequency, is " + s.scl + " unless the instantiation sets it.");
+  if (s.sMode === "required") points.push("SCL_HZ, SCL's top frequency, has no default: the instantiation sets it.");
+  if (byParam) {
+    points.push("Each quarter of SCL's period is QUARTER clk cycles, 4 or more.");
+  }
   points = points.concat([
     "SCL is slower while a target holds it low (clock stretching).",
     "It runs commands one at a time.",
@@ -300,9 +351,9 @@ function run(params, context) {
     "Reset also sets rx_data and acked to 0.",
     "It must be the only controller on the bus: it has no arbitration."
   ]);
-  var L = describe(first, points.concat(warnings.map(function (w) { return "Warning: " + w; })));
+  var L = describe(first, points.concat(byParam ? [] : warnings.map(function (w) { return "Warning: " + w; })));
   var p = [
-    ["input", "wire", 1, "clk", byParam ? "The clock" : fmt(params.clock_mhz, 6) + " MHz"],
+    ["input", "wire", 1, "clk", s.cMode !== "fixed" ? "CLOCK_HZ Hz" : fmt(s.mhz, 6) + " MHz"],
     ["input", "wire", 1, "reset", "1: stop, back to its start"],
     ["input", "wire", 1, "go", "1: start command, if ready"],
     ["input", "wire", 2, "command", "0 start, 1 write, 2 read, 3 stop"],
@@ -315,23 +366,22 @@ function run(params, context) {
     ["inout", "wire", 1, "scl", "I2C clock"],
     ["inout", "wire", 1, "sda", "I2C data"]
   ];
-  if (byParam) {
-    L.push("module " + name + " #(");
-    L.push("    parameter integer QUARTER  // required, 4 or more: clk cycles per SCL / 4");
-    L.push(") (");
-  } else {
-    L.push("module " + name + " (");
-  }
+  L = L.concat(i2cHeader(name, s));
   L = L.concat(ports(p));
   L.push(");");
   if (byParam) {
     L.push("");
     L = L.concat(comment("  ", [
+      "Q is the clock over 4 times SCL's frequency, rounded up, so SCL is",
+      "never faster. QUARTER, the clk cycles per quarter of SCL's period, is",
+      "Q and at least 4, so SCL's input can catch up after it's let go.",
       "W is count's width in bits, enough for 0 to QUARTER - 1.",
       "LAST is a quarter's last cycle.",
       "{W{1'b0}} is W bits of 0.",
       "[W-1:0] takes the low W bits of a number, count's width."
     ]));
+    L.push("  localparam integer Q = (" + s.clock + " + 4 * " + s.rate + " - 1) / (4 * " + s.rate + ");");
+    L.push("  localparam integer QUARTER = Q > 4 ? Q : 4;");
     L.push("  localparam W = $clog2(QUARTER);");
     L.push("  localparam integer LAST = QUARTER - 1;");
     L.push("");
@@ -431,12 +481,16 @@ function run(params, context) {
   L.push("  end");
   L.push("endmodule");
 
+  var overrides = [];
+  if (s.cMode === "required") overrides.push(["CLOCK_HZ", s.hz]);
+  if (s.sMode === "required") overrides.push(["SCL_HZ", asked]);
+  var as = byParam ? ", as instantiated" : "";
   var r = {
     text: verible(L), file: name + (byParam ? ".sv" : ".v"),
-    instantiation: wiring(name, p, null, null, byParam ? [["QUARTER", quarter]] : null),
-    results: byParam ? [] : [
-      { id: "scl_hz", label: "SCL, at most", value: Number(fmt(real, 1)), unit: "Hz" },
-      { id: "quarter", label: "Clock cycles per quarter period", value: quarter }
+    instantiation: wiring(name, p, null, null, overrides),
+    results: [
+      { id: "scl_hz", label: "SCL, at most" + as, value: Number(fmt(real, 1)), unit: "Hz" },
+      { id: "quarter", label: "Clock cycles per quarter period" + as, value: quarter }
     ],
     module_name: suggestedName(params)
   };

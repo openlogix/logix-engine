@@ -52,6 +52,57 @@
       "expect": {
         "error": "The rate is too high for a 1 MHz clock. The most it can make is 62500 Hz. Lower the rate."
       }
+    },
+    {
+      "name": "The rate as an optional parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"rate_hz_mode": "optional", "rate_hz": 5},
+      "expect": {
+        "file": "heartbeat.sv",
+        "module_name": "heartbeat",
+        "results": {"rate": 5, "error": 0},
+        "contains": [
+          "    parameter integer RATE_HZ = 5  // blinks a second",
+          "      32'((64'd2 * 12000000 + 64'd16 * RATE_HZ) / (64'd32 * RATE_HZ));",
+          "  if (RATE_HZ < 1 || 64'd2 * 12000000 < 64'd16 * RATE_HZ) begin : g_rate_check",
+          "heartbeat heartbeat_i ("
+        ]
+      }
+    },
+    {
+      "name": "Every value required: one module for every heartbeat",
+      "board": "icesugar-pro",
+      "parameters": {"clock_mhz_mode": "required", "rate_hz_mode": "required", "style": "beat"},
+      "expect": {
+        "file": "heartbeat.sv",
+        "module_name": "heartbeat_beat_low",
+        "results": {"rate": 1, "error": 0},
+        "contains": [
+          "    parameter integer CLOCK_HZ,  // required, clk's frequency in Hz",
+          "    parameter integer RATE_HZ  // required, beats a second",
+          "    .CLOCK_HZ(25000000),\n    .RATE_HZ(1)",
+          "    end else if (count == LAST[W-1:0]) begin"
+        ]
+      }
+    },
+    {
+      "name": "The clock as an optional parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz_mode": "optional", "rate_hz": 2},
+      "expect": {
+        "file": "heartbeat.sv",
+        "module_name": "heartbeat_2hz",
+        "contains": [
+          "    parameter integer CLOCK_HZ = 12000000  // clk's frequency in Hz",
+          "    input  wire clk,    // CLOCK_HZ Hz"
+        ]
+      }
+    },
+    {
+      "name": "A rate parameter needs whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"rate_hz_mode": "optional", "rate_hz": 1.5},
+      "expect": {"error": "With a parameter, the rate must be a whole number of Hz, such as 2 Hz."}
     }
   ]
 }

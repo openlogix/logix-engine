@@ -5,7 +5,7 @@
   "group": "communication",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,25 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "i2c",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as i2c_100khz or i2c_400khz; with SCL Parameter, one module serves every speed: i2c."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as i2c_100khz or i2c_400khz; with SCL's frequency as a parameter, one module serves every speed: i2c."
     },
     {
-      "id": "scl_by",
-      "label": "SCL",
+      "id": "clock_mode",
+      "label": "Clock as",
       "type": "choice",
-      "default": "scl",
+      "mode_for": "clock_mhz",
       "choices": [
-        {
-          "value": "scl",
-          "label": "Frequency",
-          "help": "Give the clock and SCL's frequency: the Wizard finds how many clock cycles make a quarter of SCL's period."
-        },
-        {
-          "value": "parameter",
-          "label": "Parameter",
-          "help": "The module takes the clock cycles per quarter of SCL's period as a Verilog parameter, QUARTER, set where it's instantiated: one module serves several speeds. SCL is at most the clock divided by 4 * QUARTER."
-        }
-      ]
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -43,8 +38,21 @@
       "min": 1,
       "max": 1000,
       "default": 12,
-      "shown_when": {"scl_by": ["scl"]},
-      "help": "The frequency of the clock the module runs on, such as the board's clock."
+      "shown_when": {"clock_mode": ["fixed", "optional"]},
+      "help": "The frequency of the clock the module runs on, such as the board's clock. As a parameter, CLOCK_HZ is in Hz."
+    },
+    {
+      "id": "scl_mode",
+      "label": "SCL frequency as",
+      "type": "choice",
+      "mode_for": "scl_hz",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: SCL_HZ, a parameter with this default. Required param: SCL_HZ, which each instantiation sets."
     },
     {
       "id": "scl_hz",
@@ -54,7 +62,7 @@
       "min": 1,
       "max": 5000000,
       "default": 100000,
-      "shown_when": {"scl_by": ["scl"]},
+      "shown_when": {"scl_mode": ["fixed", "optional"]},
       "help": "I2C's clock, at most what every chip on the bus allows: 100000 (standard), 400000 (fast) or 1000000 (fast plus). The frequency made is never higher."
     }
   ],
@@ -64,7 +72,7 @@
     "Check acked after each write: 0 means no chip answered (wrong address, no pull-ups).",
     "Read bytes with ack_read 1, the last with 0, then stop.",
     "Run each command by waiting for ready, then go 1 for a cycle; done pulses when it ends.",
-    "With SCL Parameter, set QUARTER (4 or more): SCL = clock / (4 * QUARTER), at most.",
+    "CLOCK_HZ and SCL_HZ may be parameters: SCL is never faster than SCL_HZ.",
     "SCL and SDA need pull-ups (a few kOhm), on the board or the FPGA pins' own.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]

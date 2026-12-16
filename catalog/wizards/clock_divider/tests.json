@@ -97,9 +97,9 @@
       "expect": {"contains": ["if (reset) begin", "clk_out <= 1'b0;"]}
     },
     {
-      "name": "Divide by a parameter: no Number, the instantiation sets an example DIVISOR",
+      "name": "Divide by a number, a required DIVISOR: no Number, the instantiation sets an example DIVISOR",
       "board": "icesugar-1-5",
-      "parameters": {"divide_by": "parameter"},
+      "parameters": {"divide_by": "number", "divisor_mode": "required"},
       "expect": {
         "module_name": "clock_divider",
         "emphasized": [],
@@ -116,14 +116,107 @@
       }
     },
     {
-      "name": "Divide by a parameter, a divided clock",
+      "name": "Divide by a number, a required DIVISOR, a divided clock",
       "board": "icesugar-1-5",
-      "parameters": {"divide_by": "parameter", "output": "clock"},
+      "parameters": {"divide_by": "number", "output": "clock", "divisor_mode": "required"},
       "expect": {
         "contains": [
           "localparam integer RISE = DIVISOR - DIVISOR / 2 - 1;",
           "clk_out <= (RISE == 0 || count >= RISE[W-1:0]) && count != LAST[W-1:0];",
           "if (reset) begin",
+          "// clk / DIVISOR"
+        ],
+        "lacks": ["MHz"]
+      }
+    },
+    {
+      "name": "Divide by a number, an optional DIVISOR with its default",
+      "board": "icesugar-1-5",
+      "parameters": {"divide_by": "number", "divisor_mode": "optional", "divisor": 500},
+      "expect": {
+        "module_name": "clock_divider",
+        "file": "clock_divider.sv",
+        "contains": [
+          "    parameter integer DIVISOR = 500  // 2 to 2147483647\n) (",
+          "// - DIVISOR, 2 or more, is 500 unless the instantiation sets it.",
+          "if (DIVISOR < 2) begin : g_divisor_check",
+          "clock_divider clock_divider_i ("
+        ],
+        "lacks": ["#(\n    .DIVISOR"]
+      }
+    },
+    {
+      "name": "An optional DIVISOR too large for a parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"divide_by": "number", "divisor_mode": "optional", "divisor": 4294967296},
+      "expect": {"error": "As a parameter, DIVISOR is 2147483647 at most. Use a smaller number."}
+    },
+    {
+      "name": "An optional CLOCK_HZ: DIVISOR follows from it, results as instantiated",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz_mode": "optional"},
+      "expect": {
+        "module_name": "clock_divider_1khz",
+        "file": "clock_divider.sv",
+        "results": {"frequency": 1000, "error": 0, "divide": 12000},
+        "contains": [
+          "    parameter integer CLOCK_HZ = 12000000  // clk's frequency in Hz\n) (",
+          "      32'((64'd2 * CLOCK_HZ + 1000) / (64'd2 * 1000));",
+          "if (DIVISOR < 2) begin : g_divisor_check",
+          "$error(\"The frequency must be at most half of CLOCK_HZ.\");",
+          "// - DIVISOR is CLOCK_HZ / 1000, rounded, and must be 2 or more.",
+          "clock_divider clock_divider_i ("
+        ]
+      }
+    },
+    {
+      "name": "A required CLOCK_HZ: the board's clock is the example",
+      "board": "icesugar-pro",
+      "parameters": {"clock_mhz_mode": "required"},
+      "expect": {
+        "contains": [
+          "    parameter integer CLOCK_HZ  // required, clk's frequency in Hz\n) (",
+          "    .CLOCK_HZ(25000000)\n)"
+        ],
+        "results": {"divide": 25000}
+      }
+    },
+    {
+      "name": "An optional FREQUENCY_HZ: a generic name",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency_hz_mode": "optional", "frequency_hz": 440},
+      "expect": {
+        "module_name": "clock_divider",
+        "file": "clock_divider.sv",
+        "contains": [
+          "    parameter integer FREQUENCY_HZ = 440  // the target in Hz\n) (",
+          "      32'((64'd2 * 12000000 + FREQUENCY_HZ) / (64'd2 * FREQUENCY_HZ));",
+          "$error(\"FREQUENCY_HZ must be 1 to half of 12000000.\");"
+        ]
+      }
+    },
+    {
+      "name": "An optional FREQUENCY_HZ must be whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency_hz_mode": "optional", "frequency_hz": 0.5},
+      "expect": {
+        "error": "With a parameter, the frequency must be a whole number of Hz, such as 1 Hz."
+      }
+    },
+    {
+      "name": "Both required, a divided clock",
+      "board": "icesugar-1-5",
+      "parameters": {
+        "clock_mhz_mode": "required",
+        "frequency_hz_mode": "required",
+        "output": "clock"
+      },
+      "expect": {
+        "module_name": "clock_divider",
+        "results": {"frequency": 1000, "divide": 12000},
+        "contains": [
+          "    parameter integer CLOCK_HZ,  // required, clk's frequency in Hz",
+          "    .CLOCK_HZ(12000000),\n    .FREQUENCY_HZ(1000)\n)",
           "// clk / DIVISOR"
         ],
         "lacks": ["MHz"]
