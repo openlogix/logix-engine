@@ -78,30 +78,49 @@
       "expect": {"results": {"divide": 1, "error": 46.48}, "emphasized": ["frequency", "error"]}
     },
     {
-      "name": "Frequency Parameter, active low",
+      "name": "Frequency as an optional parameter, active low",
       "board": "icesugar-1-5",
-      "parameters": {"frequency_by": "parameter", "active": "low"},
+      "parameters": {"frequency_khz_mode": "optional", "active": "low"},
       "expect": {
         "file": "pwm.sv",
-        "module_name": "pwm_low",
-        "contains": ["assign out = ~on;", "    .DIVIDE(47)"]
+        "module_name": "pwm_8bit_low",
+        "results": {"divide": 47, "error": 0.27},
+        "contains": [
+          "    parameter integer FREQUENCY_HZ = 1000  // periods a second",
+          "// - FREQUENCY_HZ, periods a second, is 1000 unless the instantiation sets it.",
+          "  localparam [63:0] STEP_HZ = FREQUENCY_HZ * (64'd1 << 8);",
+          "      32'((64'd2 * 12000000 + STEP_HZ) / (64'd2 * STEP_HZ));",
+          "  if (FREQUENCY_HZ < 1 || 64'd2 * 12000000 < STEP_HZ) begin : g_frequency_check",
+          "assign out = ~on;",
+          "pwm pwm_i ("
+        ],
+        "lacks": ["DIVIDE("]
       }
     },
     {
-      "name": "Frequency Parameter: one module for every frequency",
+      "name": "Every value required: one module for every PWM",
       "board": "icesugar-1-5",
-      "parameters": {"frequency_by": "parameter"},
+      "parameters": {
+        "clock_mhz_mode": "required",
+        "frequency_khz_mode": "required",
+        "bits_mode": "required"
+      },
       "expect": {
         "file": "pwm.sv",
         "module_name": "pwm",
-        "results": {},
+        "results": {"frequency": 0.997, "divide": 47},
         "contains": [
-          "    parameter integer DIVIDE,  // required, 1 to 2147483647",
-          "    localparam W = DIVIDE > 1 ? $clog2(DIVIDE) : 1",
+          "    parameter integer CLOCK_HZ,  // required, clk's frequency in Hz",
+          "    parameter integer FREQUENCY_HZ,  // required, periods a second",
+          "    parameter integer BITS  // required, duty's width, 1 to 16",
+          "// - BITS, duty's width, 1 to 16, has no default: the instantiation sets it.",
+          "    input  wire [BITS-1:0] duty,       // 0 to 2**BITS - 1",
+          "  if (BITS < 1 || BITS > 16) begin : g_bits_check",
+          "  reg [BITS-1:0] count = '0;",
+          "    else if (step) count <= count + 1'b1;",
           "  wire step = divide == LAST[W-1:0];",
-          "    else if (step) count <= count + 8'd1;",
-          "always @(posedge clk) divide <= reset || step ? '0 : divide + 1'b1;",
-          "    .DIVIDE(47)"
+          "wire [7:0] pwm_duty;",
+          "    .CLOCK_HZ(12000000),\n    .FREQUENCY_HZ(1000),\n    .BITS(8)\n) pwm_i ("
         ],
         "lacks": ["kHz"]
       }
@@ -164,19 +183,44 @@
       }
     },
     {
-      "name": "Frequency Parameter with dimming 1/8",
+      "name": "Bits as a required parameter, with dimming 1/8",
       "board": "icesugar-1-5",
-      "parameters": {"frequency_by": "parameter", "dimming": "eighth"},
+      "parameters": {"bits_mode": "required", "dimming": "eighth"},
       "expect": {
         "file": "pwm.sv",
-        "module_name": "pwm",
-        "results": {"brightest": 12.5},
+        "module_name": "pwm_1khz",
+        "results": {"brightest": 12.5, "divide": 6},
         "contains": [
-          "// - So the frequency is clk's / DIVIDE / 2048.",
-          "  reg [10:0] count = 11'd0;",
+          "  localparam [63:0] STEP_HZ = 1000 * (64'd1 << (BITS + 3));",
+          "  localparam integer DIVIDE = NEAREST > 1 ? NEAREST : 1;",
+          "  if (64'd16 * 12000000 < STEP_HZ) begin : g_frequency_check",
+          "  reg [BITS+2:0] count = '0;",
           "count < {3'd0, duty};",
-          "    .DIVIDE(6)"
+          "    .BITS(8)"
         ]
+      }
+    },
+    {
+      "name": "The clock as an optional parameter on the iCESugar-Pro",
+      "board": "icesugar-pro",
+      "parameters": {"clock_mhz_mode": "optional"},
+      "expect": {
+        "file": "pwm.sv",
+        "module_name": "pwm_8bit_1khz",
+        "results": {"divide": 98},
+        "contains": [
+          "    parameter integer CLOCK_HZ = 25000000  // clk's frequency in Hz",
+          "    input  wire       clk,        // CLOCK_HZ Hz",
+          "pwm pwm_i ("
+        ]
+      }
+    },
+    {
+      "name": "A frequency parameter needs whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency_khz_mode": "optional", "frequency_khz": 0.0005},
+      "expect": {
+        "error": "With a parameter, the frequency must be a whole number of Hz, such as 0.001 kHz."
       }
     },
     {

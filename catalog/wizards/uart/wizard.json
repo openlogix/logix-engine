@@ -5,7 +5,7 @@
   "group": "communication",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,25 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "uart",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as uart_115200 or uart_tx_9600_fifo16; with Baud rate Parameter, one module serves every baud rate: uart."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as uart_115200 or uart_tx_9600_fifo16 (uart.sv, without the baud rate, when it's a parameter)."
     },
     {
-      "id": "baud_by",
-      "label": "Baud rate",
+      "id": "clock_mode",
+      "label": "Clock as",
       "type": "choice",
-      "default": "baud",
+      "mode_for": "clock_mhz",
       "choices": [
-        {
-          "value": "baud",
-          "label": "Baud rate",
-          "help": "Give the clock and the baud rate: the Wizard finds how many clock cycles make a bit."
-        },
-        {
-          "value": "parameter",
-          "label": "Parameter",
-          "help": "The module takes the clock cycles per bit as a Verilog parameter, CYCLES, set where it's instantiated: one module serves several baud rates. The baud rate is the clock divided by CYCLES."
-        }
-      ]
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -43,8 +38,21 @@
       "min": 1,
       "max": 1000,
       "default": 12,
-      "shown_when": {"baud_by": ["baud"]},
-      "help": "The frequency of the clock the UART runs on, such as the board's clock."
+      "help": "The frequency of the clock the UART runs on, such as the board's clock. As a parameter, CLOCK_HZ is in Hz.",
+      "shown_when": {"clock_mode": ["fixed", "optional"]}
+    },
+    {
+      "id": "baud_mode",
+      "label": "Baud rate as",
+      "type": "choice",
+      "mode_for": "baud",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: BAUD, a parameter with this default. Required param: BAUD, which each instantiation sets."
     },
     {
       "id": "baud",
@@ -54,8 +62,8 @@
       "min": 300,
       "max": 12000000,
       "default": 115200,
-      "shown_when": {"baud_by": ["baud"]},
-      "help": "The bits per second, the same at both ends of the line. 115200 is the most common."
+      "help": "The bits per second, the same at both ends of the line. 115200 is the most common.",
+      "shown_when": {"baud_mode": ["fixed", "optional"]}
     },
     {
       "id": "parts",
@@ -111,7 +119,7 @@
   "ai_hints": [
     "8N1 bytes at one baud rate; the board's USB serial port is its uart resource.",
     "Results give the real baud rate and its error: keep the error within 2%.",
-    "With Baud rate Parameter, set CYCLES (8 or more): baud rate = clock / CYCLES.",
+    "CLOCK_HZ and BAUD may be parameters: the clock must be 8 or more times the baud rate.",
     "tx_valid sends tx_data in a cycle when tx_ready is 1, and is ignored otherwise.",
     "Without a FIFO, rx_valid is 1 for a cycle per byte, and the next byte replaces rx_data.",
     "With a FIFO, rx_valid stays 1 while bytes wait; rx_read takes rx_data.",

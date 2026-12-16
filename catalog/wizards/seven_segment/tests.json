@@ -65,33 +65,101 @@
       "expect": {"emphasized": ["refresh"]}
     },
     {
-      "name": "Refresh rate as a parameter",
+      "name": "The refresh rate as a required parameter",
       "board": "icesugar-1-5",
-      "parameters": {"refresh_by": "parameter"},
+      "parameters": {"refresh_hz_mode": "required"},
       "expect": {
-        "results": {},
         "file": "seven_segment.sv",
         "module_name": "seven_segment_4digit",
+        "results": {"refresh": 250, "cycles": 12000},
         "contains": [
-          "module seven_segment #(\n    parameter integer CYCLES,  // required, 1 to 2147483647",
-          "    localparam W = CYCLES > 1 ? $clog2(CYCLES) : 1",
-          "    input  wire        clk,       // The clock",
-          "// - CYCLES (1 or more) has no default: set it where you instantiate it.",
+          "module seven_segment #(\n    parameter integer REFRESH_HZ  // required, the refresh rate in Hz, 1 or more\n) (",
+          "// Seven-segment display: 4 digits of hex (0 to F), from a 12 MHz clock.",
+          "// - REFRESH_HZ, the refresh rate, has no default: the instantiation sets it.",
+          "localparam [63:0] CYCLES =\n      (2 * 64'd12000000 + REFRESH_HZ * 4) / (2 * REFRESH_HZ * 4);",
+          "if (REFRESH_HZ < 1) begin : g_refresh_check",
+          "if (CYCLES < 2) begin : g_fast_check",
           "    end else if (count == LAST[W-1:0]) begin",
           "  reg [  1:0] digit = 2'd0;",
-          ".CYCLES(12000)"
+          "seven_segment #(\n    .REFRESH_HZ(250)\n) seven_segment_i ("
         ],
-        "lacks": ["12 MHz", "250"]
+        "lacks": ["CLOCK_HZ"]
       }
     },
     {
-      "name": "One digit with Parameter needs none",
+      "name": "One digit has no parameters",
       "board": "icesugar-1-5",
-      "parameters": {"digits": 1, "refresh_by": "parameter"},
+      "parameters": {"digits": 1, "clock_mhz_mode": "required", "refresh_hz_mode": "required"},
       "expect": {
         "file": "seven_segment.v",
+        "results": {},
         "contains": ["    input  wire       clk,       // The clock"],
-        "lacks": ["CYCLES", "MHz"]
+        "lacks": ["CYCLES", "MHz", "REFRESH_HZ", "CLOCK_HZ"]
+      }
+    },
+    {
+      "name": "The refresh rate as an optional parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"refresh_hz_mode": "optional", "refresh_hz": 100},
+      "expect": {
+        "file": "seven_segment.sv",
+        "results": {"refresh": 100, "cycles": 30000},
+        "contains": [
+          "parameter integer REFRESH_HZ = 100  // the refresh rate in Hz, 1 or more",
+          "// - REFRESH_HZ, the refresh rate, is 100 unless the instantiation sets it.",
+          "// - So the display is drawn about REFRESH_HZ times a second."
+        ],
+        "lacks": [".REFRESH_HZ("]
+      }
+    },
+    {
+      "name": "The clock as an optional parameter",
+      "board": "arty-a7-35t",
+      "parameters": {"clock_mhz_mode": "optional"},
+      "expect": {
+        "file": "seven_segment.sv",
+        "results": {"refresh": 250, "cycles": 100000},
+        "contains": [
+          "parameter integer CLOCK_HZ = 100000000  // the clock in Hz",
+          "localparam [63:0] CYCLES = (2 * 64'(CLOCK_HZ) + 250 * 4) / (2 * 250 * 4);",
+          "input  wire        clk,       // CLOCK_HZ Hz",
+          "// Seven-segment display: 4 digits of hex (0 to F)."
+        ],
+        "lacks": [".CLOCK_HZ(", "100 MHz"]
+      }
+    },
+    {
+      "name": "Both as required parameters, 8 digits",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz_mode": "required", "refresh_hz_mode": "required", "digits": 8},
+      "expect": {
+        "file": "seven_segment.sv",
+        "results": {"refresh": 250, "cycles": 6000},
+        "contains": [
+          "localparam [63:0] CYCLES =\n      (2 * 64'(CLOCK_HZ) + REFRESH_HZ * 8) / (2 * REFRESH_HZ * 8);",
+          "seven_segment #(\n    .CLOCK_HZ(12000000),\n    .REFRESH_HZ(250)\n) seven_segment_i ("
+        ]
+      }
+    },
+    {
+      "name": "A fixed refresh rate in tenths of a Hz, with the clock as a parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz_mode": "required", "refresh_hz": 62.5},
+      "expect": {
+        "file": "seven_segment.sv",
+        "results": {"refresh": 62.5, "cycles": 48000},
+        "contains": [
+          "(2000 * 64'(CLOCK_HZ) + 62500 * 4) / (2 * 62500 * 4);",
+          "// - So the display is drawn about 62.5 times a second."
+        ]
+      }
+    },
+    {
+      "name": "An optional refresh rate that isn't whole",
+      "board": "icesugar-1-5",
+      "parameters": {"refresh_hz_mode": "optional", "refresh_hz": 62.5},
+      "expect": {
+        "error": "REFRESH_HZ takes the refresh rate in whole Hz: give a whole number of Hz."
       }
     }
   ]

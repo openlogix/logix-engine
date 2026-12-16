@@ -79,11 +79,14 @@ function pad(s, n) { while (s.length < n) s += " "; return s; }
 function ports(list) {
   // Verible pads the ranges' left numbers to one width: [ 2:0] by [29:0].
   var msb = 0;
-  list.forEach(function (p) { if (p[2] > 1) msb = Math.max(msb, String(p[2] - 1).length); });
+  // A width may also be a parameter's name, such as W: [W-1:0].
+  var wide = function (p) { return typeof p[2] === "string" || p[2] > 1; };
+  var left = function (p) { return typeof p[2] === "string" ? p[2] + "-1" : String(p[2] - 1); };
+  list.forEach(function (p) { if (wide(p)) msb = Math.max(msb, left(p).length); });
   var rows = columns(list.map(function (p, i) {
-    var left = String(p[2] - 1);
-    while (left.length < msb) left = " " + left;
-    return [p[0], p[1], p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
+    var l = left(p);
+    while (l.length < msb) l = " " + l;
+    return [p[0], p[1], wide(p) ? "[" + l + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
   }), "    ");
   return withComments(rows, list.map(function (p) { return p[4]; }));
 }
@@ -97,11 +100,19 @@ function withComments(lines, notes) {
 
 // The instantiation of a module, as Verible formats it: its ports' names
 // aligned. `conns` is a list of [port, net].
-function instantiation(decls, name, conns) {
+function instantiation(decls, name, conns, overrides) {
   var width = 0;
   conns.forEach(function (c) { if (c[0].length > width) width = c[0].length; });
   var lines = decls.slice();
-  lines.push(name + " " + name + "_i (");
+  if (overrides && overrides.length) {
+    lines.push(name + " #(");
+    overrides.forEach(function (o, i) {
+      lines.push("    ." + o[0] + "(" + o[1] + ")" + (i < overrides.length - 1 ? "," : ""));
+    });
+    lines.push(") " + name + "_i (");
+  } else {
+    lines.push(name + " " + name + "_i (");
+  }
   conns.forEach(function (c, i) {
     lines.push("    ." + pad(c[0], width) + "(" + c[1] + ")" + (i < conns.length - 1 ? "," : ""));
   });
@@ -114,7 +125,7 @@ function instantiation(decls, name, conns) {
 // on the board net it names, and every other port on a wire named
 // <module>_<port>, declared above it, which you rename or connect. A reset
 // input starts tied to 0, so the module runs as it is.
-function wiring(name, list, clock, fixed) {
+function wiring(name, list, clock, fixed, overrides) {
   var decls = [], conns = [];
   list.forEach(function (p) {
     var port = p[3].split(" ")[0];
@@ -125,7 +136,7 @@ function wiring(name, list, clock, fixed) {
       (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
-  return instantiation(decls, name, conns);
+  return instantiation(decls, name, conns, overrides);
 }
 
 // Checks names given in the form: the first problem, or null.
@@ -226,51 +237,80 @@ var MAX_CLOCKS = 100000000;
 
 function run(params, context) {
   var name = params.module_name;
-  var n = params.period;
   var bad = badName("module name", name);
   if (bad) return { error: bad };
+  // PERIOD, as a parameter, sets the reset's length where the module is
+  // instantiated; a required one shows 16 there.
+  var mode = params.period_mode || "fixed";
+  var byParam = mode !== "fixed";
+  var n = mode === "required" ? 16 : params.period;
   if (!(n >= 1 && n <= MAX_CLOCKS && n === Math.floor(n))) {
     return {
       error: "The reset lasts 1 to " + MAX_CLOCKS + " cycles of the clock. " +
         "Choose a whole number of clocks for the period in that range."
     };
   }
-  var w = bitsFor(n);
-  var last = dec(n, w);
+  var w = byParam ? "W" : bitsFor(n);
+  var last = byParam ? "W'(PERIOD)" : dec(n, w);
+  var said = byParam ? "PERIOD" : n;
   var cycles = function (k) { return k + (k === 1 ? " cycle" : " cycles"); };
   // What it does, how to use it, then its power-up, in short lines
   // (docs/wizards.md). It has no reset input: it's the reset's source.
   var L = describe("Power-on reset: reset is 1 while the design starts, then 0.", [
-    "After power-up, reset is 1 for " + cycles(n) + " of clk, then 0.",
+    "After power-up, reset is 1 for " + (byParam ? "PERIOD cycles" : cycles(n)) + " of clk, then 0."
+  ].concat(mode === "optional" ? [
+    "PERIOD, the reset's cycles, is " + n + " unless the instantiation sets it."
+  ] : mode === "required" ? [
+    "PERIOD, the reset's cycles, has no default: the instantiation sets it."
+  ] : []).concat(byParam ? ["PERIOD must be 1 to " + MAX_CLOCKS + "."] : []).concat([
     "Wire reset to every module's reset input and to your own logic.",
     "It comes from a register, so all it resets leaves reset in the same cycle.",
     "Before clk's first edge, reset is 0, like every register."
-  ]);
+  ]));
   var p = [
     ["input", "wire", 1, "clk", "The clock of the logic it resets"],
     ["output", "reg", 1, "reset = 1'b0", "1 while resetting"]
   ];
-  L.push("module " + name + " (");
+  if (mode === "optional") {
+    L.push("module " + name + " #(");
+    L.push("    parameter integer PERIOD = " + n + "  // cycles, 1 to " + MAX_CLOCKS);
+    L.push(") (");
+  } else if (mode === "required") {
+    L.push("module " + name + " #(");
+    L.push("    parameter integer PERIOD  // required, cycles, 1 to " + MAX_CLOCKS);
+    L.push(") (");
+  } else {
+    L.push("module " + name + " (");
+  }
   L = L.concat(ports(p));
   L.push(");");
+  if (byParam) {
+    L.push("  // A PERIOD outside 1 to " + MAX_CLOCKS + " stops the build.");
+    L.push("  if (PERIOD < 1 || PERIOD > " + MAX_CLOCKS + ") begin : g_period_check");
+    L.push("    $error(\"PERIOD must be 1 to " + MAX_CLOCKS + ".\");");
+    L.push("  end");
+    L.push("  localparam integer W = $clog2(PERIOD + 1);  // count's width in bits");
+  }
   L = L.concat(comment("  ", [
     "count counts the cycles of the reset, from 0.",
-    "It stays at " + n + " once the reset is over."
+    "It stays at " + said + " once the reset is over."
   ]));
-  L.push("  reg " + range(w) + "count = " + dec(0, w) + ";");
+  L.push("  reg " + (byParam ? "[W-1:0] " : range(w)) + "count = " + (byParam ? "'0" : dec(0, w)) + ";");
   L = L.concat(comment("  ", [
-    "reset is 1 until count reaches " + n + ".",
+    "reset is 1 until count reaches " + said + ".",
     "Like every register, it starts at 0, so it rises at the first clock edge.",
     "That's before any other register has changed."
   ]));
   L.push("  always @(posedge clk) begin");
-  L.push("    if (count != " + last + ") count <= count + " + dec(1, w) + ";");
+  L.push("    if (count != " + last + ") count <= count + " + (byParam ? "W'(1)" : dec(1, w)) + ";");
   L.push("    reset <= count != " + last + ";");
   L.push("  end");
   L.push("endmodule");
   return {
-    text: verible(L), file: name + ".v", instantiation: wiring(name, p),
-    results: [{ id: "cycles", label: "Reset", value: n, unit: "cycles" }],
-    module_name: "reset_gen_" + n
+    text: verible(L), file: name + (byParam ? ".sv" : ".v"),
+    instantiation: wiring(name, p, null, null, mode === "required" ? [["PERIOD", n]] : null),
+    results: [{ id: "cycles", label: byParam ? "Reset, as instantiated" : "Reset", value: n, unit: "cycles" }],
+    // A name that says its period, such as reset_gen_16.
+    module_name: byParam ? "reset_gen" : "reset_gen_" + n
   };
 }

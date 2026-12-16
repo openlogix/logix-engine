@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,7 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "ws2812",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its LEDs, such as ws2812_8leds."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its LEDs, such as ws2812_8leds, or ws2812 with the LEDs as a parameter."
+    },
+    {
+      "id": "clock_mhz_mode",
+      "label": "Clock as",
+      "type": "choice",
+      "mode_for": "clock_mhz",
+      "default": "fixed",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -25,7 +38,21 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "shown_when": {"clock_mhz_mode": ["fixed", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "leds_mode",
+      "label": "LEDs as",
+      "type": "choice",
+      "mode_for": "leds",
+      "default": "fixed",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "help": "Fixed: built into the module. Optional param: LEDS, a parameter with this default. Required param: LEDS, which each instantiation sets."
     },
     {
       "id": "leds",
@@ -34,6 +61,7 @@
       "min": 1,
       "max": 4096,
       "default": 8,
+      "shown_when": {"leds_mode": ["fixed", "optional"]},
       "help": "How many LEDs are on the chain."
     },
     {
@@ -56,6 +84,7 @@
   "ai_hints": [
     "Give color from index, such as a RAM or ROM read: a few cycles of delay are fine.",
     "WS2812 LEDs run on 5 V; a 3.3 V data line often works, a level shifter always does.",
+    "With CLOCK_HZ or LEDS as a parameter, one module serves several clocks or chains.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

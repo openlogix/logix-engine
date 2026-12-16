@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -18,6 +18,19 @@
       "help": "The module's name, and its file's. The Wizard suggests one that says its size, such as lcd_16x2."
     },
     {
+      "id": "clock_mhz_mode",
+      "label": "Clock as",
+      "type": "choice",
+      "mode_for": "clock_mhz",
+      "default": "fixed",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
+    },
+    {
       "id": "clock_mhz",
       "label": "Clock",
       "type": "number",
@@ -25,6 +38,7 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "shown_when": {"clock_mhz_mode": ["fixed", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
     },
     {
@@ -48,6 +62,7 @@
     "Wire the LCD's RW to ground; D0 to D3 stay unconnected.",
     "Give the character from position, such as a ROM of the text or logic that shows numbers.",
     "Most such LCDs run on 5 V but read 3.3 V inputs; check the module's data sheet.",
+    "With CLOCK_HZ as a parameter, one module serves several clocks.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

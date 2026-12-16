@@ -5,7 +5,7 @@
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -27,23 +27,17 @@
       "help": "How many digits the display has."
     },
     {
-      "id": "refresh_by",
-      "label": "Refresh rate",
+      "id": "clock_mhz_mode",
+      "label": "Clock as",
       "type": "choice",
-      "default": "rate",
+      "mode_for": "clock_mhz",
+      "default": "fixed",
       "choices": [
-        {
-          "value": "rate",
-          "label": "Rate",
-          "help": "Give the clock and the refresh rate wanted: the Wizard finds how many clock cycles each digit is lit."
-        },
-        {
-          "value": "parameter",
-          "label": "Parameter",
-          "help": "The module takes the clock cycles each digit is lit as a Verilog parameter, CYCLES, set where it's instantiated: one module serves several clocks. The refresh rate is the clock divided by CYCLES and by the digits."
-        }
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
       ],
-      "help": "How the module knows how long to light each digit. With one digit, it's always on."
+      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -53,8 +47,21 @@
       "min": 1,
       "max": 1000,
       "default": 12,
-      "shown_when": {"refresh_by": ["rate"]},
+      "shown_when": {"clock_mhz_mode": ["fixed", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
+      "id": "refresh_hz_mode",
+      "label": "Refresh rate as",
+      "type": "choice",
+      "mode_for": "refresh_hz",
+      "default": "fixed",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "help": "Fixed: built into the module. Optional param: REFRESH_HZ, a parameter with this default. Required param: REFRESH_HZ, which each instantiation sets."
     },
     {
       "id": "refresh_hz",
@@ -64,7 +71,7 @@
       "min": 30,
       "max": 10000,
       "default": 250,
-      "shown_when": {"refresh_by": ["rate"]},
+      "shown_when": {"refresh_hz_mode": ["fixed", "optional"]},
       "help": "How many times a second the whole display is drawn: from 60 it doesn't flicker."
     },
     {
@@ -100,6 +107,7 @@
     "For displays wired with a pin per segment and per digit (common anode or cathode).",
     "Check the board's schematic for the active levels: transistors often invert digits.",
     "value holds a hex digit per display digit, digit 0 (the rightmost) in bits 3:0.",
+    "With CLOCK_HZ or REFRESH_HZ as a parameter, one module serves several clocks or rates.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

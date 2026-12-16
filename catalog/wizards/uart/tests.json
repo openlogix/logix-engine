@@ -99,31 +99,80 @@
       }
     },
     {
-      "name": "Baud rate Parameter: one module, CYCLES set where it's instantiated",
+      "name": "Clock and baud rate as required parameters",
       "board": "icesugar-1-5",
-      "parameters": {"baud_by": "parameter"},
+      "parameters": {"clock_mode": "required", "baud_mode": "required"},
       "expect": {
         "file": "uart.sv",
         "module_name": "uart",
         "contains": [
-          "// UART: a transmitter and a receiver at the clock / CYCLES baud, 8N1.",
-          "// - CYCLES (8 or more) has no default: set it where you instantiate it.",
-          "parameter integer CYCLES  // required, 8 or more: clk cycles per bit",
-          "localparam W = $clog2(CYCLES);",
-          "    .CYCLES(104)"
+          "// UART: a transmitter and a receiver at BAUD baud, 8N1.",
+          "// - CLOCK_HZ, the clock in Hz, has no default: the instantiation sets it.",
+          "// - BAUD, the baud rate, has no default: the instantiation sets it.",
+          "    parameter integer CLOCK_HZ,  // required, clk's frequency in Hz",
+          "    parameter integer BAUD  // required, the baud rate",
+          "localparam integer CYCLES = (CLOCK_HZ + BAUD / 2) / BAUD;",
+          "if (CYCLES < 8) begin : g_cycles_check",
+          "    .CLOCK_HZ(12000000),",
+          "    .BAUD(115200)"
         ],
-        "lacks": ["115384.6", "clk,  // 12 MHz"]
+        "lacks": ["uart_115200", "clk,  // 12 MHz"],
+        "results": {"cycles": 104, "baud": 115384.6, "error": 0.16}
       }
     },
     {
-      "name": "Baud rate Parameter, receiver with a FIFO",
+      "name": "Baud rate as an optional parameter",
       "board": "icesugar-1-5",
-      "parameters": {"baud_by": "parameter", "parts": "rx", "fifo": "depth16"},
+      "parameters": {"baud_mode": "optional", "baud": 9600},
       "expect": {
         "file": "uart.sv",
-        "module_name": "uart_rx_fifo16",
-        "contains": ["module uart_fifo ("]
+        "module_name": "uart",
+        "contains": [
+          "// - BAUD, the baud rate, is 9600 unless the instantiation sets it.",
+          "    parameter integer BAUD = 9600  // the baud rate",
+          "localparam integer CYCLES = (12000000 + BAUD / 2) / BAUD;",
+          "uart uart_i ("
+        ],
+        "lacks": ["CLOCK_HZ"],
+        "results": {"cycles": 1250}
       }
+    },
+    {
+      "name": "Clock as an optional parameter, receiver with a FIFO",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {"clock_mode": "optional", "parts": "rx", "fifo": "depth16"},
+      "expect": {
+        "file": "uart.sv",
+        "module_name": "uart_rx_115200_fifo16",
+        "contains": [
+          "    parameter integer CLOCK_HZ = 27000000  // clk's frequency in Hz",
+          "localparam integer CYCLES = (CLOCK_HZ + 115200 / 2) / 115200;",
+          "module uart_fifo ("
+        ],
+        "results": {"cycles": 234}
+      }
+    },
+    {
+      "name": "Baud rate as a required parameter, the transmitter",
+      "board": "icesugar-1-5",
+      "parameters": {"baud_mode": "required", "parts": "tx"},
+      "expect": {
+        "file": "uart.sv",
+        "module_name": "uart_tx",
+        "contains": ["    .BAUD(115200)", "// UART: a transmitter at BAUD baud, 8N1."]
+      }
+    },
+    {
+      "name": "An optional clock must be whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mode": "optional", "clock_mhz": 12.0000005},
+      "expect": {"error": "CLOCK_HZ's default must be a whole number of Hz"}
+    },
+    {
+      "name": "An optional baud rate must be whole",
+      "board": "icesugar-1-5",
+      "parameters": {"baud_mode": "optional", "baud": 9600.5},
+      "expect": {"error": "BAUD's default must be a whole number"}
     }
   ]
 }

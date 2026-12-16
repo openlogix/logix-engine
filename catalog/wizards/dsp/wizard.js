@@ -79,11 +79,14 @@ function pad(s, n) { while (s.length < n) s += " "; return s; }
 function ports(list) {
   // Verible pads the ranges' left numbers to one width: [ 2:0] by [29:0].
   var msb = 0;
-  list.forEach(function (p) { if (p[2] > 1) msb = Math.max(msb, String(p[2] - 1).length); });
+  // A width may also be a parameter's name, such as W: [W-1:0].
+  var wide = function (p) { return typeof p[2] === "string" || p[2] > 1; };
+  var left = function (p) { return typeof p[2] === "string" ? p[2] + "-1" : String(p[2] - 1); };
+  list.forEach(function (p) { if (wide(p)) msb = Math.max(msb, left(p).length); });
   var rows = columns(list.map(function (p, i) {
-    var left = String(p[2] - 1);
-    while (left.length < msb) left = " " + left;
-    return [p[0], p[1], p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
+    var l = left(p);
+    while (l.length < msb) l = " " + l;
+    return [p[0], p[1], wide(p) ? "[" + l + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
   }), "    ");
   return withComments(rows, list.map(function (p) { return p[4]; }));
 }
@@ -97,11 +100,19 @@ function withComments(lines, notes) {
 
 // The instantiation of a module, as Verible formats it: its ports' names
 // aligned. `conns` is a list of [port, net].
-function instantiation(decls, name, conns) {
+function instantiation(decls, name, conns, overrides) {
   var width = 0;
   conns.forEach(function (c) { if (c[0].length > width) width = c[0].length; });
   var lines = decls.slice();
-  lines.push(name + " " + name + "_i (");
+  if (overrides && overrides.length) {
+    lines.push(name + " #(");
+    overrides.forEach(function (o, i) {
+      lines.push("    ." + o[0] + "(" + o[1] + ")" + (i < overrides.length - 1 ? "," : ""));
+    });
+    lines.push(") " + name + "_i (");
+  } else {
+    lines.push(name + " " + name + "_i (");
+  }
   conns.forEach(function (c, i) {
     lines.push("    ." + pad(c[0], width) + "(" + c[1] + ")" + (i < conns.length - 1 ? "," : ""));
   });
@@ -114,7 +125,7 @@ function instantiation(decls, name, conns) {
 // on the board net it names, and every other port on a wire named
 // <module>_<port>, declared above it, which you rename or connect. A reset
 // input starts tied to 0, so the module runs as it is.
-function wiring(name, list, clock, fixed) {
+function wiring(name, list, clock, fixed, overrides) {
   var decls = [], conns = [];
   list.forEach(function (p) {
     var port = p[3].split(" ")[0];
@@ -125,7 +136,7 @@ function wiring(name, list, clock, fixed) {
       (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
-  return instantiation(decls, name, conns);
+  return instantiation(decls, name, conns, overrides);
 }
 
 // Checks names given in the form: the first problem, or null.
@@ -240,10 +251,20 @@ function run(params, context) {
   var name = params.module_name;
   var bad = badName("module name", name);
   if (bad) return { error: bad };
-  var wa = params.width_a, wb = params.width_b, wp = wa + wb;
+  // WIDTH_A and WIDTH_B, as parameters, set the sizes where the module is
+  // instantiated; a required one shows 16 there.
+  var aMode = params.width_a_mode || "fixed", bMode = params.width_b_mode || "fixed";
+  var aParam = aMode !== "fixed", bParam = bMode !== "fixed", byParam = aParam || bParam;
+  var exA = aMode === "required" ? 16 : params.width_a;
+  var exB = bMode === "required" ? 16 : params.width_b;
+  var exP = exA + exB;
+  // Each width, a number or the parameter's name.
+  var wa = aParam ? "WIDTH_A" : exA, wb = bParam ? "WIDTH_B" : exB;
+  var wp = byParam ? wa + "+" + wb : exP;
   var signed = params.numbers === "signed";
   var mac = hasMac16(context);
-  if (mac && (wa > 16 || wb > 16)) {
+  var most = mac ? 16 : 18;
+  if (mac && (exA > 16 || exB > 16)) {
     return { error: "The " + context.fpga.part_number + "'s DSP blocks multiply " +
       "up to 16 by 16 bits. Make A and B 16 bits or less." };
   }
@@ -258,8 +279,14 @@ function run(params, context) {
         "logic, which takes many LUTs.");
   }
   var s = signed ? " signed" : "";
+  var points = [];
+  [["WIDTH_A", "A's bits", aMode, exA], ["WIDTH_B", "B's bits", bMode, exB]].forEach(function (x) {
+    if (x[2] === "optional") points.push(x[0] + ", " + x[1] + ", is " + x[3] + " unless the instantiation sets it.");
+    if (x[2] === "required") points.push(x[0] + ", " + x[1] + ", has no default: the instantiation sets it.");
+    if (x[2] !== "fixed") points.push(x[0] + " must be 2 to " + most + ".");
+  });
   var L = describe("Multiplier: P = A * B, " + (signed ? "signed" : "unsigned") + ", " + wa + " by " + wb +
-    " bits.", [
+    " bits.", points.concat([
     "P comes 2 clock cycles after A and B.",
     "A new multiply can start every cycle.",
     "While reset is 1, and for one cycle after, p is 0, as at power-up."
@@ -271,27 +298,50 @@ function run(params, context) {
   ]) : [
     "This FPGA has no DSP blocks the open source tools use.",
     "So the multiply is built in logic."
-  ]));
-  L.push("module " + name + " (");
+  ])));
+  if (byParam) {
+    L.push("module " + name + " #(");
+    var hp = [];
+    [["WIDTH_A", aMode, exA], ["WIDTH_B", bMode, exB]].forEach(function (x) {
+      if (x[1] === "optional") hp.push("parameter integer " + x[0] + " = " + x[2]);
+      if (x[1] === "required") hp.push("parameter integer " + x[0]);
+    });
+    hp.forEach(function (h, i) {
+      var r = h.indexOf("=") < 0;
+      L.push("    " + h + (i < hp.length - 1 ? "," : "") + "  // " + (r ? "required, " : "") + "2 to " + most);
+    });
+    L.push(") (");
+  } else {
+    L.push("module " + name + " (");
+  }
   var p = [
     ["input", "wire", 1, "clk", "Works at its rising edge"],
     ["input", "wire", 1, "reset", "1: stop, p back to 0"],
     ["input", "wire" + s, wa, "a", "The first number"],
     ["input", "wire" + s, wb, "b", "The second number"],
-    ["output", "wire" + s, wp, "p", "a * b, 2 cycles after them"]
+    ["output", "wire" + s, wp, "p", byParam ? "a * b, 2 cycles later" : "a * b, 2 cycles after them"]
   ];
   L = L.concat(ports(p));
   L.push(");");
+  [["WIDTH_A", aParam], ["WIDTH_B", bParam]].forEach(function (x) {
+    if (!x[1]) return;
+    L.push("  // A " + x[0] + " outside 2 to " + most + " stops the build.");
+    L.push("  if (" + x[0] + " < 2 || " + x[0] + " > " + most + ") begin : g_" + x[0].toLowerCase() + "_check");
+    L.push("    $error(\"" + x[0] + " must be 2 to " + most + ".\");");
+    L.push("  end");
+  });
   var plain = function () {
     var G = [];
     // Verible pads the ranges of a run of regs to the widest.
-    var hw = String(wp - 1).length;
+    var msb = function (w) { return typeof w === "string" ? w + "-1" : String(w - 1); };
+    var hw = Math.max(msb(wa).length, msb(wb).length, msb(wp).length);
     var rg = function (w) {
-      var hi = String(w - 1);
+      var hi = msb(w);
       while (hi.length < hw) hi = " " + hi;
       return "[" + hi + ":0] ";
     };
-    var zero = function (w) { return w + (signed ? "'sd0" : "'d0"); };
+    // '0 is 0 at any width, for one set by a parameter.
+    var zero = function (w) { return byParam ? "'0" : w + (signed ? "'sd0" : "'d0"); };
     G.push("  reg" + s + " " + rg(wa) + "ra = " + zero(wa) + ";");
     G.push("  reg" + s + " " + rg(wb) + "rb = " + zero(wb) + ";");
     G.push("  reg" + s + " " + rg(wp) + "rp = " + zero(wp) + ";");
@@ -315,7 +365,13 @@ function run(params, context) {
     return G;
   };
   if (mac) {
+    // The inputs narrower than the block's 16 bits, or that may be.
+    var widened = [["a", wa], ["b", wb]].filter(function (x) {
+      return typeof x[1] === "string" || x[1] < 16;
+    }).map(function (x) { return x[0]; });
     var ext = function (n, w) {
+      // 16'(x) widens x to 16 bits: with its sign bit if signed, with 0s if not.
+      if (typeof w === "string") return "16'(" + n + ")";
       if (w === 16) return n;
       return signed ? "{{" + (16 - w) + "{" + n + "[" + (w - 1) + "]}}, " + n + "}" :
         "{" + dec(0, 16 - w) + ", " + n + "}";
@@ -326,7 +382,8 @@ function run(params, context) {
     ]));
     L.push("`ifdef SYNTHESIZE");
     L.push("  wire [31:0] o;");
-    if (wp < 32) L.push("  assign p = o[" + (wp - 1) + ":0];");
+    if (byParam) L.push("  assign p = o[" + wp + "-1:0];");
+    else if (wp < 32) L.push("  assign p = o[" + (wp - 1) + ":0];");
     else L.push("  assign p = o;");
     var sg = signed ? "1'b1" : "1'b0";
     // The product goes through the block's adders, adding 0, to its output
@@ -350,11 +407,15 @@ function run(params, context) {
     L.push("  always @(posedge clk) reset_d <= reset;");
     L = L.concat(comment("  ", [
       "The block keeps a and b in registers, and their product in another.",
-      "That one's 32 bits are o" + (wp < 32 ? ", and p is its low " + wp + " bits." : ", and p."),
+      "That one's 32 bits are o" + (byParam ? ", and p is its low " + wa + " + " + wb + " bits." :
+        wp < 32 ? ", and p is its low " + wp + " bits." : ", and p."),
       "While clear is 1, it takes 0 at each rising edge of clk.",
       "So p is 0 for the cycle after reset too, as in the plain code.",
       "The a and b registers needn't be cleared then."
-    ].concat(wa < 16 || wb < 16 ? [
+    ].concat(byParam ? [
+      widened.join(" and ") + (widened.length > 1 ? " are" : " is") + " widened to the block's 16 bits.",
+      "16'(x) widens x: with copies of its sign bit if signed, with 0s if not."
+    ] : wa < 16 || wb < 16 ? [
       "a and b are widened to the block's 16 bits.",
       signed ? "Copies of their sign bit go in front ({n{x}} repeats x n times)." : "0s go in front."
     ] : [])));
@@ -386,12 +447,20 @@ function run(params, context) {
   }
   L.push("endmodule");
   var out = {
-    text: verible(L), file: name + ".v",
-    instantiation: wiring(name, p),
-    // The name suggested says its sizes: multiplier_16x16_signed.
-    module_name: "multiplier_" + wa + "x" + wb + (signed ? "_signed" : ""),
+    text: verible(L), file: name + (byParam ? ".sv" : ".v"),
+    // The instantiation's wires have the example's widths.
+    instantiation: wiring(name, p.map(function (q) {
+      var w = { WIDTH_A: exA, WIDTH_B: exB }[q[2]];
+      if (q[3] === "p") w = exP;
+      return typeof q[2] === "string" ? [q[0], q[1], w, q[3], q[4]] : q;
+    }), null, null, [["WIDTH_A", exA, aMode], ["WIDTH_B", exB, bMode]].filter(function (x) {
+      return x[2] === "required";
+    }).map(function (x) { return [x[0], x[1]]; })),
+    // The name suggested says its sizes: multiplier_16x16_signed. With a
+    // parameter, it says none.
+    module_name: "multiplier" + (byParam ? "" : "_" + wa + "x" + wb) + (signed ? "_signed" : ""),
     results: [
-      { id: "product_bits", label: "Product", value: wp, unit: "bits" },
+      { id: "product_bits", label: byParam ? "Product, as instantiated" : "Product", value: exP, unit: "bits" },
       { id: "latency", label: "Latency", value: 2, unit: "cycles" },
       { id: "cell", label: "Built in", value: cell || "logic", emphasize: !cell }
     ]

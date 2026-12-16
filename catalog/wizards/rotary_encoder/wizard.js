@@ -79,11 +79,14 @@ function pad(s, n) { while (s.length < n) s += " "; return s; }
 function ports(list) {
   // Verible pads the ranges' left numbers to one width: [ 2:0] by [29:0].
   var msb = 0;
-  list.forEach(function (p) { if (p[2] > 1) msb = Math.max(msb, String(p[2] - 1).length); });
+  // A width may also be a parameter's name, such as W: [W-1:0].
+  var wide = function (p) { return typeof p[2] === "string" || p[2] > 1; };
+  var left = function (p) { return typeof p[2] === "string" ? p[2] + "-1" : String(p[2] - 1); };
+  list.forEach(function (p) { if (wide(p)) msb = Math.max(msb, left(p).length); });
   var rows = columns(list.map(function (p, i) {
-    var left = String(p[2] - 1);
-    while (left.length < msb) left = " " + left;
-    return [p[0], p[1], p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
+    var l = left(p);
+    while (l.length < msb) l = " " + l;
+    return [p[0], p[1], wide(p) ? "[" + l + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
   }), "    ");
   return withComments(rows, list.map(function (p) { return p[4]; }));
 }
@@ -97,11 +100,19 @@ function withComments(lines, notes) {
 
 // The instantiation of a module, as Verible formats it: its ports' names
 // aligned. `conns` is a list of [port, net].
-function instantiation(decls, name, conns) {
+function instantiation(decls, name, conns, overrides) {
   var width = 0;
   conns.forEach(function (c) { if (c[0].length > width) width = c[0].length; });
   var lines = decls.slice();
-  lines.push(name + " " + name + "_i (");
+  if (overrides && overrides.length) {
+    lines.push(name + " #(");
+    overrides.forEach(function (o, i) {
+      lines.push("    ." + o[0] + "(" + o[1] + ")" + (i < overrides.length - 1 ? "," : ""));
+    });
+    lines.push(") " + name + "_i (");
+  } else {
+    lines.push(name + " " + name + "_i (");
+  }
   conns.forEach(function (c, i) {
     lines.push("    ." + pad(c[0], width) + "(" + c[1] + ")" + (i < conns.length - 1 ? "," : ""));
   });
@@ -114,7 +125,7 @@ function instantiation(decls, name, conns) {
 // on the board net it names, and every other port on a wire named
 // <module>_<port>, declared above it, which you rename or connect. A reset
 // input starts tied to 0, so the module runs as it is.
-function wiring(name, list, clock, fixed) {
+function wiring(name, list, clock, fixed, overrides) {
   var decls = [], conns = [];
   list.forEach(function (p) {
     var port = p[3].split(" ")[0];
@@ -125,7 +136,7 @@ function wiring(name, list, clock, fixed) {
       (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
-  return instantiation(decls, name, conns);
+  return instantiation(decls, name, conns, overrides);
 }
 
 // Checks names given in the form: the first problem, or null.
@@ -226,7 +237,17 @@ function run(params, context) {
   var bad = badName("module name", name);
   if (bad) return { error: bad };
   var per = { four: 4, two: 2, one: 1 }[params.steps_per_detent];
-  var cb = params.count_bits;
+  // COUNT_BITS, as a parameter, sets the count's width where the module is
+  // instantiated; a required one shows 8 there.
+  var mode = params.count_bits_mode || "fixed";
+  var byParam = mode !== "fixed";
+  var exCb = mode === "required" ? 8 : params.count_bits;
+  if (byParam && !(exCb >= 1 && exCb <= 32)) {
+    return { error: "As a parameter, the count needs 1 to 32 bits. Choose a number in that range, or make it fixed." };
+  }
+  var cb = byParam ? "COUNT_BITS" : exCb;
+  var one = byParam ? "COUNT_BITS'(1)" : dec(1, cb);
+  var zero = byParam ? "'0" : dec(0, cb);
   var rev = params.reverse;
   var sw = bitsFor(per) + 1;  // Signed quarter steps since the last detent
   // What it gives, how it reads the pins, then reset and power-up, in
@@ -235,7 +256,11 @@ function run(params, context) {
     "step is 1 for one cycle on each " +
       (per === 1 ? "change of A or B." : "detent (" + per + " changes of A or B)."),
     "up says the step's direction."
-  ].concat(cb ? ["count counts the steps: steps up minus steps down."] : []).concat([
+  ].concat(cb ? ["count counts the steps: steps up minus steps down."] : []).concat(mode === "optional" ? [
+    "COUNT_BITS, count's width, is " + exCb + " unless the instantiation sets it."
+  ] : mode === "required" ? [
+    "COUNT_BITS, count's width, has no default: the instantiation sets it."
+  ] : []).concat(byParam ? ["COUNT_BITS must be 1 to 32."] : []).concat([
     "A and B are synchronized to clk.",
     "No debounce is needed: a bouncing pin only goes back and forth a change.",
     "Up is " + (rev ? "B changing before A" : "A changing before B") +
@@ -245,18 +270,34 @@ function run(params, context) {
     "While reset is 1, it stops.",
     "Every output" + (cb ? ", count included," : "") + " is 0 while reset is 1 and at power-up."
   ]));
-  L.push("module " + name + " (");
+  if (mode === "optional") {
+    L.push("module " + name + " #(");
+    L.push("    parameter integer COUNT_BITS = " + exCb + "  // 1 to 32");
+    L.push(") (");
+  } else if (mode === "required") {
+    L.push("module " + name + " #(");
+    L.push("    parameter integer COUNT_BITS  // required, 1 to 32");
+    L.push(") (");
+  } else {
+    L.push("module " + name + " (");
+  }
   var list = [
     ["input", "wire", 1, "clk", "Any clock"],
     ["input", "wire", 1, "reset", "1: stop, back to its start"],
     ["input", "wire", 1, "a", "The encoder's A pin"],
     ["input", "wire", 1, "b", "The encoder's B pin"],
     ["output", "reg", 1, "step = 1'b0", "1 for one cycle per step"],
-    ["output", "reg", 1, "up = 1'b0", "The last step's direction: 1 up, 0 down"]
+    ["output", "reg", 1, "up = 1'b0", byParam ? "The last step: 1 up, 0 down" : "The last step's direction: 1 up, 0 down"]
   ];
-  if (cb) list.push(["output", "reg", cb, "count = " + dec(0, cb), "Steps up minus steps down, wrapping"]);
+  if (cb) list.push(["output", "reg", cb, "count = " + zero, byParam ? "Steps up minus down, wrapping" : "Steps up minus steps down, wrapping"]);
   L = L.concat(ports(list));
   L.push(");");
+  if (byParam) {
+    L.push("  // A COUNT_BITS outside 1 to 32 stops the build.");
+    L.push("  if (COUNT_BITS < 1 || COUNT_BITS > 32) begin : g_count_bits_check");
+    L.push("    $error(\"COUNT_BITS must be 1 to 32.\");");
+    L.push("  end");
+  }
   L = L.concat(comment("  ", [
     "A and B each pass through two registers, a synchronizer.",
     "A pin that changes close to a clock edge can leave the first undecided.",
@@ -340,14 +381,24 @@ function run(params, context) {
   if (cb) {
     L.push("  // One more or one less after each step, by its direction.");
     L.push("  always @(posedge clk) begin");
-    L.push("    if (reset) count <= " + dec(0, cb) + ";  // Reset: back to 0");
-    L.push("    else if (step) count <= up ? count + " + dec(1, cb) + " : count - " + dec(1, cb) + ";");
+    L.push("    if (reset) count <= " + zero + ";  // Reset: back to 0");
+    if (byParam) {
+      // COUNT_BITS'(1) is a 1 as wide as count: both lines fit in 80.
+      L.push("    else if (step && up) count <= count + " + one + ";");
+      L.push("    else if (step) count <= count - " + one + ";");
+    } else {
+      L.push("    else if (step) count <= up ? count + " + one + " : count - " + one + ";");
+    }
     L.push("  end");
   }
   L.push("endmodule");
 
   return {
-    text: verible(L), file: name + ".v", instantiation: wiring(name, list),
+    text: verible(L), file: name + (byParam ? ".sv" : ".v"),
+    // The instantiation's count has the example's width.
+    instantiation: wiring(name, list.map(function (q) {
+      return q[2] === "COUNT_BITS" ? [q[0], q[1], exCb, q[3], q[4]] : q;
+    }), null, null, mode === "required" ? [["COUNT_BITS", exCb]] : null),
     results: [{ id: "per_step", label: "Pin changes per step", value: per }]
   };
 }

@@ -43,6 +43,84 @@
       "board": "icesugar-1-5",
       "parameters": {"clock_mhz": 2},
       "expect": {"error": "too slow for WS2812 timing. Choose a faster clock"}
+    },
+    {
+      "name": "The clock as an optional parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz_mode": "optional"},
+      "expect": {
+        "file": "ws2812.sv",
+        "module_name": "ws2812_8leds",
+        "results": {"bit_cycles": 15, "refresh": 1851.9},
+        "contains": [
+          "parameter integer CLOCK_HZ = 12000000  // the clock in Hz",
+          "localparam [63:0] PERIOD = (HZ * 10 + 4000000) / 8000000;",
+          "localparam [63:0] GAP = (HZ * 3 + 9999) / 10000;",
+          ") begin : g_clock_check",
+          "reg [PW-1:0] phase = '0;",
+          "data  <= phase < (shift[23] ? T1[PW-1:0] : T0[PW-1:0]);",
+          "if (phase == PLAST[PW-1:0]) begin",
+          "index = 3'd0,",
+          "// - CLOCK_HZ, the clock in Hz, is 12000000 unless the instantiation sets it."
+        ],
+        "lacks": [".CLOCK_HZ(", "12 MHz", "LEDS"]
+      }
+    },
+    {
+      "name": "The clock as a required parameter",
+      "board": "arty-a7-35t",
+      "parameters": {"clock_mhz_mode": "required"},
+      "expect": {
+        "file": "ws2812.sv",
+        "results": {"bit_cycles": 125},
+        "contains": [
+          "parameter integer CLOCK_HZ  // required, the clock in Hz",
+          "ws2812 #(\n    .CLOCK_HZ(100000000)\n) ws2812_i ("
+        ]
+      }
+    },
+    {
+      "name": "The LEDs as an optional parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"leds_mode": "optional", "leds": 60},
+      "expect": {
+        "file": "ws2812.sv",
+        "module_name": "ws2812",
+        "results": {"bit_cycles": 15},
+        "contains": [
+          "parameter integer LEDS = 60,  // the LEDs on the chain, 1 or more\n    localparam integer IW = LEDS > 1 ? $clog2(LEDS) : 1  // index's width\n) (",
+          "output reg  [IW-1:0] index = '0,",
+          "localparam [31:0] LAST = LEDS - 1;",
+          "if (LEDS < 1) begin : g_leds_check",
+          "wire last = index == LAST[IW-1:0];",
+          "index   <= last ? '0 : index + 1'b1;",
+          "shift[23] ? 4'd10 : 4'd5",
+          "wire [5:0] ws2812_index;"
+        ],
+        "lacks": [".LEDS(", "CLOCK_HZ"]
+      }
+    },
+    {
+      "name": "Both as required parameters",
+      "board": "icesugar-1-5",
+      "parameters": {"leds_mode": "required", "clock_mhz_mode": "required"},
+      "expect": {
+        "file": "ws2812.sv",
+        "module_name": "ws2812",
+        "results": {"bit_cycles": 15, "refresh": 1851.9},
+        "contains": [
+          "// WS2812: sends colors to a chain of LEDS WS2812 LEDs (NeoPixels).",
+          "ws2812 #(\n    .CLOCK_HZ(12000000),\n    .LEDS(8)\n) ws2812_i ("
+        ]
+      }
+    },
+    {
+      "name": "An optional clock that isn't whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz_mode": "optional", "clock_mhz": 12.0000005},
+      "expect": {
+        "error": "CLOCK_HZ takes the clock in whole Hz: give the clock in at most 6 decimals of MHz."
+      }
     }
   ]
 }

@@ -267,14 +267,15 @@ function fitWarning(context, bits) {
     " has " + bitsText(have) + " of block RAM in all, so it won't fit. Make it smaller.";
 }
 // The checks the RAM and ROM Wizards share: names, sizes and the data file.
+// A size without a value (a parameter without a default) has none.
 function memoryChecks(params, file) {
   var bad = badName("module name", params.module_name);
   if (bad) return bad;
-  if (params.size === "parameters") {
-    // No Width or Depth fields: the instantiation sets WIDTH and DEPTH.
-  } else if (!(params.width >= 1 && params.width <= 128 && params.width === Math.floor(params.width))) {
+  var w = params.width, d = params.depth;
+  if (w !== undefined && !(w >= 1 && w <= 128 && w === Math.floor(w))) {
     return "The width must be 1 to 128 bits.";
-  } else if (!(params.depth >= 2 && params.depth === Math.floor(params.depth))) {
+  }
+  if (d !== undefined && !(d >= 2 && d === Math.floor(d))) {
     return "The depth must be 2 words or more.";
   }
   if (file && !/^[A-Za-z0-9_.\/-]+$/.test(file)) {
@@ -285,20 +286,16 @@ function memoryChecks(params, file) {
 }
 
 // The declaration of `mem`, the memory's words, with its comment: one
-// sentence a line (docs/wizards.md).
+// sentence a line (docs/wizards.md). The width and depth may be
+// parameters' names (WIDTH, DEPTH).
 function memoryDecl(width, depth) {
-  if (typeof width !== "number") {
-    return [
-      "  // mem holds the words: DEPTH of WIDTH bits, mem[0] to mem[DEPTH - 1].",
-      "  // The FPGA keeps them in its block RAM.",
-      "  reg [WIDTH-1:0] mem[0:DEPTH-1];"
-    ];
-  }
+  var bits = isNum(width) ? width + (width > 1 ? " bits" : " bit") : width + " bits";
+  var lastWord = isNum(depth) ? String(depth - 1) : depth + " - 1";
+  var lastIndex = isNum(depth) ? String(depth - 1) : depth + "-1";
   return [
-    "  // mem holds the words: " + depth + " of " + width + (width > 1 ? " bits" : " bit") +
-      ", mem[0] to mem[" + (depth - 1) + "].",
+    "  // mem holds the words: " + depth + " of " + bits + ", mem[0] to mem[" + lastWord + "].",
     "  // The FPGA keeps them in its block RAM.",
-    "  reg " + range(width) + "mem[0:" + (depth - 1) + "];"
+    "  reg " + rangeOf(width) + "mem[0:" + lastIndex + "];"
   ];
 }
 
@@ -307,9 +304,8 @@ function memoryDecl(width, depth) {
 // not x; a build leaves the loop out (Logix Engine defines SYNTHESIZE), since
 // the FPGA's block RAM starts at 0 by itself and yosys would unroll it.
 function memoryInit(params, file, aw) {
-  var sized = typeof params.width === "number";
   var zeros = "for (i = 0; i < " + params.depth + "; i = i + 1) mem[i] = " +
-    (sized ? dec(0, params.width) : "'0") + ";";
+    zeroOf(params.width) + ";";
   if (file) {
     var binary = params.file_format === "binary";
     // A long file name may wrap its line; the other lines fit.
@@ -342,21 +338,33 @@ function memoryInit(params, file, aw) {
   ];
 }
 
-// Size by parameters: the module takes its width and depth as WIDTH and
-// DEPTH, with no defaults, set where it's instantiated; that's
-// SystemVerilog, so the module's file is .sv. The instantiation shows
-// example values, to set, and its nets have their widths.
+// The sizes a parameter without a default gets in the instantiation, and
+// the results with them.
 var EXAMPLE_WIDTH = 8, EXAMPLE_DEPTH = 256;
 
-// The memory's size, as the module's code writes it: numbers, or WIDTH,
-// DEPTH and AW, the address's width from DEPTH, with '0 for a 0 of WIDTH
-// bits.
+function isNum(x) { return typeof x === "number"; }
+
+// range() and zero, for a width that may be a parameter's name.
+function rangeOf(w) { return isNum(w) ? range(w) : "[" + w + "-1:0] "; }
+function zeroOf(w) { return isNum(w) ? dec(0, w) : "'0"; }
+
+// The memory's size as the code writes it: the width and depth, each a
+// number when it's fixed, or its parameter's name (WIDTH, DEPTH) when it's
+// a parameter (width_mode and depth_mode: fixed, optional or required); AW,
+// the address's width, follows from DEPTH. `exW` and `exD` are the sizes
+// the instantiation and the results use.
 function memorySize(params) {
-  if (params.size === "parameters") {
-    return { byParam: true, w: "WIDTH", depth: "DEPTH", aw: "AW", zero: "'0" };
-  }
-  return { byParam: false, w: params.width, depth: params.depth, aw: bitsFor(params.depth - 1),
-    zero: dec(0, params.width) };
+  var wMode = params.width_mode || "fixed", dMode = params.depth_mode || "fixed";
+  var w = wMode === "fixed" ? params.width : "WIDTH";
+  var depth = dMode === "fixed" ? params.depth : "DEPTH";
+  return {
+    w: w, depth: depth, aw: isNum(depth) ? bitsFor(depth - 1) : "AW", zero: zeroOf(w),
+    wMode: wMode, dMode: dMode,
+    wDefault: params.width, dDefault: params.depth,
+    byParam: wMode !== "fixed" || dMode !== "fixed",
+    exW: params.width === undefined ? EXAMPLE_WIDTH : params.width,
+    exD: params.depth === undefined ? EXAMPLE_DEPTH : params.depth
+  };
 }
 
 // The usage points every memory shares: its words at the start, the
@@ -372,7 +380,7 @@ function memoryPoints(s, file, binary, addr, writable) {
   } else {
     pts.push("Every word starts at 0.");
   }
-  if (s.byParam) {
+  if (!isNum(s.depth)) {
     pts.push("Keep " + addr + " below DEPTH, unless DEPTH is a power of two.");
   } else if ((s.depth & (s.depth - 1)) !== 0) {
     pts.push("Keep " + addr + " below " + s.depth + ": the others aren't words.");
@@ -381,42 +389,77 @@ function memoryPoints(s, file, binary, addr, writable) {
 }
 
 // The module's first lines: its description (`first` and `points`, with
-// the parameters' points after them), the parameters' line, and the
-// module's start.
+// the parameters' points after them) and the module's start, with its
+// parameters when it has some.
 function memoryStart(name, s, first, points) {
-  var L = describe(first, points.concat(s.byParam ? [
-    "WIDTH (1 or more bits) and DEPTH (2 or more words) have no default.",
-    "Set them where you instantiate the module.",
-    "AW, the address's width, follows from DEPTH."
-  ] : []));
-  if (s.byParam) {
-    L.push("module " + name + " #(");
-    // Verible leaves each comment two spaces after its line.
-    L.push("    parameter integer WIDTH,  // required, 1 or more");
-    L.push("    parameter integer DEPTH,  // required, 2 or more");
-    L.push("    localparam integer AW = $clog2(DEPTH)  // the address's width");
-    L.push(") (");
-  } else {
+  var pp = [];
+  if (s.wMode === "optional") pp.push("WIDTH, the bits in a word, is " + s.wDefault + " unless the instantiation sets it.");
+  if (s.wMode === "required") pp.push("WIDTH, the bits in a word, has no default: the instantiation sets it.");
+  if (s.dMode === "optional") pp.push("DEPTH, the words it holds, is " + s.dDefault + " unless the instantiation sets it.");
+  if (s.dMode === "required") pp.push("DEPTH, the words it holds, has no default: the instantiation sets it.");
+  if (s.depth === "DEPTH") pp.push("AW, the address's width, follows from DEPTH.");
+  var L = describe(first, points.concat(pp));
+  if (!s.byParam) {
     L.push("module " + name + " (");
+    return L;
+  }
+  var items = [];
+  if (s.wMode !== "fixed") {
+    items.push(s.wMode === "optional" ? ["parameter integer WIDTH = " + s.wDefault, "1 or more"] :
+      ["parameter integer WIDTH", "required, 1 or more"]);
+  }
+  if (s.dMode !== "fixed") {
+    items.push(s.dMode === "optional" ? ["parameter integer DEPTH = " + s.dDefault, "2 or more"] :
+      ["parameter integer DEPTH", "required, 2 or more"]);
+    items.push(["localparam integer AW = $clog2(DEPTH)", "the address's width"]);
+  }
+  L.push("module " + name + " #(");
+  // Verible leaves each comment two spaces after its line.
+  items.forEach(function (it, i) {
+    L.push("    " + it[0] + (i < items.length - 1 ? "," : "") + "  // " + it[1]);
+  });
+  L.push(") (");
+  return L;
+}
+
+// The checks that stop a build with a WIDTH or DEPTH the Wizard wouldn't
+// take, right after the ports.
+function memorySizeChecks(s) {
+  var L = [];
+  if (s.w === "WIDTH") {
+    L.push("  // A WIDTH below 1 stops the build.");
+    L.push("  if (WIDTH < 1) begin : g_width_check");
+    L.push("    $error(\"WIDTH must be 1 or more.\");");
+    L.push("  end");
+  }
+  if (s.depth === "DEPTH") {
+    L.push("  // A DEPTH below 2 stops the build.");
+    L.push("  if (DEPTH < 2) begin : g_depth_check");
+    L.push("    $error(\"DEPTH must be 2 or more.\");");
+    L.push("  end");
   }
   return L;
 }
 
-// The module's text, file and instantiation, from its lines and ports.
-function memoryCode(name, s, L, p, clock) {
-  var shown = p;
-  if (s.byParam) {
-    // The nets of the instantiation have the example size.
-    var aw = bitsFor(EXAMPLE_DEPTH - 1);
-    shown = p.map(function (q) {
-      var width = q[2] === "WIDTH" ? EXAMPLE_WIDTH : q[2] === s.aw ? aw : q[2];
-      return [q[0], q[1], width, q[3], q[4]];
-    });
-  }
+// The module's text, file, instantiation, results and warnings, from its
+// lines and ports. A size without a default is set in the instantiation,
+// and the results are for the instantiation's sizes.
+function memoryCode(name, s, L, p, context, params, clock) {
+  // The nets of the instantiation have the example sizes.
+  var exAw = bitsFor(s.exD - 1);
+  var shown = p.map(function (q) {
+    var width = q[2] === "WIDTH" ? s.exW : q[2] === "AW" ? exAw : q[2];
+    return [q[0], q[1], width, q[3], q[4]];
+  });
+  var overrides = [];
+  if (s.wMode === "required") overrides.push(["WIDTH", s.exW]);
+  if (s.dMode === "required") overrides.push(["DEPTH", s.exD]);
+  var r = memoryResults(context, params, s.exW * s.exD);
+  if (s.byParam) r.results[0].label = "Memory, as instantiated";
   return {
     text: verible(L), file: name + (s.byParam ? ".sv" : ".v"),
-    instantiation: wiring(name, shown, clock, null,
-      s.byParam ? [["WIDTH", EXAMPLE_WIDTH], ["DEPTH", EXAMPLE_DEPTH]] : null)
+    instantiation: wiring(name, shown, clock, null, overrides),
+    results: r.results, warnings: r.warnings
   };
 }
 
@@ -496,6 +539,7 @@ function run(params, context) {
   }
   L = L.concat(ports(p));
   L.push(");");
+  L = L.concat(memorySizeChecks(s));
   L = L.concat(memoryDecl(w, depth));
   L = L.concat(memoryInit({ width: w, depth: depth, file_format: params.file_format }, file, aw));
   if (!dual) {
@@ -520,13 +564,9 @@ function run(params, context) {
   }
   L.push("endmodule");
 
-  var code = memoryCode(name, s, L, p, two ? "write_clk" : "clk");
+  var code = memoryCode(name, s, L, p, context, params, two ? "write_clk" : "clk");
   // A name that says its size, such as ram_8x256 (width x depth); one
-  // module of each size by parameters is just ram.
+  // module with parameters is just ram.
   code.module_name = s.byParam ? "ram" : "ram_" + w + "x" + depth;
-  // With size by parameters, the size isn't known here.
-  var r = s.byParam ? { results: [], warnings: [] } : memoryResults(context, params, w * depth);
-  code.results = r.results;
-  code.warnings = r.warnings;
   return code;
 }

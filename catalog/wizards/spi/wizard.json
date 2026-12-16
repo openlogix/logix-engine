@@ -5,7 +5,7 @@
   "group": "communication",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,25 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "spi",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as spi_1mhz_mode0 or spi_mode3_16bit_lsb; with SCK Parameter, one module serves every speed: spi_mode0."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as spi_1mhz_mode0 or spi_mode3_16bit_lsb (without SCK's frequency or the bits, when they're parameters)."
     },
     {
-      "id": "sck_by",
-      "label": "SCK",
+      "id": "clock_mode",
+      "label": "Clock as",
       "type": "choice",
-      "default": "sck",
+      "mode_for": "clock_mhz",
       "choices": [
-        {
-          "value": "sck",
-          "label": "Frequency",
-          "help": "Give the clock and SCK's frequency: the Wizard finds how many clock cycles make half an SCK period."
-        },
-        {
-          "value": "parameter",
-          "label": "Parameter",
-          "help": "The module takes the clock cycles per half SCK period as a Verilog parameter, HALF, set where it's instantiated: one module serves several speeds. SCK is the clock divided by 2 * HALF."
-        }
-      ]
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -43,8 +38,21 @@
       "min": 1,
       "max": 1000,
       "default": 12,
-      "shown_when": {"sck_by": ["sck"]},
-      "help": "The frequency of the clock the module runs on, such as the board's clock."
+      "shown_when": {"clock_mode": ["fixed", "optional"]},
+      "help": "The frequency of the clock the module runs on, such as the board's clock. As a parameter, CLOCK_HZ is in Hz."
+    },
+    {
+      "id": "sck_mode",
+      "label": "SCK frequency as",
+      "type": "choice",
+      "mode_for": "sck_hz",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: SCK_HZ, a parameter with this default. Required param: SCK_HZ, which each instantiation sets."
     },
     {
       "id": "sck_hz",
@@ -54,7 +62,7 @@
       "min": 1,
       "max": 500000000,
       "default": 1000000,
-      "shown_when": {"sck_by": ["sck"]},
+      "shown_when": {"sck_mode": ["fixed", "optional"]},
       "help": "SPI's clock, at most what the chip allows: the frequency made is never higher."
     },
     {
@@ -87,13 +95,27 @@
       "help": "The chip's datasheet gives it, or its CPOL and CPHA (mode = 2 CPOL + CPHA)."
     },
     {
+      "id": "bits_mode",
+      "label": "Bits per transfer as",
+      "type": "choice",
+      "mode_for": "bits",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: BITS, a parameter with this default. Required param: BITS, which each instantiation sets."
+    },
+    {
       "id": "bits",
       "label": "Bits per transfer",
       "type": "number",
       "min": 2,
       "max": 64,
       "default": 8,
-      "help": "The bits sent and received in each transfer."
+      "help": "The bits sent and received in each transfer.",
+      "shown_when": {"bits_mode": ["fixed", "optional"]}
     },
     {
       "id": "order",
@@ -115,7 +137,7 @@
     "Wait for ready, then pulse start for a cycle; rx_valid pulses when rx_data is in.",
     "For a command then its data, set hold on every transfer but the last: cs_n stays low.",
     "For a chip that only receives, assign 0 to <module_name>_miso.",
-    "With SCK Parameter, set HALF (1 or more): SCK = clock / (2 * HALF).",
+    "CLOCK_HZ, SCK_HZ and BITS (2 or more) may be parameters: SCK is never faster than SCK_HZ.",
     "Reset stops a transfer at once, sets cs_n high and rx_data to 0.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]

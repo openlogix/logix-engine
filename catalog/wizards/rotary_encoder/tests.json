@@ -40,6 +40,42 @@
       "board": "sipeed-tang-nano-9k",
       "parameters": {"steps_per_detent": "two", "count_bits": 16},
       "expect": {"contains": ["reg signed [2:0] quarters = 3'd0;", "count = 16'd0"]}
+    },
+    {
+      "name": "Count bits as an optional parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"count_bits_mode": "optional", "count_bits": 16},
+      "expect": {
+        "file": "rotary_encoder.sv",
+        "contains": [
+          "module rotary_encoder #(\n    parameter integer COUNT_BITS = 16  // 1 to 32\n) (",
+          "  if (COUNT_BITS < 1 || COUNT_BITS > 32) begin : g_count_bits_check",
+          "    output reg  [COUNT_BITS-1:0] count = '0",
+          "    else if (step && up) count <= count + COUNT_BITS'(1);",
+          "wire [15:0] rotary_encoder_count;",
+          "rotary_encoder rotary_encoder_i ("
+        ],
+        "lacks": [".COUNT_BITS("]
+      }
+    },
+    {
+      "name": "Count bits as a required parameter",
+      "board": "icesugar-pro",
+      "parameters": {"count_bits_mode": "required", "steps_per_detent": "two"},
+      "expect": {
+        "file": "rotary_encoder.sv",
+        "contains": [
+          "    parameter integer COUNT_BITS  // required, 1 to 32",
+          "    $error(\"COUNT_BITS must be 1 to 32.\");",
+          "rotary_encoder #(\n    .COUNT_BITS(8)\n) rotary_encoder_i ("
+        ]
+      }
+    },
+    {
+      "name": "No count as a parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"count_bits_mode": "optional", "count_bits": 0},
+      "expect": {"error": "As a parameter, the count needs 1 to 32 bits."}
     }
   ]
 }

@@ -48,20 +48,119 @@
       }
     },
     {
-      "name": "Time Parameter",
+      "name": "The time as a required parameter",
       "board": "icesugar-1-5",
-      "parameters": {"time_by": "parameter", "inputs": 1},
+      "parameters": {"time_ms_mode": "required", "inputs": 1},
       "expect": {
         "file": "debounce.sv",
         "module_name": "debounce",
-        "results": {},
+        "results": {"cycles": 120000},
         "contains": [
-          "module debounce #(\n    parameter integer CYCLES  // required, 2 to 2147483647\n) (",
-          "// - CYCLES is the time in ms times the clock in kHz: 10 ms at 12 MHz is 120000.",
-          "localparam W = $clog2(CYCLES);",
-          "    .CYCLES(120000)"
+          "module debounce #(\n    parameter integer TIME_US  // required, the debounce time in microseconds\n) (",
+          "// - TIME_US, the debounce time, has no default: the instantiation sets it.",
+          "localparam [63:0] CYCLES = (64'd12000000 * TIME_US + 500000) / 1000000;",
+          "if (CYCLES < 2) begin : g_time_check",
+          "end else if (count == LAST[W-1:0]) begin",
+          "debounce #(\n    .TIME_US(10000)\n) debounce_i ("
         ],
-        "lacks": ["Clock cycles"]
+        "lacks": ["CLOCK_HZ", "INPUTS"]
+      }
+    },
+    {
+      "name": "The time as an optional parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"time_ms_mode": "optional", "time_ms": 5},
+      "expect": {
+        "file": "debounce.sv",
+        "module_name": "debounce",
+        "results": {"cycles": 60000},
+        "contains": [
+          "parameter integer TIME_US = 5000  // the debounce time in microseconds",
+          "// - TIME_US, the debounce time, is 5000 unless the instantiation sets it.",
+          "pressed changes once a pin keeps its new level for TIME_US microseconds."
+        ],
+        "lacks": [".TIME_US("]
+      }
+    },
+    {
+      "name": "The clock as an optional parameter",
+      "board": "go-board",
+      "parameters": {"clock_mhz_mode": "optional"},
+      "expect": {
+        "file": "debounce.sv",
+        "module_name": "debounce_10ms",
+        "results": {"cycles": 250000},
+        "contains": [
+          "parameter integer CLOCK_HZ = 25000000  // the clock in Hz",
+          "localparam [63:0] CYCLES = (64'(CLOCK_HZ) * 10000 + 500000) / 1000000;",
+          "input  wire       clk,            // CLOCK_HZ Hz",
+          "// - CYCLES, the time in clock cycles, comes from the clock and the time."
+        ],
+        "lacks": [".CLOCK_HZ("]
+      }
+    },
+    {
+      "name": "The clock as a required parameter, with a time in fractions of a microsecond",
+      "board": "go-board",
+      "parameters": {"clock_mhz_mode": "required", "time_ms": 0.1234},
+      "expect": {
+        "file": "debounce.sv",
+        "results": {"cycles": 3085},
+        "contains": [
+          "parameter integer CLOCK_HZ  // required, the clock in Hz",
+          "localparam [63:0] CYCLES = (64'(CLOCK_HZ) * 123400 + 500000000) / 1000000000;",
+          ".CLOCK_HZ(25000000)"
+        ]
+      }
+    },
+    {
+      "name": "The buttons as an optional parameter",
+      "board": "go-board",
+      "parameters": {"inputs_mode": "optional", "pulses": true},
+      "expect": {
+        "file": "debounce.sv",
+        "results": {"cycles": 250000},
+        "contains": [
+          "parameter integer INPUTS = 4  // the buttons, 1 or more",
+          "input  wire [INPUTS-1:0] buttons,",
+          "for (i = 0; i < INPUTS; i = i + 1) begin : button",
+          "if (INPUTS < 1) begin : g_inputs_check",
+          "reg [17:0] count = 18'd0;",
+          "count <= count + 18'd1;",
+          "wire [3:0] debounce_buttons;"
+        ],
+        "lacks": [".INPUTS(", "CYCLES"]
+      }
+    },
+    {
+      "name": "The buttons as a required parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"inputs_mode": "required"},
+      "expect": {
+        "file": "debounce.sv",
+        "contains": [
+          "parameter integer INPUTS  // required, the buttons, 1 or more",
+          ".INPUTS(4)",
+          "// Button debounce: the buttons' state, without their bounces."
+        ]
+      }
+    },
+    {
+      "name": "Everything as required parameters",
+      "board": "icesugar-1-5",
+      "parameters": {
+        "clock_mhz_mode": "required",
+        "inputs_mode": "required",
+        "time_ms_mode": "required"
+      },
+      "expect": {
+        "file": "debounce.sv",
+        "module_name": "debounce",
+        "results": {"cycles": 120000},
+        "contains": [
+          "localparam [63:0] CYCLES = (64'(CLOCK_HZ) * TIME_US + 500000) / 1000000;",
+          "debounce #(\n    .CLOCK_HZ(12000000),\n    .INPUTS(4),\n    .TIME_US(10000)\n) debounce_i ("
+        ]
       }
     },
     {
@@ -69,6 +168,14 @@
       "board": "icesugar-1-5",
       "parameters": {"time_ms": 0.0001},
       "expect": {"error": "The debounce time must last at least 2 clock cycles."}
+    },
+    {
+      "name": "An optional time in fractions of a microsecond",
+      "board": "icesugar-1-5",
+      "parameters": {"time_ms_mode": "optional", "time_ms": 0.1234},
+      "expect": {
+        "error": "TIME_US takes the time in whole microseconds: give the time in at most 3 decimals of ms."
+      }
     }
   ]
 }

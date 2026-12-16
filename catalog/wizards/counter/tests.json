@@ -41,20 +41,27 @@
       "expect": {"results": {"bits": 10}, "module_name": "counter_1000_down"}
     },
     {
-      "name": "Values Parameter: one module for every number of values",
+      "name": "Values as a required parameter: one module for every number of values",
       "board": "icesugar-1-5",
-      "parameters": {"values_by": "parameter", "direction": "up_down", "enable": true, "load": true},
+      "parameters": {
+        "modulus_mode": "required",
+        "direction": "up_down",
+        "enable": true,
+        "load": true
+      },
       "expect": {
         "file": "counter.sv",
         "module_name": "counter",
         "contains": [
           "    parameter integer MODULUS,  // required, 2 to 2147483647",
-          "    localparam W = $clog2(MODULUS)",
+          "    localparam integer W = $clog2(MODULUS)  // the count's width in bits",
           "    input  wire [W-1:0] load_value,  // At most LAST",
           "        count   <= (count == LAST[W-1:0]) ? '0 : count + 1'b1;",
           "        above_0 <= count != 1;",
-          "    .MODULUS(256)"
-        ]
+          "    .MODULUS(256)",
+          "  if (MODULUS < 2) begin : g_modulus_check"
+        ],
+        "results": {"bits": 8}
       }
     },
     {
@@ -83,9 +90,9 @@
       "expect": {"module_name": "counter_256_bounce", "contains": ["// The count, 0 to 255"]}
     },
     {
-      "name": "Values Parameter, up then down: LOWEST has no default",
+      "name": "Values and Lowest as required parameters, up then down",
       "board": "icesugar-1-5",
-      "parameters": {"values_by": "parameter", "direction": "bounce"},
+      "parameters": {"modulus_mode": "required", "lowest_mode": "required", "direction": "bounce"},
       "expect": {
         "file": "counter.sv",
         "module_name": "counter",
@@ -93,8 +100,10 @@
           "    parameter integer LOWEST,  // required, 0 to MODULUS - 2",
           "      count <= LOWEST[W-1:0];",
           "    .MODULUS(256),",
-          "    .LOWEST(0)"
-        ]
+          "    .LOWEST(0)",
+          "    $error(\"LOWEST must be 0 to MODULUS - 2.\");"
+        ],
+        "results": {"bits": 8}
       }
     },
     {
@@ -102,6 +111,76 @@
       "board": "icesugar-1-5",
       "parameters": {"direction": "bounce", "modulus": 10, "lowest": 9},
       "expect": {"error": "Lowest must be below the top value, 9. Choose a Lowest of 0 to 8."}
+    },
+    {
+      "name": "Values as an optional parameter, down",
+      "board": "icesugar-1-5",
+      "parameters": {"modulus_mode": "optional", "modulus": 1000, "direction": "down"},
+      "expect": {
+        "file": "counter.sv",
+        "module_name": "counter",
+        "results": {"bits": 10},
+        "contains": [
+          "    parameter integer MODULUS = 1000,  // 2 to 2147483647",
+          "  localparam integer LAST = MODULUS - 1;",
+          "counter counter_i (",
+          "wire [9:0] counter_count;"
+        ],
+        "lacks": [".MODULUS(", "BEFORE_LAST"]
+      }
+    },
+    {
+      "name": "Values fixed, Lowest an optional parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"lowest_mode": "optional", "direction": "bounce", "modulus": 256, "lowest": 64},
+      "expect": {
+        "file": "counter.sv",
+        "module_name": "counter_256_bounce",
+        "results": {"bits": 8},
+        "contains": [
+          "module counter #(\n    parameter integer LOWEST = 64  // 0 to 254\n) (",
+          "  if (LOWEST < 0 || LOWEST > 254) begin : g_lowest_check",
+          "      count <= LOWEST[7:0];",
+          "      if (count == AFTER_LOWEST[7:0]) down <= 1'b0;",
+          "      if (count == 8'd254) down <= 1'b1;"
+        ],
+        "lacks": ["MODULUS", "#(\n    .LOWEST"]
+      }
+    },
+    {
+      "name": "Values a required parameter, Lowest fixed",
+      "board": "icesugar-1-5",
+      "parameters": {"modulus_mode": "required", "direction": "bounce", "lowest": 5},
+      "expect": {
+        "file": "counter.sv",
+        "module_name": "counter",
+        "results": {"bits": 8},
+        "contains": [
+          "    parameter integer MODULUS,  // required, 7 to 2147483647",
+          "  if (MODULUS < 7) begin : g_modulus_check",
+          "      count <= W'(5);",
+          "      if (count == W'(6)) down <= 1'b0;",
+          "    .MODULUS(256)"
+        ],
+        "lacks": ["LOWEST"]
+      }
+    },
+    {
+      "name": "Lowest a required parameter, Values fixed",
+      "board": "icesugar-1-5",
+      "parameters": {"lowest_mode": "required", "direction": "bounce", "modulus": 10},
+      "expect": {
+        "file": "counter.sv",
+        "module_name": "counter_10_bounce",
+        "results": {"bits": 4},
+        "contains": ["    parameter integer LOWEST  // required, 0 to 8", "    .LOWEST(0)"]
+      }
+    },
+    {
+      "name": "Values as a parameter, too many",
+      "board": "icesugar-1-5",
+      "parameters": {"modulus_mode": "optional", "modulus": 4294967296},
+      "expect": {"error": "As a parameter, the number of values must be at most 2147483647."}
     }
   ]
 }

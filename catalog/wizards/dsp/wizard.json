@@ -5,7 +5,7 @@
   "group": "math",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,7 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "multiplier",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its sizes, such as multiplier_16x16."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its sizes, such as multiplier_16x16; with a size as a parameter, multiplier."
+    },
+    {
+      "id": "width_a_mode",
+      "label": "A bits as",
+      "type": "choice",
+      "mode_for": "width_a",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: WIDTH_A, a parameter with this default. Required param: WIDTH_A, which each instantiation sets."
     },
     {
       "id": "width_a",
@@ -24,7 +37,21 @@
       "min": 2,
       "max": 18,
       "default": 16,
-      "help": "Bits of the first number. The DSP blocks take up to 18 (16 on iCE40)."
+      "help": "Bits of the first number. The DSP blocks take up to 18 (16 on iCE40).",
+      "shown_when": {"width_a_mode": ["fixed", "optional"]}
+    },
+    {
+      "id": "width_b_mode",
+      "label": "B bits as",
+      "type": "choice",
+      "mode_for": "width_b",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: WIDTH_B, a parameter with this default. Required param: WIDTH_B, which each instantiation sets."
     },
     {
       "id": "width_b",
@@ -33,7 +60,8 @@
       "min": 2,
       "max": 18,
       "default": 16,
-      "help": "Bits of the second number."
+      "help": "Bits of the second number.",
+      "shown_when": {"width_b_mode": ["fixed", "optional"]}
     },
     {
       "id": "numbers",

@@ -5,7 +5,7 @@
   "group": "math",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,7 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "shift_register",
-      "help": "The module's name, and its file's (shift_register.v)."
+      "help": "The module's name, and its file's (shift_register.v, or shift_register.sv with a parameter)."
+    },
+    {
+      "id": "bits_mode",
+      "label": "Bits as",
+      "type": "choice",
+      "mode_for": "bits",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: BITS, a parameter with this default. Required param: BITS, which each instantiation sets."
     },
     {
       "id": "bits",
@@ -24,7 +37,8 @@
       "min": 2,
       "max": 1024,
       "default": 8,
-      "help": "How many bits it holds."
+      "help": "How many bits it holds.",
+      "shown_when": {"bits_mode": ["fixed", "optional"]}
     },
     {
       "id": "order",

@@ -75,15 +75,18 @@ function pad(s, n) { while (s.length < n) s += " "; return s; }
 // A module's ports, as Verible formats them: direction, kind, width and
 // name in columns, and the comments lined up after the longest line.
 // `list` is a list of [direction, kind, width, name, comment], where name
-// may carry a starting value ("rx_valid = 1'b0").
+// may carry a starting value ("rx_valid = 1'b0"), and width may be a
+// parameter's text, such as "WIDTH" for [WIDTH-1:0].
 function ports(list) {
-  // Verible pads the ranges' left numbers to one width: [ 2:0] by [29:0].
+  // Verible pads the ranges' left sides to one width: [ 2:0] by [29:0],
+  // [   AW-1:0] by [WIDTH-1:0].
+  function leftOf(p) { return typeof p[2] === "number" ? String(p[2] - 1) : p[2] + "-1"; }
   var msb = 0;
-  list.forEach(function (p) { if (p[2] > 1) msb = Math.max(msb, String(p[2] - 1).length); });
+  list.forEach(function (p) { if (typeof p[2] !== "number" || p[2] > 1) msb = Math.max(msb, leftOf(p).length); });
   var rows = columns(list.map(function (p, i) {
-    var left = String(p[2] - 1);
+    var left = leftOf(p);
     while (left.length < msb) left = " " + left;
-    return [p[0], p[1], p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
+    return [p[0], p[1], typeof p[2] !== "number" || p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
   }), "    ");
   return withComments(rows, list.map(function (p) { return p[4]; }));
 }
@@ -96,8 +99,8 @@ function withComments(lines, notes) {
 }
 
 // The instantiation of a module, as Verible formats it: its ports' names
-// aligned. `conns` is a list of [port, net]; `overrides`, optional, a list
-// of [parameter, value].
+// aligned. `conns` is a list of [port, net], `overrides` an optional list of
+// [parameter, value].
 function instantiation(decls, name, conns, overrides) {
   var width = 0;
   conns.forEach(function (c) { if (c[0].length > width) width = c[0].length; });
@@ -122,8 +125,8 @@ function instantiation(decls, name, conns, overrides) {
 // its clock port (clk, or the one given) on the net clk, a port in fixed
 // on the board net it names, and every other port on a wire named
 // <module>_<port>, declared above it, which you rename or connect. A reset
-// input starts tied to 0, so the module runs as it is. `overrides`,
-// optional, sets the module's parameters ([parameter, value]).
+// input starts tied to 0, so the module runs as it is. `overrides` sets
+// the module's parameters, as instantiation() takes them.
 function wiring(name, list, clock, fixed, overrides) {
   var decls = [], conns = [];
   list.forEach(function (p) {
@@ -259,6 +262,10 @@ function sdec(value, width) {
   return (value < 0 ? "-" : "") + width + "'sd" + Math.abs(value);
 }
 
+// The frequency the instantiation sets, and the results count, for a
+// parameter without a default; the clock's is the board's first clock.
+var EXAMPLE_FREQUENCY_HZ = 1000;
+
 function run(params, context) {
   var name = params.module_name;
   var bad = badName("module name", name);
@@ -272,71 +279,130 @@ function run(params, context) {
       "Use more phase bits or a smaller table." };
   }
   var full = Math.pow(2, p);
-  // With Frequency Parameter, STEP is set where the module is instantiated
-  // (a generic module). The Clock and Frequency fields are hidden then, so
-  // the instantiation's example STEP is for 1 kHz from 12 MHz.
-  var byParam = params.frequency_by === "parameter";
-  var hz, want, step, got, err, ppm;
-  var warnings = [];
-  if (byParam) {
-    step = Math.max(1, Math.round(1000 * full / 12e6));
-  } else {
-    hz = params.clock_mhz * 1e6;
-    want = params.frequency;
-    if (!(want > 0) || want >= hz / 2) {
-      return { error: "The frequency must be more than 0 and less than half the clock, " +
-        fmt(hz / 2, 6) + " Hz." };
+  // The clock, CLOCK_HZ, and the frequency, FREQUENCY_HZ, may be the
+  // module's parameters (docs/wizards.md, Modes). sym: one is, so the code
+  // has STEP as a localparam that follows from them, and a required one
+  // has an example value in the instantiation. A parameter's module is
+  // SystemVerilog (a required parameter has no default): its file is .sv.
+  var m = { c: params.clock_mhz_mode || "fixed", f: params.frequency_mode || "fixed" };
+  var sym = m.c !== "fixed" || m.f !== "fixed";
+  var cs = clocks(context);
+  var hz = m.c === "required" ? (cs.length ? Math.round(cs[0].mhz * 1e6) : 12e6) : params.clock_mhz * 1e6;
+  var want = m.f === "required" ? EXAMPLE_FREQUENCY_HZ : params.frequency;
+  if (sym) {
+    // STEP's 64-bit math in the module holds up to 32 phase bits.
+    if (p > 32) {
+      return { error: "With a parameter, the phase has 32 bits at most. Use fewer phase bits." };
     }
-    step = Math.round(want * full / hz);
-    if (step < 1) {
-      return { error: "With " + p + " phase bits, the lowest frequency is " + fmt(hz / full, 6) +
-        " Hz. Use more phase bits." };
+    // The module's code has the clock and the frequency in whole Hz.
+    if (Math.abs(hz - Math.round(hz)) > 1e-6) {
+      return { error: "With a parameter, the clock must be a whole number of Hz, such as " +
+        fmt(Math.round(hz) / 1e6, 6) + " MHz." };
     }
-    got = step * hz / full;
-    err = got - want;
-    ppm = err / want * 1e6;
-    if (got > hz / 8) {
-      warnings.push("It gives only " + fmt(hz / got, 3) + " samples a period: a filter after it " +
-        "has little room to smooth them into a sine.");
+    hz = Math.round(hz);
+    if (Math.abs(want - Math.round(want)) > 1e-9 || Math.round(want) < 1) {
+      return { error: "With a parameter, the frequency must be a whole number of Hz, such as " +
+        Math.max(1, Math.round(want)) + " Hz." };
     }
+    want = Math.round(want);
   }
+  var step, got, err, ppm;
+  var warnings = [];
+  if (!(want > 0) || want >= hz / 2) {
+    return { error: "The frequency must be more than 0 and less than half the clock, " +
+      fmt(hz / 2, 6) + " Hz." };
+  }
+  step = Math.round(want * full / hz);
+  if (step < 1) {
+    return { error: "With " + p + " phase bits, the lowest frequency is " + fmt(hz / full, 6) +
+      " Hz. Use more phase bits." };
+  }
+  got = step * hz / full;
+  err = got - want;
+  ppm = err / want * 1e6;
+  if (got > hz / 8) {
+    warnings.push((sym ? "As instantiated, it gives only " : "It gives only ") + fmt(hz / got, 3) +
+      " samples a period: a filter after it has little room to smooth them into a sine.");
+  }
+  // In the code: the clock and the frequency, numbers or their parameters.
+  var C = m.c === "fixed" ? String(hz) : "CLOCK_HZ";
+  var Fq = m.f === "fixed" ? String(want) : "FREQUENCY_HZ";
+  // The description's points on the parameters, none when there are none.
+  var pp = [];
+  if (m.c === "optional") pp.push("CLOCK_HZ, clk's frequency, is " + hz + " unless the instantiation sets it.");
+  if (m.c === "required") pp.push("CLOCK_HZ, clk's frequency, has no default: the instantiation sets it.");
+  if (m.f === "optional") pp.push("FREQUENCY_HZ, the sine's, is " + want + " unless the instantiation sets it.");
+  if (m.f === "required") pp.push("FREQUENCY_HZ, the sine's, has no default: the instantiation sets it.");
   var signed = params.output === "signed";
   var half = Math.pow(2, b - 1);
   var top = "phase[" + (p - 1) + ":" + (p - a) + "]";
-  var most = Math.pow(2, p - 1) - 1;
   // What it makes, how, what it can't do, then what reset and power-up do,
   // in short lines (docs/wizards.md).
-  var L = describe(byParam ? "DDS: makes a sine, one sample a clock cycle." :
-    "DDS: makes a sine of " + fmt(got, 9) + " Hz, one sample a clock cycle.", [
+  var L = describe(sym ? "DDS: makes a sine, one sample a clock cycle." :
+    "DDS: makes a sine of " + fmt(got, 9) + " Hz, one sample a clock cycle.", pp.concat([
     "Each sample has " + b + " bits, " + (signed ? "signed: -" + (half - 1) + " to " + (half - 1) + ", 0" :
       "unsigned: 1 to " + (2 * half - 1) + ", " + half) + " at the middle.",
     "A " + p + "-bit phase grows by STEP each cycle: a round of it is a period.",
     "Its top " + a + " bits pick one of the " + n + " samples of a period."
-  ].concat(byParam ? [
-    "The sine's frequency is clk's frequency * STEP / 2^" + p + ".",
-    "STEP (1 to " + most + ") has no default: the instantiation sets it."
+  ]).concat(sym ? [
+    "STEP is FREQUENCY_HZ * 2^" + p + " / CLOCK_HZ, rounded, as the code says."
   ] : []).concat([
     "The frequency and the size of the sine can't change while it runs.",
     "The samples are steps: a low-pass filter after them smooths the sine.",
     "While reset is 1, sample is the middle, as at power-up.",
     "The sine starts from its start when reset goes back to 0."
   ]));
-  if (byParam) {
+  var overrides = [];
+  if (sym) {
+    var items = [];
+    if (m.c === "optional") items.push(["parameter integer CLOCK_HZ = " + hz, "clk's frequency in Hz"]);
+    if (m.c === "required") items.push(["parameter integer CLOCK_HZ", "required, clk's frequency in Hz"]);
+    if (m.f === "optional") items.push(["parameter integer FREQUENCY_HZ = " + want, "the sine's frequency"]);
+    if (m.f === "required") items.push(["parameter integer FREQUENCY_HZ", "required, the sine's frequency"]);
+    if (m.c === "required") overrides.push(["CLOCK_HZ", hz]);
+    if (m.f === "required") overrides.push(["FREQUENCY_HZ", want]);
     L.push("module " + name + " #(");
-    L.push("    parameter [" + (p - 1) + ":0] STEP  // required, 1 to " + most);
+    // Verible leaves each comment two spaces after its line.
+    items.forEach(function (it, k) {
+      L.push("    " + it[0] + (k < items.length - 1 ? "," : "") + "  // " + it[1]);
+    });
     L.push(") (");
   } else {
     L.push("module " + name + " (");
   }
   var portList = [
-    ["input", "wire", 1, "clk", byParam ? "The clock" : fmt(params.clock_mhz, 6) + " MHz"],
+    ["input", "wire", 1, "clk", m.c === "fixed" ? fmt(params.clock_mhz, 6) + " MHz" : "CLOCK_HZ Hz"],
     ["input", "wire", 1, "reset", "1: stop at the sine's start, sample the middle"],
     ["output", "wire", b, "sample",
       (signed ? "-" + (half - 1) + " to " + (half - 1) : "1 to " + (2 * half - 1)) + ", a new one each cycle"]
   ];
   L = L.concat(ports(portList));
   L.push(");");
-  if (!byParam) {
+  if (sym) {
+    // STEP from the values, then the checks the fixed form makes in the
+    // Wizard: they stop the build.
+    L = L.concat(comment("  ", [
+      "STEP sets the frequency: STEP = " + Fq + " * 2^" + p + " / " + C + ", rounded.",
+      "64-bit math: the numbers may not fit in 32 bits."
+    ]));
+    L.push("  localparam [" + (p - 1) + ":0] STEP = " + p + "'(");
+    L.push("      (64'd2 * " + Fq + " * (64'd1 << " + p + ") + " + C + ") / (64'd2 * " + C + "));");
+    L = L.concat(comment("  ", ["A frequency of half the clock or more stops the build."]));
+    // C64: the clock in 64 bits, for the checks' comparisons.
+    var C64 = m.c === "fixed" ? C : "64'(CLOCK_HZ)";
+    if (m.f === "fixed") {
+      L.push("  if (64'd2 * " + Fq + " >= " + C64 + ") begin : g_frequency_check");
+    } else {
+      L.push("  if (FREQUENCY_HZ < 1 ||");
+      L.push("      64'd2 * FREQUENCY_HZ >= " + C64 + ") begin : g_frequency_check");
+    }
+    L.push("    $error(\"The frequency must be less than half the clock.\");");
+    L.push("  end");
+    L = L.concat(comment("  ", ["So does a frequency below the lowest the phase bits make (STEP 0)."]));
+    L.push("  if (64'd2 * " + Fq + " * (64'd1 << " + p + ") < " + C64 + ") begin : g_step_check");
+    L.push("    $error(\"The frequency is too low for these phase bits.\");");
+    L.push("  end");
+  } else {
     L = L.concat(comment("  ", [
       "STEP sets the frequency: f Hz needs STEP = f * 2^" + p + " / " + fmt(hz, 9) + ", rounded.",
       "Each 1 of STEP adds " + fmt(hz / full, 6) + " Hz."
@@ -387,23 +453,17 @@ function run(params, context) {
     L.push("  assign sample = {~value[" + (b - 1) + "], value[" + (b - 2) + ":0]};");
   }
   L.push("endmodule");
-  if (byParam) {
-    return {
-      text: verible(L), file: name + ".sv",
-      instantiation: wiring(name, portList, null, null, [["STEP", dec(step, p)]]),
-      results: [], module_name: "dds"
-    };
-  }
+  var as = sym ? ", as instantiated" : "";
   var out = {
-    text: verible(L), file: name + ".v",
-    instantiation: wiring(name, portList),
-    module_name: "dds_" + freqName(want),
+    text: verible(L), file: name + (sym ? ".sv" : ".v"),
+    instantiation: sym ? wiring(name, portList, null, null, overrides) : wiring(name, portList),
+    module_name: m.f === "fixed" ? "dds_" + freqName(want) : "dds",
     results: [
-      { id: "frequency", label: "Frequency", value: roundTo(got, 6), unit: "Hz" },
-      { id: "error", label: "Error", value: roundTo(err, 6), unit: "Hz" },
-      { id: "ppm", label: "Relative error", value: roundTo(ppm, 3), unit: "ppm" },
-      { id: "resolution", label: "Frequency step", value: roundTo(hz / full, 9), unit: "Hz" },
-      { id: "step", label: "STEP", value: step }
+      { id: "frequency", label: "Frequency" + as, value: roundTo(got, 6), unit: "Hz" },
+      { id: "error", label: "Error" + as, value: roundTo(err, 6), unit: "Hz" },
+      { id: "ppm", label: "Relative error" + as, value: roundTo(ppm, 3), unit: "ppm" },
+      { id: "resolution", label: "Frequency step" + as, value: roundTo(hz / full, 9), unit: "Hz" },
+      { id: "step", label: "STEP" + as, value: step }
     ]
   };
   if (warnings.length) out.warnings = warnings;

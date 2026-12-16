@@ -5,7 +5,7 @@
   "group": "math",
   "api": 1,
   "context": 1,
-  "version": 3,
+  "version": 4,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,30 +15,29 @@
       "label": "Module name",
       "type": "net",
       "default": "counter",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as counter_256_up or counter_256_bounce; with Values Parameter, one module serves every number of values: counter."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as counter_256_up or counter_256_bounce; with the values as a parameter: counter."
     },
     {
-      "id": "values_by",
-      "label": "Values",
+      "id": "modulus_mode",
+      "label": "Values as",
       "type": "choice",
-      "default": "number",
+      "mode_for": "modulus",
       "choices": [
-        {"value": "number", "label": "Number", "help": "Give how many values it counts through."},
-        {
-          "value": "parameter",
-          "label": "Parameter",
-          "help": "The module takes how many values it counts through as a Verilog parameter, MODULUS, set where it's instantiated: one module serves several counters."
-        }
-      ]
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: MODULUS, a parameter with this default. Required param: MODULUS, which each instantiation sets."
     },
     {
       "id": "modulus",
-      "label": "Number",
+      "label": "Values",
       "type": "number",
       "min": 2,
       "max": 4294967296,
       "default": 256,
-      "shown_when": {"values_by": ["number"]},
+      "shown_when": {"modulus_mode": ["fixed", "optional"]},
       "help": "How many values it counts through, 0 to this number less 1, before it wraps around: 10 for a decade counter."
     },
     {
@@ -58,14 +57,28 @@
       ]
     },
     {
+      "id": "lowest_mode",
+      "label": "Lowest as",
+      "type": "choice",
+      "mode_for": "lowest",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "shown_when": {"direction": ["bounce"]},
+      "help": "Fixed: built into the module. Optional param: LOWEST, a parameter with this default. Required param: LOWEST, which each instantiation sets."
+    },
+    {
       "id": "lowest",
       "label": "Lowest",
       "type": "number",
       "min": 0,
       "max": 4294967294,
       "default": 0,
-      "shown_when": {"values_by": ["number"], "direction": ["bounce"]},
-      "help": "The value it turns at on its way down, below the top value. Reset sets the count to it. With Values Parameter, it's the module's LOWEST parameter."
+      "shown_when": {"direction": ["bounce"], "lowest_mode": ["fixed", "optional"]},
+      "help": "The value it turns at on its way down, below the top value. Reset sets the count to it."
     },
     {
       "id": "enable",
@@ -85,7 +98,7 @@
   "ai_hints": [
     "wrap is 1 in the cycle the count wraps: chain counters with it as the next enable.",
     "Up, then down (an LED fading in and out) has no wrap; its down output is 1 going down.",
-    "With Values Parameter, each instantiation must set MODULUS, and LOWEST for Up, then down.",
+    "A required MODULUS or LOWEST is set by each instantiation.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

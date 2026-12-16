@@ -37,28 +37,74 @@
       }
     },
     {
-      "name": "SCL as a parameter",
-      "board": "icesugar-1-5",
-      "parameters": {"scl_by": "parameter"},
-      "expect": {
-        "file": "i2c.sv",
-        "module_name": "i2c",
-        "results": {},
-        "contains": [
-          "parameter integer QUARTER  // required, 4 or more: clk cycles per SCL / 4",
-          "// - Such as 30 for 100 kHz from a 12 MHz clock.",
-          "localparam W = $clog2(QUARTER);",
-          "end else if (count != LAST[W-1:0]) begin",
-          "    .QUARTER(30)"
-        ],
-        "lacks": ["clk,  // 12 MHz", "Warning"]
-      }
-    },
-    {
       "name": "400 kHz names itself",
       "board": "icesugar-1-5",
       "parameters": {"scl_hz": 400000},
       "expect": {"module_name": "i2c_400khz", "file": "i2c.v"}
+    },
+    {
+      "name": "Clock and SCL as required parameters",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mode": "required", "scl_mode": "required"},
+      "expect": {
+        "file": "i2c.sv",
+        "module_name": "i2c",
+        "results": {"scl_hz": 100000, "quarter": 30},
+        "contains": [
+          "    parameter integer CLOCK_HZ,  // required, clk's frequency in Hz",
+          "    parameter integer SCL_HZ  // required, SCL's top frequency in Hz",
+          "localparam integer Q = (CLOCK_HZ + 4 * SCL_HZ - 1) / (4 * SCL_HZ);",
+          "localparam integer QUARTER = Q > 4 ? Q : 4;",
+          "localparam W = $clog2(QUARTER);",
+          "end else if (count != LAST[W-1:0]) begin",
+          "    .CLOCK_HZ(12000000)",
+          "    .SCL_HZ(100000)"
+        ],
+        "lacks": ["// 12 MHz", "Warning"]
+      }
+    },
+    {
+      "name": "SCL as an optional parameter on the Tang Nano 9K's clock",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {"scl_mode": "optional", "scl_hz": 400000},
+      "expect": {
+        "file": "i2c.sv",
+        "module_name": "i2c",
+        "results": {"scl_hz": 397058.8, "quarter": 17},
+        "contains": [
+          "    parameter integer SCL_HZ = 400000  // SCL's top frequency in Hz",
+          "localparam integer Q = (27000000 + 4 * SCL_HZ - 1) / (4 * SCL_HZ);",
+          "// - SCL_HZ, SCL's top frequency, is 400000 unless the instantiation sets it."
+        ],
+        "lacks": ["CLOCK_HZ", ".SCL_HZ("]
+      }
+    },
+    {
+      "name": "The clock as a parameter, fast plus warns as instantiated",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mode": "optional", "scl_hz": 1000000},
+      "expect": {
+        "file": "i2c.sv",
+        "module_name": "i2c_1mhz",
+        "results": {"scl_hz": 750000, "quarter": 4},
+        "contains": [
+          "    parameter integer CLOCK_HZ = 12000000  // clk's frequency in Hz",
+          "localparam integer Q = (CLOCK_HZ + 4 * 1000000 - 1) / (4 * 1000000);"
+        ],
+        "lacks": ["// - Warning"]
+      }
+    },
+    {
+      "name": "A clock's default must be whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mode": "optional", "clock_mhz": 12.0000005},
+      "expect": {"error": "CLOCK_HZ's default must be a whole number of Hz"}
+    },
+    {
+      "name": "SCL's default must be whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"scl_mode": "optional", "scl_hz": 100000.5},
+      "expect": {"error": "SCL_HZ's default must be a whole number of Hz"}
     }
   ]
 }

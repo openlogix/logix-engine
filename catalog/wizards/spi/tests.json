@@ -33,27 +33,77 @@
       }
     },
     {
-      "name": "SCK as a parameter",
+      "name": "Clock, SCK and bits as required parameters",
       "board": "icesugar-1-5",
-      "parameters": {"sck_by": "parameter"},
+      "parameters": {"clock_mode": "required", "sck_mode": "required", "bits_mode": "required"},
       "expect": {
         "file": "spi.sv",
         "module_name": "spi_mode0",
-        "results": {},
+        "results": {"sck_hz": 1000000, "half": 6},
         "contains": [
-          "parameter integer HALF  // required, 1 or more: clk cycles per half of SCK",
-          "// - SCK is the clock / (2 * HALF): each half period is HALF clk cycles.",
-          "localparam W = HALF > 1 ? $clog2(HALF) : 1;",
-          "    .HALF(6)"
+          "    parameter integer CLOCK_HZ,  // required, clk's frequency in Hz",
+          "    parameter integer SCK_HZ,  // required, SCK's top frequency in Hz",
+          "    parameter integer BITS  // required, 2 or more: bits per transfer",
+          "localparam integer HALF = (CLOCK_HZ + 2 * SCK_HZ - 1) / (2 * SCK_HZ);",
+          "localparam TW = $clog2(2 * BITS + 2);",
+          "if (BITS < 2) begin : g_bits_check",
+          "reg [BITS-1:0] tx_bits = '0;",
+          "    .CLOCK_HZ(12000000)",
+          "    .SCK_HZ(1000000)",
+          "    .BITS(8)"
         ],
         "lacks": ["clk,  // 12 MHz"]
       }
     },
     {
-      "name": "SCK as a parameter, 16 bits, mode 3, LSB first",
+      "name": "SCK as an optional parameter, 16 bits, mode 3, LSB first",
       "board": "icesugar-1-5",
-      "parameters": {"sck_by": "parameter", "bits": 16, "mode": "mode3", "order": "lsb_first"},
-      "expect": {"file": "spi.sv", "module_name": "spi_mode3_16bit_lsb"}
+      "parameters": {
+        "sck_mode": "optional",
+        "sck_hz": 2000000,
+        "bits": 16,
+        "mode": "mode3",
+        "order": "lsb_first"
+      },
+      "expect": {
+        "file": "spi.sv",
+        "module_name": "spi_mode3_16bit_lsb",
+        "results": {"sck_hz": 2000000, "half": 3},
+        "contains": [
+          "    parameter integer SCK_HZ = 2000000  // SCK's top frequency in Hz",
+          "localparam integer HALF = (12000000 + 2 * SCK_HZ - 1) / (2 * SCK_HZ);",
+          "      rx_data  <= 16'd0;"
+        ],
+        "lacks": ["CLOCK_HZ", "BITS"]
+      }
+    },
+    {
+      "name": "Bits as an optional parameter, on the Tang Nano 9K's clock",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {"bits_mode": "optional", "bits": 12, "order": "lsb_first"},
+      "expect": {
+        "file": "spi.sv",
+        "module_name": "spi_1mhz_mode0_lsb",
+        "results": {"sck_hz": 964285.7, "half": 14},
+        "contains": [
+          "    parameter integer BITS = 12  // 2 or more: bits per transfer",
+          "rx_bits <= {miso, rx_bits[BITS-1:1]};",
+          "// 27 MHz"
+        ],
+        "lacks": ["HALF ="]
+      }
+    },
+    {
+      "name": "A clock's default must be whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mode": "optional", "clock_mhz": 12.0000005},
+      "expect": {"error": "CLOCK_HZ's default must be a whole number of Hz"}
+    },
+    {
+      "name": "SCK's default must be whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"sck_mode": "optional", "sck_hz": 1000000.5},
+      "expect": {"error": "SCK_HZ's default must be a whole number of Hz"}
     }
   ]
 }

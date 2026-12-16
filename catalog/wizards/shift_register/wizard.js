@@ -79,11 +79,14 @@ function pad(s, n) { while (s.length < n) s += " "; return s; }
 function ports(list) {
   // Verible pads the ranges' left numbers to one width: [ 2:0] by [29:0].
   var msb = 0;
-  list.forEach(function (p) { if (p[2] > 1) msb = Math.max(msb, String(p[2] - 1).length); });
+  // A width may also be a parameter's name, such as W: [W-1:0].
+  var wide = function (p) { return typeof p[2] === "string" || p[2] > 1; };
+  var left = function (p) { return typeof p[2] === "string" ? p[2] + "-1" : String(p[2] - 1); };
+  list.forEach(function (p) { if (wide(p)) msb = Math.max(msb, left(p).length); });
   var rows = columns(list.map(function (p, i) {
-    var left = String(p[2] - 1);
-    while (left.length < msb) left = " " + left;
-    return [p[0], p[1], p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
+    var l = left(p);
+    while (l.length < msb) l = " " + l;
+    return [p[0], p[1], wide(p) ? "[" + l + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
   }), "    ");
   return withComments(rows, list.map(function (p) { return p[4]; }));
 }
@@ -97,11 +100,19 @@ function withComments(lines, notes) {
 
 // The instantiation of a module, as Verible formats it: its ports' names
 // aligned. `conns` is a list of [port, net].
-function instantiation(decls, name, conns) {
+function instantiation(decls, name, conns, overrides) {
   var width = 0;
   conns.forEach(function (c) { if (c[0].length > width) width = c[0].length; });
   var lines = decls.slice();
-  lines.push(name + " " + name + "_i (");
+  if (overrides && overrides.length) {
+    lines.push(name + " #(");
+    overrides.forEach(function (o, i) {
+      lines.push("    ." + o[0] + "(" + o[1] + ")" + (i < overrides.length - 1 ? "," : ""));
+    });
+    lines.push(") " + name + "_i (");
+  } else {
+    lines.push(name + " " + name + "_i (");
+  }
   conns.forEach(function (c, i) {
     lines.push("    ." + pad(c[0], width) + "(" + c[1] + ")" + (i < conns.length - 1 ? "," : ""));
   });
@@ -114,7 +125,7 @@ function instantiation(decls, name, conns) {
 // on the board net it names, and every other port on a wire named
 // <module>_<port>, declared above it, which you rename or connect. A reset
 // input starts tied to 0, so the module runs as it is.
-function wiring(name, list, clock, fixed) {
+function wiring(name, list, clock, fixed, overrides) {
   var decls = [], conns = [];
   list.forEach(function (p) {
     var port = p[3].split(" ")[0];
@@ -125,7 +136,7 @@ function wiring(name, list, clock, fixed) {
       (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
-  return instantiation(decls, name, conns);
+  return instantiation(decls, name, conns, overrides);
 }
 
 // Checks names given in the form: the first problem, or null.
@@ -226,27 +237,38 @@ function run(params, context) {
   var name = params.module_name;
   var bad = badName("module name", name);
   if (bad) return { error: bad };
-  var w = params.bits;
-  if (!(w >= 2 && w <= 1024 && w === Math.floor(w))) {
+  // BITS, as a parameter, sets the size where the module is instantiated;
+  // a required one shows 8 there.
+  var mode = params.bits_mode || "fixed";
+  var byParam = mode !== "fixed";
+  var exW = mode === "required" ? 8 : params.bits;
+  if (!(exW >= 2 && exW <= 1024 && exW === Math.floor(exW))) {
     return { error: "A shift register holds 2 to 1024 bits. Choose a number in that range." };
   }
+  var w = byParam ? "BITS" : exW;
   var msb = params.order === "msb_first";
-  var top = w - 1;
-  var inBit = msb ? 0 : top;
-  var outBit = msb ? top : 0;
+  // The top bit's number, in code (BITS-1) and in words (BITS - 1).
+  var top = byParam ? "BITS-1" : w - 1, topW = byParam ? "BITS - 1" : top;
+  var inBit = msb ? 0 : topW;
+  var outBit = msb ? topW : 0;
+  var points = [];
+  if (mode === "optional") points.push("BITS, the bits it holds, is " + exW + " unless the instantiation sets it.");
+  if (mode === "required") points.push("BITS, the bits it holds, has no default: the instantiation sets it.");
+  if (byParam) points.push("BITS must be 2 or more.");
   // How it shifts, load, what data shows, then reset, in short lines
   // (docs/wizards.md).
-  var L = describe("Shift register: " + w + " bits that shift toward bit " + outBit + ".", [
+  var L = describe("Shift register: " + w + " bits that shift toward bit " + outBit + ".", points.concat([
     "The bits move one place at each rising edge of clk" + (params.enable ? " where shift is 1" : "") + ".",
     "serial_in enters at bit " + inBit + " and serial_out is bit " + outBit + ".",
     "The first bit in reaches bit " + outBit + " after " + w + " shifts."
-  ].concat(params.load ? [
+  ]).concat(params.load ? [
     "load takes data_in all at once, to send it out bit by bit.",
     params.enable ? "load wins over shift: a cycle with both loads." : "A cycle with load 1 loads, and doesn't shift."
   ] : []).concat([
     "data shows every bit, so bits taken in one by one can be read at once.",
     "While reset is 1, every bit is 0" + (params.load || params.enable ? ", whatever the other inputs." : ".")
   ]));
+  var zero = byParam ? "'0" : dec(0, w);
   var p = [
     ["input", "wire", 1, "clk", "Shifts at its rising edge"],
     ["input", "wire", 1, "reset", "1: every bit back to 0"]
@@ -257,25 +279,43 @@ function run(params, context) {
     p.push(["input", "wire", 1, "load", "1: take data_in, not shift"]);
     p.push(["input", "wire", w, "data_in", "The bits load takes"]);
   }
-  p.push(["output", "reg", w, "data = " + dec(0, w), "Every bit, bit " + inBit + " the newest"]);
+  p.push(["output", "reg", w, "data = " + zero, "Every bit, bit " + inBit + " the newest"]);
   p.push(["output", "wire", 1, "serial_out", "Bit " + outBit + ", the next to leave"]);
-  L.push("module " + name + " (");
+  if (mode === "optional") {
+    L.push("module " + name + " #(");
+    L.push("    parameter integer BITS = " + exW + "  // 2 or more");
+    L.push(") (");
+  } else if (mode === "required") {
+    L.push("module " + name + " #(");
+    L.push("    parameter integer BITS  // required, 2 or more");
+    L.push(") (");
+  } else {
+    L.push("module " + name + " (");
+  }
   L = L.concat(ports(p));
   L.push(");");
-  L.push("  assign serial_out = data[" + outBit + "];");
-  var shifted = msb ? "{data[" + (top - 1) + ":0], serial_in}" : "{serial_in, data[" + top + ":1]}";
-  var rest = w === 2 ? "bit " + (msb ? 0 : 1) : msb ? "bits " + (top - 1) + " to 0" : "bits " + top + " to 1";
+  if (byParam) {
+    L.push("  // A BITS below 2 stops the build.");
+    L.push("  if (BITS < 2) begin : g_bits_check");
+    L.push("    $error(\"BITS must be 2 or more.\");");
+    L.push("  end");
+  }
+  L.push("  assign serial_out = data[" + (msb ? top : 0) + "];");
+  var below = byParam ? "BITS-2" : top - 1;
+  var shifted = msb ? "{data[" + below + ":0], serial_in}" : "{serial_in, data[" + top + ":1]}";
+  var rest = w === 2 ? "bit " + (msb ? 0 : 1) :
+    msb ? "bits " + (byParam ? "BITS - 2" : top - 1) + " to 0" : "bits " + topW + " to 1";
   var joins = msb ? rest + " and serial_in" : "serial_in and " + rest;
   // One sentence a line (docs/wizards.md).
   L.push("  // data holds the bits, 0 at the start and while reset is 1.");
   if (params.load) L.push("  // Where load is 1, it takes data_in.");
   L.push("  // " + (params.load ? "Otherwise" : "At each rising edge of clk") +
     (params.enable ? ", where shift is 1" : "") + ", every bit moves one place.");
-  L.push("  // They move toward bit " + outBit + ": bit " + outBit + " leaves, and serial_in enters at bit " + inBit + ".");
+  L = L.concat(comment("  ", ["They move toward bit " + outBit + ": bit " + outBit + " leaves, and serial_in enters at bit " + inBit + "."]));
   L.push("  // " + shifted + " is data shifted by one.");
   L.push("  // It joins " + joins + " into " + w + " bits.");
   L.push("  always @(posedge clk) begin");
-  L.push("    if (reset) data <= " + dec(0, w) + ";");
+  L.push("    if (reset) data <= " + zero + ";");
   if (params.load) {
     L.push("    else if (load) data <= data_in;");
     L.push("    else " + (params.enable ? "if (shift) " : "") + "data <= " + shifted + ";");
@@ -286,9 +326,12 @@ function run(params, context) {
   }
   L.push("  end");
   L.push("endmodule");
+  // The instantiation's wires have the example's width.
+  var ex = p.map(function (q) { return q[2] === "BITS" ? [q[0], q[1], exW, q[3], q[4]] : q; });
   return {
-    text: verible(L), file: name + ".v", instantiation: wiring(name, p),
+    text: verible(L), file: name + (byParam ? ".sv" : ".v"),
+    instantiation: wiring(name, ex, null, null, mode === "required" ? [["BITS", exW]] : null),
     // A name that says its size, such as shift_register_8bit.
-    module_name: "shift_register_" + w + "bit"
+    module_name: byParam ? "shift_register" : "shift_register_" + w + "bit"
   };
 }

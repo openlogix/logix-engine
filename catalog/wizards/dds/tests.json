@@ -37,21 +37,63 @@
       }
     },
     {
-      "name": "Frequency Parameter",
+      "name": "The frequency as a required parameter: one module for every sine",
       "board": "icesugar-1-5",
-      "parameters": {"frequency_by": "parameter"},
+      "parameters": {"frequency_mode": "required"},
       "expect": {
         "file": "dds.sv",
         "module_name": "dds",
-        "results": {},
+        "results": {"step": 357914},
         "contains": [
-          "module dds #(\n    parameter [31:0] STEP  // required, 1 to 2147483647\n) (",
-          "// - STEP (1 to 2147483647) has no default: the instantiation sets it.",
-          "input  wire       clk,    // The clock",
-          "    .STEP(32'd357914)"
-        ],
-        "lacks": ["localparam STEP"]
+          "    parameter integer FREQUENCY_HZ  // required, the sine's frequency",
+          "// - FREQUENCY_HZ, the sine's, has no default: the instantiation sets it.",
+          "  localparam [31:0] STEP = 32'(\n      (64'd2 * FREQUENCY_HZ * (64'd1 << 32) + 12000000) / (64'd2 * 12000000));",
+          "    .FREQUENCY_HZ(1000)"
+        ]
       }
+    },
+    {
+      "name": "Clock and frequency as parameters on the iCESugar-Pro",
+      "board": "icesugar-pro",
+      "parameters": {"clock_mhz_mode": "required", "frequency_mode": "optional", "frequency": 440},
+      "expect": {
+        "file": "dds.sv",
+        "module_name": "dds",
+        "contains": [
+          "    parameter integer CLOCK_HZ,  // required, clk's frequency in Hz",
+          "    parameter integer FREQUENCY_HZ = 440  // the sine's frequency",
+          "      64'd2 * FREQUENCY_HZ >= 64'(CLOCK_HZ)) begin : g_frequency_check",
+          "    .CLOCK_HZ(25000000)",
+          "input  wire       clk,    // CLOCK_HZ Hz"
+        ]
+      }
+    },
+    {
+      "name": "The clock as an optional parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz_mode": "optional"},
+      "expect": {
+        "file": "dds.sv",
+        "module_name": "dds_1khz",
+        "contains": [
+          "    parameter integer CLOCK_HZ = 12000000  // clk's frequency in Hz",
+          "  if (64'd2 * 1000 >= 64'(CLOCK_HZ)) begin : g_frequency_check"
+        ]
+      }
+    },
+    {
+      "name": "A frequency parameter needs whole Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency_mode": "optional", "frequency": 440.5},
+      "expect": {
+        "error": "With a parameter, the frequency must be a whole number of Hz, such as 441 Hz."
+      }
+    },
+    {
+      "name": "A parameter allows 32 phase bits at most",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz_mode": "optional", "phase_bits": 40},
+      "expect": {"error": "With a parameter, the phase has 32 bits at most. Use fewer phase bits."}
     },
     {
       "name": "A table larger than the phase",
