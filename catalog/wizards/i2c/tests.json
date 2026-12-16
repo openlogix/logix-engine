@@ -10,9 +10,19 @@
         "file": "i2c.v",
         "contains": [
           "if (reset) begin",
-          "localparam integer QUARTER = 30;",
-          "wire i2c_reset = 1'b0;"
-        ]
+          "// count counts clock cycles, 0 to 29, in each quarter of SCL's period.",
+          "wire i2c_reset = 1'b0;",
+          "bufif1 scl_drive (scl, 1'b0, scl_low);",
+          "// - It only pulls SCL and SDA low or lets them go.",
+          "// - To run one, wait for ready, then set go to 1 for a cycle.",
+          "// - When a command ends, done is 1 for a cycle, and ready is 1 again.",
+          "// - While reset is 1, it stops at once and lets SCL and SDA go.",
+          "// - Reset also sets rx_data and acked to 0.",
+          "// While it's 0, it lets the output go (z, no drive): an open-drain output.",
+          "// Bit 1 is the value two cycles ago, settled in step with the clock.",
+          "      rx_data <= 8'd0;"
+        ],
+        "module_name": "i2c_100khz"
       }
     },
     {
@@ -22,8 +32,33 @@
       "expect": {
         "results": {"scl_hz": 750000, "quarter": 4},
         "file": "i2c.v",
-        "contains": ["Warning: SCL can be at most"]
+        "contains": ["// - Warning: SCL can be at most a 16th of the clock, 750 kHz."],
+        "module_name": "i2c_1mhz"
       }
+    },
+    {
+      "name": "SCL as a parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"scl_by": "parameter"},
+      "expect": {
+        "file": "i2c.sv",
+        "module_name": "i2c",
+        "results": {},
+        "contains": [
+          "parameter integer QUARTER  // required, 4 or more: clk cycles per SCL / 4",
+          "// - Such as 30 for 100 kHz from a 12 MHz clock.",
+          "localparam W = $clog2(QUARTER);",
+          "end else if (count != LAST[W-1:0]) begin",
+          "    .QUARTER(30)"
+        ],
+        "lacks": ["clk,  // 12 MHz", "Warning"]
+      }
+    },
+    {
+      "name": "400 kHz names itself",
+      "board": "icesugar-1-5",
+      "parameters": {"scl_hz": 400000},
+      "expect": {"module_name": "i2c_400khz", "file": "i2c.v"}
     }
   ]
 }

@@ -15,7 +15,7 @@
       "label": "Module name",
       "type": "net",
       "default": "ws2812",
-      "help": "The module's name, and its file's (ws2812.v)."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its LEDs, such as ws2812_8leds."
     },
     {
       "id": "clock_mhz",
@@ -52,6 +52,7 @@
       "help": "The order the LEDs take the colors in."
     }
   ],
+  "summary": ["LEDs {leds}", "{order}"],
   "ai_hints": [
     "Give color from index, such as a RAM or ROM read: a few cycles of delay are fine.",
     "WS2812 LEDs run on 5 V; a 3.3 V data line often works, a level shifter always does.",

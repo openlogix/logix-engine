@@ -10,9 +10,19 @@
         "file": "seven_segment.v",
         "contains": [
           "wire [3:0] hex = value[digit*4+:4];",
+          "input  wire        reset,",
+          "    if (reset) begin\n      // Reset: back to the start, with digit 0.",
+          "always @(posedge clk) on <= reset ? 4'd0 : 4'd1 << digit;",
+          "  // On reset, and at power-up, no digit is on.",
+          "always @(posedge clk) dot <= !reset && dots[digit];",
           "assign segments = ~{dot, pattern};",
-          "assign digits   = ~(4'd1 << shown);"
-        ]
+          "assign digits   = ~on;",
+          "  // count counts clock cycles from 0 to 11999, then starts again.",
+          "  // So each digit is lit for 12000 cycles.",
+          "  // The digit's 4 bits of value: [digit*4+:4] is 4 bits from bit digit*4 up.",
+          "  // {a, b} joins bits.\n  // ~ turns each 1 into 0 and each 0 into 1, for pins lit at 0."
+        ],
+        "module_name": "seven_segment_4digit"
       }
     },
     {
@@ -28,8 +38,9 @@
         "contains": [
           "digit <= digit == 2'd2 ? 2'd0 : digit + 2'd1;",
           "assign segments = pattern;",
-          "assign digits   = 3'd1 << shown;"
+          "assign digits   = on;"
         ],
+        "module_name": "seven_segment_3digit",
         "lacks": ["dots"]
       }
     },
@@ -39,8 +50,12 @@
       "parameters": {"digits": 1},
       "expect": {
         "results": {},
-        "contains": ["wire [3:0] hex = value;", "assign digits   = 1'b0;  // Always on"],
-        "lacks": ["count", "shown"]
+        "contains": [
+          "wire [3:0] hex = value;",
+          "    if (reset) begin\n      pattern <= 7'd0;",
+          "assign digits   = 1'b0;  // Always on"
+        ],
+        "lacks": ["count", "CYCLES"]
       }
     },
     {
@@ -48,6 +63,36 @@
       "board": "icesugar-1-5",
       "parameters": {"refresh_hz": 40},
       "expect": {"emphasized": ["refresh"]}
+    },
+    {
+      "name": "Refresh rate as a parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"refresh_by": "parameter"},
+      "expect": {
+        "results": {},
+        "file": "seven_segment.sv",
+        "module_name": "seven_segment_4digit",
+        "contains": [
+          "module seven_segment #(\n    parameter integer CYCLES,  // required, 1 to 2147483647",
+          "    localparam W = CYCLES > 1 ? $clog2(CYCLES) : 1",
+          "    input  wire        clk,       // The clock",
+          "// - CYCLES (1 or more) has no default: set it where you instantiate it.",
+          "    end else if (count == LAST[W-1:0]) begin",
+          "  reg [  1:0] digit = 2'd0;",
+          ".CYCLES(12000)"
+        ],
+        "lacks": ["12 MHz", "250"]
+      }
+    },
+    {
+      "name": "One digit with Parameter needs none",
+      "board": "icesugar-1-5",
+      "parameters": {"digits": 1, "refresh_by": "parameter"},
+      "expect": {
+        "file": "seven_segment.v",
+        "contains": ["    input  wire       clk,       // The clock"],
+        "lacks": ["CYCLES", "MHz"]
+      }
     }
   ]
 }

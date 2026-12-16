@@ -140,6 +140,12 @@ function str(s) { return '"' + s + '"'; }
 // (docs/wizards.md).
 var WIDTH = 80;
 
+// The description above the module (docs/wizards.md): `first` says what
+// it is and does, then one line per point, never wrapped.
+function describe(first, points) {
+  return ["// " + first].concat(points.map(function (p) { return "// - " + p; }));
+}
+
 // Comment lines at `ind`: each of `parts` starts a line, and one too long
 // (a long net or board name) wraps at a space.
 function comment(ind, parts) {
@@ -362,8 +368,8 @@ function cellIce40(s, c, inp, out, locked, indent) {
   return {
     setup: [
       pad ? "The input clock comes in on the PLL's own pin." : "The input clock comes through the clock network.",
-      "Output = input × (DIVF + 1) / ((DIVR + 1) × 2^DIVQ)",
-      "PFD = " + fmt(s.pfd, 4) + " MHz (10 to 133), VCO = " + fmt(s.vco, 4) + " MHz (533 to 1066)"
+      "The phase detector (PFD) runs at " + fmt(s.pfd, 4) + " MHz (10 to 133 MHz).",
+      "The oscillator (VCO) runs at " + fmt(s.vco, 4) + " MHz (533 to 1066 MHz)."
     ],
     cell: instance(indent, name, "pll_i", params, ports),
     extra: []
@@ -392,8 +398,8 @@ function cellEcp5(s, c, inp, out, locked, indent, fin) {
   ];
   return {
     setup: [
-      "Output = input / CLKI_DIV × CLKFB_DIV, VCO = output × CLKOP_DIV",
-      "PFD = " + fmt(s.pfd, 4) + " MHz (3.125 to 400), VCO = " + fmt(s.vco, 4) + " MHz (400 to 800)"
+      "The phase detector (PFD) runs at " + fmt(s.pfd, 4) + " MHz (3.125 to 400 MHz).",
+      "The oscillator (VCO) runs at " + fmt(s.vco, 4) + " MHz (400 to 800 MHz)."
     ],
     cell: instance(indent, "EHXPLLL", "pll_i", params, ports),
     extra: []
@@ -418,9 +424,8 @@ function cellGowin(s, c, inp, out, locked, indent, fin, lim, device) {
   ];
   return {
     setup: [
-      "Output = input × (FBDIV_SEL + 1) / (IDIV_SEL + 1), VCO = output × ODIV_SEL",
-      "PFD = " + fmt(s.pfd, 4) + " MHz (3 to " + lim.pfdMax + "), VCO = " + fmt(s.vco, 4) +
-        " MHz (" + lim.vcoMin + " to " + lim.vcoMax + ")"
+      "The phase detector (PFD) runs at " + fmt(s.pfd, 4) + " MHz (3 to " + lim.pfdMax + " MHz).",
+      "The oscillator (VCO) runs at " + fmt(s.vco, 4) + " MHz (" + lim.vcoMin + " to " + lim.vcoMax + " MHz)."
     ],
     cell: instance(indent, lim.cell, "pll_i", params, ports),
     extra: []
@@ -447,9 +452,8 @@ function cellPlla(s, c, inp, out, locked, indent, fin, lim) {
   ];
   return {
     setup: [
-      "VCO = input / IDIV_SEL × FBDIV_SEL × MDIV_SEL, output = VCO / ODIV0_SEL",
-      "PFD = " + fmt(s.pfd, 4) + " MHz (" + lim.pfdMin + " to " + lim.pfdMax + "), VCO = " + fmt(s.vco, 4) +
-        " MHz (" + lim.vcoMin + " to " + lim.vcoMax + ")"
+      "The phase detector (PFD) runs at " + fmt(s.pfd, 4) + " MHz (" + lim.pfdMin + " to " + lim.pfdMax + " MHz).",
+      "The oscillator (VCO) runs at " + fmt(s.vco, 4) + " MHz (" + lim.vcoMin + " to " + lim.vcoMax + " MHz)."
     ],
     cell: instance(indent, "PLLA", "pll_i", params, ports),
     extra: []
@@ -481,8 +485,9 @@ function cellXc7(s, c, inp, out, locked, indent, fin) {
   lines.push(indent + ");");
   return {
     setup: [
-      "VCO = input / DIVCLK_DIVIDE × CLKFBOUT_MULT, output = VCO / CLKOUT0_DIVIDE",
-      "PFD = " + fmt(s.pfd, 4) + " MHz (19 to 450), VCO = " + fmt(s.vco, 4) + " MHz (800 to 1600, speed grade -1)"
+      "The phase detector (PFD) runs at " + fmt(s.pfd, 4) + " MHz (19 to 450 MHz).",
+      "The oscillator (VCO) runs at " + fmt(s.vco, 4) + " MHz (800 to 1600 MHz).",
+      "The VCO's range is the one for speed grade -1."
     ],
     cell: lines,
     extra: []
@@ -552,7 +557,7 @@ function run(parameters, context) {
   }
   if (!s) {
     return { error: "The " + FAMILY_NAMES[f] + " PLL can't make " + fmt(fout, 6) + " MHz from " + fmt(fin, 6) +
-      " MHz: try another frequency." };
+      " MHz. Try another output frequency." };
   }
 
   var errPct = (s.out - fout) / fout * 100;
@@ -568,11 +573,18 @@ function run(parameters, context) {
     warnings.push("The output, " + fmt(s.out, 6) + " MHz, is outside the PLL's range (" + limits.outMin + " to " + limits.outMax + " MHz).");
   }
 
-  // The header: what the code doesn't say.
-  var header = comment("", [
-    fmt(fin, 6) + " MHz in, " + fmt(fout, 6) + " MHz wanted, " + fmt(s.out, 6) + " MHz out.",
-    "FPGA: " + context.fpga.part_number + " (" + FAMILY_NAMES[f] + ")" + (context.board.name ? ", board: " + context.board.name : "") + "."
-  ].concat(made.setup).concat(warnings.map(function (w) { return "Warning: " + w; })));
+  // The header: what the code doesn't say, in short lines
+  // (docs/wizards.md). The warning names the output's frequency, which
+  // the first line gives.
+  var header = describe("PLL: " + fmt(fin, 6) + " MHz in, " + fmt(fout, 6) + " MHz wanted, " +
+    fmt(s.out, 6) + " MHz out.", [
+    "It divides the input, multiplies it in its VCO, then divides it again."
+  ].concat(made.setup).concat([
+    "locked is 0 until clk_out is steady, and again if the PLL loses lock.",
+    "Logic on clk_out can use !locked as its reset."
+  ]).concat(warnings.length ? [
+      "Warning: the output is outside the PLL's range, " + limits.outMin + " to " + limits.outMax + " MHz."
+    ] : []));
 
   var body = [];
   // Half the period in ns, to the picosecond: pll.v's time precision is
@@ -580,15 +592,15 @@ function run(parameters, context) {
   var halfNs = fmt(500 / s.out, 3);
   function simLines(ind) {
     if (sim === "bypass") {
-      return comment(ind, ["In simulation the PLL is bypassed: its output is its input,", "and it's always locked."]).concat([
+      return comment(ind, ["In simulation the PLL is bypassed.", "Its output is its input, and it's always locked."]).concat([
         ind + "assign " + pad(cout, clocked.length) + " = " + cin + ";",
         ind + "assign " + pad(clocked, cout.length) + " = 1'b1;"]);
     }
-    var lines = comment(ind, ["In simulation the output is an ideal " + fmt(s.out, 6) + " MHz clock,",
-      "locked after 8 input clocks."]).concat([
-      ind + "reg pll_sim_clk = 1'b0;",
-      ind + "reg pll_sim_locked = 1'b0;",
-      ind + "reg [2:0] pll_sim_count = 3'd0;",
+    var lines = comment(ind, ["In simulation the output is an ideal " + fmt(s.out, 6) + " MHz clock.",
+      "It's locked after 8 input clocks."]).concat([
+      ind + "reg pll_sim_clk = 1'b0;  // The ideal output clock",
+      ind + "reg pll_sim_locked = 1'b0;  // 1 after 8 input clocks",
+      ind + "reg [2:0] pll_sim_count = 3'd0;  // Input clocks until then",
       ind + "always @(posedge " + cin + ") begin",
       ind + "  if (!pll_sim_locked) begin",
       ind + "    pll_sim_count <= pll_sim_count + 3'd1;",
@@ -608,17 +620,19 @@ function run(parameters, context) {
   // use it as a reset: it goes low at once (the clock may stop when the PLL
   // loses lock) and high on a clk_out edge. Both registers start at 0.
   var lockSync = [""].concat(comment(indent, [
-    "locked follows the PLL's lock, in step with clk_out, so logic on clk_out",
-    "can use it as a reset: it goes low at once when the PLL loses lock, and",
-    "high 2 cycles of clk_out after it locks."])).concat([
-    indent + "reg [1:0] lock_sync = 2'b00;",
+    "locked follows the PLL's lock, in step with clk_out.",
+    "It goes to 0 at once when the PLL loses lock.",
+    "It goes to 1 two cycles of clk_out after the PLL locks.",
+    "lock_sync shifts in a 1 on each cycle of clk_out while the PLL is locked.",
+    "It's cleared at once, without waiting for clk_out, which may stop."])).concat([
+    indent + "reg [1:0] lock_sync = 2'd0;",
     indent + "always @(posedge " + cout + " or negedge " + clocked + ") begin",
-    indent + "  if (!" + clocked + ") lock_sync <= 2'b00;",
+    indent + "  if (!" + clocked + ") lock_sync <= 2'd0;",
     indent + "  else lock_sync <= {lock_sync[0], 1'b1};",
     indent + "end",
     indent + "assign locked = lock_sync[1];"
   ]);
-  var decl = [indent + "wire " + clocked + ";"];
+  var decl = [indent + "wire " + clocked + ";  // 1 while the PLL is locked"];
   if (sim === "none") {
     body = decl.concat(made.cell).concat(lockSync);
   } else {
@@ -633,7 +647,7 @@ function run(parameters, context) {
   lines.push("module " + name + " (");
   lines.push("    input  wire clk_in,   // " + fmt(fin, 6) + " MHz");
   lines.push("    output wire clk_out,  // " + fmt(s.out, 6) + " MHz");
-  lines.push("    output wire locked");
+  lines.push("    output wire locked    // 1 once clk_out is steady");
   lines.push(");");
   lines = lines.concat(body);
   lines.push("endmodule");
@@ -650,7 +664,11 @@ function run(parameters, context) {
     ");"
   ].join("\n") + "\n";
 
-  var result = { text: text, file: file, instantiation: instantiation, results: results };
+  // The name suggested says the output wanted: pll_48mhz, pll_25_175mhz.
+  var result = {
+    text: text, file: file, instantiation: instantiation, results: results,
+    module_name: "pll_" + fmt(fout, 6).replace(".", "_") + "mhz"
+  };
   if (warnings.length) result.warnings = warnings;
   return result;
 }

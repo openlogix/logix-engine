@@ -1,0 +1,98 @@
+{
+  "tests": [
+    {
+      "name": "Gamma 2.2, 8 bits",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "file": "gamma_8bit.v",
+        "module_name": "gamma_8bit",
+        "results": {"entries": 256, "memory_bits": 2048, "range": "0 to 255"},
+        "warnings": 1,
+        "contains": [
+          "// Gamma: y = 255 * (x / 255) ^ 2.2, for x from 0 to 255.",
+          "reg [7:0] values[0:255];",
+          "values[0]   = 8'd0;",
+          "values[128] = 8'd56;",
+          "values[255] = 8'd255;",
+          "output reg  [7:0] y = 8'd0",
+          "    input  wire       reset,    // 1: y back to 0",
+          "    if (reset) y <= 8'd0;\n    else y <= values[x];",
+          "wire gamma_8bit_reset = 1'b0;  // 1 resets gamma_8bit",
+          "wire [7:0] gamma_8bit_y;",
+          "// - The values are fixed when the FPGA starts: they can't change while it runs.",
+          "  // values holds y for every x.\n  // The initial block fills it as the FPGA starts."
+        ]
+      }
+    },
+    {
+      "name": "Gamma 2.2, 8 bits to 12",
+      "board": "icesugar-1-5",
+      "parameters": {"output_bits": 12},
+      "expect": {
+        "module_name": "gamma_8_to_12",
+        "contains": ["values[128] = 12'd899;", "values[255] = 12'd4095;"]
+      }
+    },
+    {
+      "name": "Gamma 1 is a straight line",
+      "board": "icesugar-1-5",
+      "parameters": {"gamma": 1},
+      "expect": {
+        "module_name": "gamma_1_8bit",
+        "contains": ["values[100] = 8'd100;"],
+        "lacks": ["values[1]   = 8'd0;"]
+      }
+    },
+    {
+      "name": "Sine, unsigned, as the DDS Wizard's table",
+      "board": "icesugar-1-5",
+      "parameters": {"function": "sine"},
+      "expect": {
+        "module_name": "sine_8bit",
+        "results": {"range": "1 to 255"},
+        "contains": ["values[0]   = 8'd128;", "values[64]  = 8'd255;", "values[192] = 8'd1;"]
+      }
+    },
+    {
+      "name": "Cosine, signed, 6 bits to 10 on an Arty",
+      "board": "arty-a7-35t",
+      "parameters": {"function": "cosine", "input_bits": 6, "output_bits": 10, "output": "signed"},
+      "expect": {
+        "module_name": "cosine_6_to_10_signed",
+        "results": {"range": "-511 to 511"},
+        "contains": [
+          "output reg signed [9:0] y = 10'sd0",
+          "values[0]  = 10'sd511;",
+          "values[32] = -10'sd511;",
+          "values[16] = 10'sd0;",
+          "if (reset) y <= 10'sd0;"
+        ]
+      }
+    },
+    {
+      "name": "Log and exp",
+      "board": "icesugar-1-5",
+      "parameters": {"function": "log", "input_bits": 4},
+      "expect": {
+        "module_name": "log_4_to_8",
+        "contains": ["values[1]  = 8'd64;", "values[15] = 8'd255;"]
+      }
+    },
+    {
+      "name": "Exp",
+      "board": "icesugar-1-5",
+      "parameters": {"function": "exp", "input_bits": 4},
+      "expect": {
+        "module_name": "exp_4_to_8",
+        "contains": ["values[0]  = 8'd0;", "values[15] = 8'd255;"]
+      }
+    },
+    {
+      "name": "Too many input bits",
+      "board": "icesugar-1-5",
+      "parameters": {"input_bits": 11},
+      "expect": {"error": "Choose a whole number from 2 to 10."}
+    }
+  ]
+}

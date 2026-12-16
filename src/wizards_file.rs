@@ -324,6 +324,50 @@ fn summary(parts: &[String], values: &[ModuleValue]) -> String {
         .join(", ")
 }
 
+/// Folds each number's mode (a parameter with mode_for) into the number's
+/// text, leaving the mode out: a module parameter shows its name, WIDTH,
+/// with its default, "WIDTH (8 bits)", or alone when required (its number
+/// isn't in the marks then).
+fn fold_modes(
+    w: &crate::wizards::Wizard,
+    given: &serde_json::Map<String, Value>,
+    values: &mut Vec<ModuleValue>,
+) {
+    for mode in w.parameters().iter().filter(|p| p.mode_for.is_some()) {
+        let number = mode.mode_for.clone().unwrap_or_default();
+        let name = number.to_uppercase();
+        match given.get(&mode.id).and_then(Value::as_str) {
+            Some("optional") => {
+                if let Some(v) = values.iter_mut().find(|v| v.id == number) {
+                    v.text = format!("{name} ({})", v.text);
+                }
+            }
+            Some("required") => {
+                values.retain(|v| v.id != number);
+                let label = w
+                    .parameters()
+                    .iter()
+                    .find(|p| p.id == number)
+                    .map_or_else(|| number.clone(), |p| p.label.clone());
+                let at = values
+                    .iter()
+                    .position(|v| v.id == mode.id)
+                    .unwrap_or(values.len());
+                values.insert(
+                    at,
+                    ModuleValue {
+                        id: number.clone(),
+                        label,
+                        text: name,
+                    },
+                );
+            }
+            _ => {}
+        }
+        values.retain(|v| v.id != mode.id);
+    }
+}
+
 fn describe(lines: &[String], spans: &[Span], wizards: Option<&Wizards>) -> Vec<Module> {
     spans
         .iter()
@@ -359,6 +403,7 @@ fn describe(lines: &[String], spans: &[Span], wizards: Option<&Wizards>) -> Vec<
                         .unwrap_or(usize::MAX)
                 };
                 values.sort_by_key(|v| place(&v.id));
+                fold_modes(w, &code.parameters, &mut values);
             }
             let summary = summary(wizard.map(|w| w.summary()).unwrap_or_default(), &values);
             Module {
@@ -653,6 +698,56 @@ mod tests {
         assert_eq!(m.summary, "12 MHz → 48 MHz");
     }
 
+    /// A FIFO whose width and depth are module parameters: their modes
+    /// are folded into the numbers' text, "WIDTH (8 bits)" for an optional
+    /// one and "DEPTH" for a required one, and left out of the values.
+    #[test]
+    fn modes_fold_into_their_numbers() {
+        let wizards = crate::wizards::load(&crate::catalog::test_copy_folder()).unwrap();
+        let fifo = wizards.get("fifo").unwrap();
+        let custom = crate::custom_boards::load(None).unwrap();
+        let ice = crate::board::resolve("icesugar-1-5", &None, &custom).unwrap();
+        let known = crate::board::known_boards(&custom);
+        let ctx = crate::wizards::context(&known["icesugar-1-5"], &ice.variant, vec![]);
+        let text = |modes: [&str; 2]| {
+            let given = std::collections::BTreeMap::from([
+                ("width_mode".to_string(), serde_json::json!(modes[0])),
+                ("depth_mode".to_string(), serde_json::json!(modes[1])),
+            ]);
+            crate::wizards::run(fifo, &ctx, &ice, &given).unwrap().text
+        };
+        let listed = |t: &str| {
+            let e = edit("", Operation::Add, None, None, Some(t), Some(&wizards)).unwrap();
+            let m = e.modules[0].clone();
+            let values: Vec<_> = m
+                .values
+                .iter()
+                .map(|v| (v.id.clone(), v.text.clone()))
+                .collect();
+            (values, m.summary)
+        };
+        let (values, summary) = listed(&text(["optional", "required"]));
+        assert!(
+            !values.iter().any(|(id, _)| id.ends_with("_mode")),
+            "{values:?}"
+        );
+        assert!(
+            values.contains(&("width".into(), "WIDTH (8 bits)".into())),
+            "{values:?}"
+        );
+        assert!(
+            values.contains(&("depth".into(), "DEPTH".into())),
+            "{values:?}"
+        );
+        assert_eq!(summary, "DEPTH of WIDTH (8 bits)");
+        let (values, summary) = listed(&text(["fixed", "fixed"]));
+        assert!(
+            !values.iter().any(|(id, _)| id.ends_with("_mode")),
+            "{values:?}"
+        );
+        assert_eq!(summary, "16 words of 8 bits");
+    }
+
     /// The PLL Wizard's own code on the iCESugar, as run_wizard makes it:
     /// its ports and values as the docs' example gives them, and its own
     /// `ifdef SYNTHESIZE nested in an off module's lines.
@@ -694,7 +789,11 @@ mod tests {
             .collect();
         assert_eq!(
             ports,
-            vec![("clk_in", "12 MHz"), ("clk_out", "48 MHz"), ("locked", "")]
+            vec![
+                ("clk_in", "12 MHz"),
+                ("clk_out", "48 MHz"),
+                ("locked", "1 once clk_out is steady")
+            ]
         );
         let two = edit(&one.text, Operation::Duplicate, Some(0), None, None, None).unwrap();
         assert!(!two.modules[1].on && !two.modules[1].code.edited);

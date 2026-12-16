@@ -15,7 +15,25 @@
       "label": "Module name",
       "type": "net",
       "default": "i2c",
-      "help": "The module's name, and its file's (i2c.v)."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as i2c_100khz or i2c_400khz; with SCL Parameter, one module serves every speed: i2c."
+    },
+    {
+      "id": "scl_by",
+      "label": "SCL",
+      "type": "choice",
+      "default": "scl",
+      "choices": [
+        {
+          "value": "scl",
+          "label": "Frequency",
+          "help": "Give the clock and SCL's frequency: the Wizard finds how many clock cycles make a quarter of SCL's period."
+        },
+        {
+          "value": "parameter",
+          "label": "Parameter",
+          "help": "The module takes the clock cycles per quarter of SCL's period as a Verilog parameter, QUARTER, set where it's instantiated: one module serves several speeds. SCL is at most the clock divided by 4 * QUARTER."
+        }
+      ]
     },
     {
       "id": "clock_mhz",
@@ -25,6 +43,7 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "shown_when": {"scl_by": ["scl"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
     },
     {
@@ -35,13 +54,17 @@
       "min": 1,
       "max": 5000000,
       "default": 100000,
+      "shown_when": {"scl_by": ["scl"]},
       "help": "I2C's clock, at most what every chip on the bus allows: 100000 (standard), 400000 (fast) or 1000000 (fast plus). The frequency made is never higher."
     }
   ],
+  "summary": ["{scl_hz}"],
   "ai_hints": [
     "A transfer: start, write the address byte (address * 2, + 1 to read), then bytes, stop.",
     "Check acked after each write: 0 means no chip answered (wrong address, no pull-ups).",
     "Read bytes with ack_read 1, the last with 0, then stop.",
+    "Run each command by waiting for ready, then go 1 for a cycle; done pulses when it ends.",
+    "With SCL Parameter, set QUARTER (4 or more): SCL = clock / (4 * QUARTER), at most.",
     "SCL and SDA need pull-ups (a few kOhm), on the board or the FPGA pins' own.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]

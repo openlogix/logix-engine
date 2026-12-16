@@ -229,6 +229,11 @@
           },
           "description": "The FPGA families it's for, when not all of the Wizard's: on the others, Logix Engine leaves it out of the form and the script doesn't get it."
         },
+        "mode_for": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Makes this choice the mode of the number parameter it names, which comes right after it: Fixed (fixed, the default), a parameter with the number as its default (optional) or one without a default (required). Its choices are exactly those three, and the number has shown_when {\"<this id>\": [\"fixed\", \"optional\"]}. Hosts may show it as a menu in the number's row."
+        },
         "shown_when": {
           "type": "object",
           "minProperties": 1,

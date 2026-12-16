@@ -12,9 +12,21 @@
           "wire fifo_reset = 1'b0;",
           "module fifo (",
           "reg [7:0] mem[0:15];",
-          "assign full  = count == 5'd16;",
-          "wire [4:0] fifo_count;"
-        ]
+          "if (put && !take && count == 5'd15) full <= 1'b1;",
+          "output reg        full = 1'b0,       // 1: no room, write is ignored",
+          "// mem holds the words: 16 of 8 bits, mem[0] to mem[15].",
+          "// - It holds up to 16 words of 8 bits.",
+          "// - A write while full is ignored, even with a read in the same cycle.",
+          "// - A read while empty is ignored, even with a write in the same cycle.",
+          "// - While reset is 1, it empties, and write and read are ignored.",
+          "// When full, a write is ignored, even with a read in the same cycle.",
+          "wire put = write && !full && !reset;",
+          "wire take = read && read_valid && !reset;",
+          "wire load = (!read_valid || take) && count > {4'd0, read_valid} && !reset;",
+          "// The words it holds, read_data's included."
+        ],
+        "lacks": ["fifo_count", ".count"],
+        "module_name": "fifo_8x16"
       }
     },
     {
@@ -24,7 +36,8 @@
       "expect": {
         "results": {"bits": 16384},
         "file": "samples.v",
-        "contains": [".clk       (clk)", "reg [31:0] mem[0:511];"]
+        "contains": [".clk       (clk)", "reg [31:0] mem[0:511];"],
+        "module_name": "fifo_32x512"
       }
     },
     {
@@ -33,6 +46,52 @@
       "parameters": {"depth": 100},
       "expect": {
         "error": "The depth must be a power of 2 from 2 to 65536, such as 16, 512 or 4096."
+      }
+    },
+    {
+      "name": "Width and depth as optional parameters",
+      "board": "icesugar-1-5",
+      "parameters": {"width_mode": "optional", "depth_mode": "optional", "depth": 32},
+      "expect": {
+        "results": {"bits": 256},
+        "file": "fifo.sv",
+        "module_name": "fifo",
+        "contains": [
+          "module fifo #(",
+          "parameter integer WIDTH = 8,  // 1 or more",
+          "parameter integer DEPTH = 32,  // a power of 2, 2 or more",
+          "localparam integer AW = $clog2(DEPTH),  // the address's width",
+          "if (DEPTH < 2 || (DEPTH & (DEPTH - 1)) != 0) begin : g_depth_check",
+          "reg [WIDTH-1:0] mem[0:DEPTH-1];",
+          "if (put && !take && count == CW'(DEPTH - 1)) full <= 1'b1;"
+        ],
+        "lacks": [".WIDTH(", ".DEPTH("]
+      }
+    },
+    {
+      "name": "Width required, depth fixed",
+      "board": "icesugar-1-5",
+      "parameters": {"width_mode": "required"},
+      "expect": {
+        "results": {"bits": 128},
+        "file": "fifo.sv",
+        "module_name": "fifo",
+        "contains": [
+          "parameter integer WIDTH  // required, 1 or more",
+          ".WIDTH(8)",
+          "reg [WIDTH-1:0] mem[0:15];"
+        ],
+        "lacks": ["DEPTH"]
+      }
+    },
+    {
+      "name": "Depth required",
+      "board": "icesugar-1-5",
+      "parameters": {"depth_mode": "required", "depth": 100},
+      "expect": {
+        "file": "fifo.sv",
+        "module_name": "fifo",
+        "contains": ["parameter integer DEPTH,  // required, a power of 2, 2 or more", ".DEPTH(16)"]
       }
     }
   ]

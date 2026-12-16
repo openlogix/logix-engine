@@ -64,20 +64,29 @@ function comment(ind, parts) {
   return lines;
 }
 
+// The description above the module (docs/wizards.md): `first` says what
+// it is and does, then one line per point, never wrapped.
+function describe(first, points) {
+  return ["// " + first].concat(points.map(function (p) { return "// - " + p; }));
+}
+
 function pad(s, n) { while (s.length < n) s += " "; return s; }
 
 // A module's ports, as Verible formats them: direction, kind, width and
 // name in columns, and the comments lined up after the longest line.
 // `list` is a list of [direction, kind, width, name, comment], where name
-// may carry a starting value ("rx_valid = 1'b0").
+// may carry a starting value ("rx_valid = 1'b0"), and width may be a
+// parameter's text, such as "WIDTH" for [WIDTH-1:0].
 function ports(list) {
-  // Verible pads the ranges' left numbers to one width: [ 2:0] by [29:0].
+  // Verible pads the ranges' left sides to one width: [ 2:0] by [29:0],
+  // [   AW-1:0] by [WIDTH-1:0].
+  function leftOf(p) { return typeof p[2] === "number" ? String(p[2] - 1) : p[2] + "-1"; }
   var msb = 0;
-  list.forEach(function (p) { if (p[2] > 1) msb = Math.max(msb, String(p[2] - 1).length); });
+  list.forEach(function (p) { if (typeof p[2] !== "number" || p[2] > 1) msb = Math.max(msb, leftOf(p).length); });
   var rows = columns(list.map(function (p, i) {
-    var left = String(p[2] - 1);
+    var left = leftOf(p);
     while (left.length < msb) left = " " + left;
-    return [p[0], p[1], p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
+    return [p[0], p[1], typeof p[2] !== "number" || p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
   }), "    ");
   return withComments(rows, list.map(function (p) { return p[4]; }));
 }
@@ -90,12 +99,21 @@ function withComments(lines, notes) {
 }
 
 // The instantiation of a module, as Verible formats it: its ports' names
-// aligned. `conns` is a list of [port, net].
-function instantiation(decls, name, conns) {
+// aligned. `conns` is a list of [port, net], `overrides` an optional list of
+// [parameter, value].
+function instantiation(decls, name, conns, overrides) {
   var width = 0;
   conns.forEach(function (c) { if (c[0].length > width) width = c[0].length; });
   var lines = decls.slice();
-  lines.push(name + " " + name + "_i (");
+  if (overrides && overrides.length) {
+    lines.push(name + " #(");
+    overrides.forEach(function (o, i) {
+      lines.push("    ." + o[0] + "(" + o[1] + ")" + (i < overrides.length - 1 ? "," : ""));
+    });
+    lines.push(") " + name + "_i (");
+  } else {
+    lines.push(name + " " + name + "_i (");
+  }
   conns.forEach(function (c, i) {
     lines.push("    ." + pad(c[0], width) + "(" + c[1] + ")" + (i < conns.length - 1 ? "," : ""));
   });
@@ -107,8 +125,9 @@ function instantiation(decls, name, conns) {
 // its clock port (clk, or the one given) on the net clk, a port in fixed
 // on the board net it names, and every other port on a wire named
 // <module>_<port>, declared above it, which you rename or connect. A reset
-// input starts tied to 0, so the module runs as it is.
-function wiring(name, list, clock, fixed) {
+// input starts tied to 0, so the module runs as it is. `overrides` sets
+// the module's parameters, as instantiation() takes them.
+function wiring(name, list, clock, fixed, overrides) {
   var decls = [], conns = [];
   list.forEach(function (p) {
     var port = p[3].split(" ")[0];
@@ -116,10 +135,10 @@ function wiring(name, list, clock, fixed) {
     if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
     var net = name + "_" + port;
     decls.push("wire " + range(p[2]) + net +
-      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+      (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
-  return instantiation(decls, name, conns);
+  return instantiation(decls, name, conns, overrides);
 }
 
 // Checks names given in the form: the first problem, or null.
@@ -245,16 +264,17 @@ function fitWarning(context, bits) {
   var have = blockRamBits(context);
   if (have === null || bits <= have) return null;
   return "It needs " + bitsText(bits) + " of memory, and the " + context.fpga.part_number +
-    " has " + bitsText(have) + " of block RAM in all: it won't fit. Make it smaller.";
+    " has " + bitsText(have) + " of block RAM in all, so it won't fit. Make it smaller.";
 }
 // The checks the RAM and ROM Wizards share: names, sizes and the data file.
 function memoryChecks(params, file) {
   var bad = badName("module name", params.module_name);
   if (bad) return bad;
-  if (!(params.width >= 1 && params.width <= 128 && params.width === Math.floor(params.width))) {
+  if (params.size === "parameters") {
+    // No Width or Depth fields: the instantiation sets WIDTH and DEPTH.
+  } else if (!(params.width >= 1 && params.width <= 128 && params.width === Math.floor(params.width))) {
     return "The width must be 1 to 128 bits.";
-  }
-  if (!(params.depth >= 2 && params.depth === Math.floor(params.depth))) {
+  } else if (!(params.depth >= 2 && params.depth === Math.floor(params.depth))) {
     return "The depth must be 2 words or more.";
   }
   if (file && !/^[A-Za-z0-9_.\/-]+$/.test(file)) {
@@ -264,25 +284,140 @@ function memoryChecks(params, file) {
   return null;
 }
 
-// The lines that fill `mem` at the start: the file, or zeros.
-function memoryInit(params, file, aw) {
-  if (file) {
+// The declaration of `mem`, the memory's words, with its comment: one
+// sentence a line (docs/wizards.md).
+function memoryDecl(width, depth) {
+  if (typeof width !== "number") {
     return [
-      "  // Its words at the start, one per line in " +
-        (params.file_format === "binary" ? "binary" : "hexadecimal") + ", from the project's",
-      "  // " + file + ".",
-      "  initial $readmem" + (params.file_format === "binary" ? "b" : "h") + "(\"" + file + "\", mem);"
+      "  // mem holds the words: DEPTH of WIDTH bits, mem[0] to mem[DEPTH - 1].",
+      "  // The FPGA keeps them in its block RAM.",
+      "  reg [WIDTH-1:0] mem[0:DEPTH-1];"
     ];
   }
-  // The FPGA's block RAM starts at 0 by itself; a simulation needs the loop,
-  // which yosys (it defines SYNTHESIS) would unroll word by word.
   return [
-    "`ifndef SYNTHESIS",
+    "  // mem holds the words: " + depth + " of " + width + (width > 1 ? " bits" : " bit") +
+      ", mem[0] to mem[" + (depth - 1) + "].",
+    "  // The FPGA keeps them in its block RAM.",
+    "  reg " + range(width) + "mem[0:" + (depth - 1) + "];"
+  ];
+}
+
+// The lines that fill `mem` at the start: the file, or zeros. In a
+// simulation, every word the file doesn't give starts at 0, as on the FPGA,
+// not x; a build leaves the loop out (Logix Engine defines SYNTHESIZE), since
+// the FPGA's block RAM starts at 0 by itself and yosys would unroll it.
+function memoryInit(params, file, aw) {
+  var sized = typeof params.width === "number";
+  var zeros = "for (i = 0; i < " + params.depth + "; i = i + 1) mem[i] = " +
+    (sized ? dec(0, params.width) : "'0") + ";";
+  if (file) {
+    var binary = params.file_format === "binary";
+    // A long file name may wrap its line; the other lines fit.
+    return comment("  ", [
+      "mem's words at the start are in the project's file " + file + ".",
+      "$readmem" + (binary ? "b" : "h") + " reads them into mem, one word per line in " +
+        (binary ? "binary" : "hexadecimal") + ".",
+      "In a build, they go into the FPGA's block RAM."
+    ]).concat([
+      "`ifndef SYNTHESIZE",
+      "  integer i;",
+      "`endif",
+      "  initial begin",
+      "`ifndef SYNTHESIZE",
+      "    // In a simulation, words the file leaves out start at 0, not unknown (x).",
+      "    // They start at 0 on the FPGA too.",
+      "    " + zeros,
+      "`endif",
+      "    $readmem" + (binary ? "b" : "h") + "(\"" + file + "\", mem);",
+      "  end"
+    ]);
+  }
+  return [
+    "`ifndef SYNTHESIZE",
     "  // In a simulation, every word starts at 0, as it does on the FPGA.",
+    "  // A build leaves this loop out: the block RAM starts at 0 by itself.",
     "  integer i;",
-    "  initial for (i = 0; i < " + params.depth + "; i = i + 1) mem[i] = " + dec(0, params.width) + ";",
+    "  initial " + zeros,
     "`endif"
   ];
+}
+
+// Size by parameters: the module takes its width and depth as WIDTH and
+// DEPTH, with no defaults, set where it's instantiated; that's
+// SystemVerilog, so the module's file is .sv. The instantiation shows
+// example values, to set, and its nets have their widths.
+var EXAMPLE_WIDTH = 8, EXAMPLE_DEPTH = 256;
+
+// The memory's size, as the module's code writes it: numbers, or WIDTH,
+// DEPTH and AW, the address's width from DEPTH, with '0 for a 0 of WIDTH
+// bits.
+function memorySize(params) {
+  if (params.size === "parameters") {
+    return { byParam: true, w: "WIDTH", depth: "DEPTH", aw: "AW", zero: "'0" };
+  }
+  return { byParam: false, w: params.width, depth: params.depth, aw: bitsFor(params.depth - 1),
+    zero: dec(0, params.width) };
+}
+
+// The usage points every memory shares: its words at the start, the
+// addresses it has. `addr` names its address input(s); `writable` says
+// whether its words can change after the start.
+function memoryPoints(s, file, binary, addr, writable) {
+  var pts = [];
+  if (file) {
+    pts.push("Its words" + (writable ? " at the start" : "") + " come from " + file + ".");
+    pts.push("The file has a word per line in " + (binary ? "binary" : "hexadecimal") +
+      ", mem[0] first.");
+    pts.push("Words the file leaves out start at 0.");
+  } else {
+    pts.push("Every word starts at 0.");
+  }
+  if (s.byParam) {
+    pts.push("Keep " + addr + " below DEPTH, unless DEPTH is a power of two.");
+  } else if ((s.depth & (s.depth - 1)) !== 0) {
+    pts.push("Keep " + addr + " below " + s.depth + ": the others aren't words.");
+  }
+  return pts;
+}
+
+// The module's first lines: its description (`first` and `points`, with
+// the parameters' points after them), the parameters' line, and the
+// module's start.
+function memoryStart(name, s, first, points) {
+  var L = describe(first, points.concat(s.byParam ? [
+    "WIDTH (1 or more bits) and DEPTH (2 or more words) have no default.",
+    "Set them where you instantiate the module.",
+    "AW, the address's width, follows from DEPTH."
+  ] : []));
+  if (s.byParam) {
+    L.push("module " + name + " #(");
+    // Verible leaves each comment two spaces after its line.
+    L.push("    parameter integer WIDTH,  // required, 1 or more");
+    L.push("    parameter integer DEPTH,  // required, 2 or more");
+    L.push("    localparam integer AW = $clog2(DEPTH)  // the address's width");
+    L.push(") (");
+  } else {
+    L.push("module " + name + " (");
+  }
+  return L;
+}
+
+// The module's text, file and instantiation, from its lines and ports.
+function memoryCode(name, s, L, p, clock) {
+  var shown = p;
+  if (s.byParam) {
+    // The nets of the instantiation have the example size.
+    var aw = bitsFor(EXAMPLE_DEPTH - 1);
+    shown = p.map(function (q) {
+      var width = q[2] === "WIDTH" ? EXAMPLE_WIDTH : q[2] === s.aw ? aw : q[2];
+      return [q[0], q[1], width, q[3], q[4]];
+    });
+  }
+  return {
+    text: verible(L), file: name + (s.byParam ? ".sv" : ".v"),
+    instantiation: wiring(name, shown, clock, null,
+      s.byParam ? [["WIDTH", EXAMPLE_WIDTH], ["DEPTH", EXAMPLE_DEPTH]] : null)
+  };
 }
 
 // The results and warnings of a memory of `bits`.
@@ -312,58 +447,86 @@ function run(params, context) {
   var file = params.init_file ? params.init_file.trim() : "";
   var bad = memoryChecks(params, file);
   if (bad) return { error: bad };
-  var w = params.width, depth = params.depth;
-  var aw = bitsFor(depth - 1);
+  var s = memorySize(params);
+  var w = s.w, depth = s.depth, aw = s.aw;
   var dual = params.ports === "dual";
   var two = dual && params.clocks === "two";
-  var bits = w * depth;
-  var L = comment("", [
-    "RAM: " + depth + " words of " + w + " bits, " + (dual ?
-      "with a write port and a read port" + (two ? " on clocks of their own" : "") :
-      "with one port that writes or reads") + ". A read gives its word on the next clock " +
-      "cycle, as block RAM does."
-  ]);
+  var kind;
+  if (!dual) kind = "One port, which writes or reads.";
+  else if (two) kind = "A write port and a read port, each on a clock of its own.";
+  else kind = "A write port and a read port, on the same clock.";
+  // What it is, how to write and read, then what it starts with and the
+  // limits, in short lines (docs/wizards.md).
+  var points = [kind];
+  if (!dual) {
+    points.push("write stores write_data at addr, at a rising edge of clk.");
+    points.push("read_data shows addr's word after the next rising edge of clk.");
+    points.push("While writing, it shows the word as it was before the write.");
+  } else {
+    points.push("write stores write_data at write_addr, at a rising edge of " +
+      (two ? "write_clk." : "clk."));
+    points.push("read_data shows read_addr's word after the next rising edge of " +
+      (two ? "read_clk." : "clk."));
+    if (two) points.push("A word read while it's written may show the old or the new word.");
+    else points.push("A word read while it's written shows as it was before the write.");
+  }
+  points = points.concat(memoryPoints(s, file, params.file_format === "binary",
+    dual ? "write_addr and read_addr" : "addr", true));
+  points.push("It has no reset input: its words change only by writing.");
+  var L = memoryStart(name, s, "RAM: " + depth + " words of " + w + (w === 1 ? " bit." : " bits."),
+    points);
   var p;
   if (!dual) {
     p = [
-      ["input", "wire", 1, "clk", ""],
+      ["input", "wire", 1, "clk", "Acts on its rising edges"],
       ["input", "wire", aw, "addr", "The word written or read"],
-      ["input", "wire", 1, "write", "1 to write write_data at addr"],
-      ["input", "wire", w, "write_data", ""],
-      ["output", "reg", w, "read_data = " + dec(0, w), "The word at addr, a cycle later"]
+      ["input", "wire", 1, "write", "1: write write_data at addr"],
+      ["input", "wire", w, "write_data", "The word to write"],
+      ["output", "reg", w, "read_data = " + s.zero, "The word at addr, a cycle later"]
     ];
   } else {
-    p = [["input", "wire", 1, two ? "write_clk" : "clk", ""]];
-    p.push(["input", "wire", 1, "write", "1 to write write_data at write_addr"]);
-    p.push(["input", "wire", aw, "write_addr", ""]);
-    p.push(["input", "wire", w, "write_data", ""]);
-    if (two) p.push(["input", "wire", 1, "read_clk", ""]);
-    p.push(["input", "wire", aw, "read_addr", ""]);
-    p.push(["output", "reg", w, "read_data = " + dec(0, w), "read_addr's word, a cycle later"]);
+    if (two) p = [["input", "wire", 1, "write_clk", "The write port's clock"]];
+    else p = [["input", "wire", 1, "clk", "Acts on its rising edges"]];
+    p.push(["input", "wire", 1, "write", "1: write write_data"]);
+    p.push(["input", "wire", aw, "write_addr", "The word written"]);
+    p.push(["input", "wire", w, "write_data", "The word to write"]);
+    if (two) p.push(["input", "wire", 1, "read_clk", "The read port's clock"]);
+    p.push(["input", "wire", aw, "read_addr", "The word read"]);
+    p.push(["output", "reg", w, "read_data = " + s.zero, "read_addr's word, a cycle later"]);
   }
-  L.push("module " + name + " (");
   L = L.concat(ports(p));
   L.push(");");
-  L.push("  reg " + range(w) + "mem[0:" + (depth - 1) + "];");
-  L = L.concat(memoryInit(params, file, aw));
+  L = L.concat(memoryDecl(w, depth));
+  L = L.concat(memoryInit({ width: w, depth: depth, file_format: params.file_format }, file, aw));
   if (!dual) {
+    L.push("  // On each rising edge of clk, a write stores write_data at addr.");
+    L.push("  // read_data gets addr's word as it was before the write.");
     L.push("  always @(posedge clk) begin");
     L.push("    if (write) mem[addr] <= write_data;");
     L.push("    read_data <= mem[addr];");
     L.push("  end");
   } else {
+    L.push("  // The write port: a write stores write_data at write_addr.");
     L.push("  always @(posedge " + (two ? "write_clk" : "clk") + ") begin");
     L.push("    if (write) mem[write_addr] <= write_data;");
     L.push("  end");
+    L.push("  // The read port: read_data gets read_addr's word on each rising edge.");
+    if (!two) {
+      L.push("  // A word written in the same cycle reads as it was before the write.");
+    }
     L.push("  always @(posedge " + (two ? "read_clk" : "clk") + ") begin");
     L.push("    read_data <= mem[read_addr];");
     L.push("  end");
   }
   L.push("endmodule");
 
-  var r = memoryResults(context, params, bits);
-  return {
-    text: verible(L), file: name + ".v", instantiation: wiring(name, p, params.clocks === "two" ? "write_clk" : "clk"),
-    results: r.results, warnings: r.warnings
-  };
+  var code = memoryCode(name, s, L, p, two ? "write_clk" : "clk");
+  // A name that says its size, such as ram_8x256 (width x depth); one
+  // module of each size by parameters is just ram.
+  code.module_name = s.byParam ? "ram" : "ram_" + w + "x" + depth;
+  // With size by parameters, the size isn't known here.
+  var r = s.byParam ? { results: [], warnings: [] } : memoryResults(context, params, w * depth);
+  code.results = r.results;
+  code.warnings = r.warnings;
+  return code;
 }

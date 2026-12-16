@@ -7,14 +7,51 @@
       "expect": {
         "results": {"rate": 1, "error": 0},
         "file": "heartbeat.v",
-        "contains": ["assign led = !lit;", ".led(heartbeat_led)"]
+        "module_name": "heartbeat_1hz_low",
+        "contains": [
+          "assign led = dark;",
+          "always @(posedge clk) dark <= slice[3];",
+          "  // dark follows slice one cycle late, so that led comes from a register.",
+          ".led  (heartbeat_led)",
+          "// The LED is lit in slices 0 to 7, while bit 3 of slice is 0.",
+          "    input  wire reset,  // 1: stop, back to its start",
+          "    if (reset) begin\n      // Reset: back to the start, the LED lit.\n      count <= 21'd0;\n      slice <= 4'd0;\n    end else if (count == 21'd1562499) begin",
+          "wire heartbeat_reset = 1'b0;  // 1 resets heartbeat"
+        ]
       }
     },
     {
       "name": "Arty S7: a beat on a net of its own",
       "board": "arty-s7-25",
       "parameters": {"style": "beat", "rate_hz": 1.5},
-      "expect": {"contains": ["wire lit = slice == 4'd0 || slice == 4'd2;", "wire heartbeat_led;"]}
+      "expect": {
+        "module_name": "heartbeat_beat_1_5hz",
+        "contains": [
+          "always @(posedge clk) dark <= slice != 4'd0 && slice != 4'd2;",
+          "assign led = !dark;",
+          "wire heartbeat_led;",
+          "// The LED is lit in slices 0 and 2, two short flashes."
+        ]
+      }
+    },
+    {
+      "name": "A clock as fast as the beat: slice counts the cycles",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz": 1, "rate_hz": 62500},
+      "expect": {
+        "module_name": "heartbeat_62500hz",
+        "contains": [
+          "    if (reset) slice <= 4'd0;  // Reset: back to the start, the LED lit.\n    else slice <= slice + 4'd1;"
+        ]
+      }
+    },
+    {
+      "name": "Too fast for the clock",
+      "board": "icesugar-1-5",
+      "parameters": {"clock_mhz": 1, "rate_hz": 200000},
+      "expect": {
+        "error": "The rate is too high for a 1 MHz clock. The most it can make is 62500 Hz. Lower the rate."
+      }
     }
   ]
 }

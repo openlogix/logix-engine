@@ -64,6 +64,12 @@ function comment(ind, parts) {
   return lines;
 }
 
+// The description above the module (docs/wizards.md): `first` says what
+// it is and does, then one line per point, never wrapped.
+function describe(first, points) {
+  return ["// " + first].concat(points.map(function (p) { return "// - " + p; }));
+}
+
 function pad(s, n) { while (s.length < n) s += " "; return s; }
 
 // A module's ports, as Verible formats them: direction, kind, width and
@@ -73,11 +79,14 @@ function pad(s, n) { while (s.length < n) s += " "; return s; }
 function ports(list) {
   // Verible pads the ranges' left numbers to one width: [ 2:0] by [29:0].
   var msb = 0;
-  list.forEach(function (p) { if (p[2] > 1) msb = Math.max(msb, String(p[2] - 1).length); });
+  // A width may also be a parameter's name, such as W: [W-1:0].
+  var wide = function (p) { return typeof p[2] === "string" || p[2] > 1; };
+  var left = function (p) { return typeof p[2] === "string" ? p[2] + "-1" : String(p[2] - 1); };
+  list.forEach(function (p) { if (wide(p)) msb = Math.max(msb, left(p).length); });
   var rows = columns(list.map(function (p, i) {
-    var left = String(p[2] - 1);
-    while (left.length < msb) left = " " + left;
-    return [p[0], p[1], p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
+    var l = left(p);
+    while (l.length < msb) l = " " + l;
+    return [p[0], p[1], wide(p) ? "[" + l + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
   }), "    ");
   return withComments(rows, list.map(function (p) { return p[4]; }));
 }
@@ -90,12 +99,21 @@ function withComments(lines, notes) {
 }
 
 // The instantiation of a module, as Verible formats it: its ports' names
-// aligned. `conns` is a list of [port, net].
-function instantiation(decls, name, conns) {
+// aligned. `conns` is a list of [port, net]; `overrides`, optional, a list
+// of [parameter, value].
+function instantiation(decls, name, conns, overrides) {
   var width = 0;
   conns.forEach(function (c) { if (c[0].length > width) width = c[0].length; });
   var lines = decls.slice();
-  lines.push(name + " " + name + "_i (");
+  if (overrides && overrides.length) {
+    lines.push(name + " #(");
+    overrides.forEach(function (o, i) {
+      lines.push("    ." + o[0] + "(" + o[1] + ")" + (i < overrides.length - 1 ? "," : ""));
+    });
+    lines.push(") " + name + "_i (");
+  } else {
+    lines.push(name + " " + name + "_i (");
+  }
   conns.forEach(function (c, i) {
     lines.push("    ." + pad(c[0], width) + "(" + c[1] + ")" + (i < conns.length - 1 ? "," : ""));
   });
@@ -107,8 +125,9 @@ function instantiation(decls, name, conns) {
 // its clock port (clk, or the one given) on the net clk, a port in fixed
 // on the board net it names, and every other port on a wire named
 // <module>_<port>, declared above it, which you rename or connect. A reset
-// input starts tied to 0, so the module runs as it is.
-function wiring(name, list, clock, fixed) {
+// input starts tied to 0, so the module runs as it is. `overrides`,
+// optional, sets the module's parameters ([parameter, value]).
+function wiring(name, list, clock, fixed, overrides) {
   var decls = [], conns = [];
   list.forEach(function (p) {
     var port = p[3].split(" ")[0];
@@ -116,10 +135,10 @@ function wiring(name, list, clock, fixed) {
     if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
     var net = name + "_" + port;
     decls.push("wire " + range(p[2]) + net +
-      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+      (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
-  return instantiation(decls, name, conns);
+  return instantiation(decls, name, conns, overrides);
 }
 
 // Checks names given in the form: the first problem, or null.
@@ -219,13 +238,33 @@ function defaults(context) {
   return out;
 }
 
+// The module name for these values (docs/wizards.md, Generic and specific
+// modules): spi, SCK's frequency unless it's a parameter, the mode, then
+// the bits and the order when they aren't 8 and MSB first, such as
+// spi_1mhz_mode0 or spi_mode3_16bit_lsb.
+function suggestedName(params) {
+  var name = "spi";
+  if (params.sck_by !== "parameter") name += "_" + freqName(params.sck_hz);
+  name += "_" + params.mode;
+  if (params.bits !== 8) name += "_" + params.bits + "bit";
+  if (params.order === "lsb_first") name += "_lsb";
+  return name;
+}
+
 function run(params, context) {
   var name = params.module_name;
   var bad = badName("module name", name);
   if (bad) return { error: bad };
   var n = params.bits;
   if (!(n >= 2 && n <= 64 && n === Math.floor(n))) return { error: "The bits must be 2 to 64." };
-  var clockHz = params.clock_mhz * 1e6, asked = params.sck_hz;
+  // Parameter: the clock cycles per half period of SCK are the module's
+  // HALF, set where it's instantiated. HALF has no default, so an
+  // instantiation without it is an error; that's SystemVerilog, so the
+  // module's file is .sv. The Clock and SCK fields are hidden then, and the
+  // instantiation's example HALF is for 1 MHz from 12 MHz.
+  var byParam = params.sck_by === "parameter";
+  var clockHz = byParam ? 12e6 : params.clock_mhz * 1e6;
+  var asked = byParam ? 1e6 : params.sck_hz;
   if (!(clockHz > 0) || !(asked > 0)) return { error: "The clock and SCK's frequency must be more than 0." };
   var mode = Number(params.mode.replace("mode", ""));
   var cpol = mode >> 1, cpha = mode & 1;
@@ -236,20 +275,40 @@ function run(params, context) {
   var off = Math.abs(real - asked) / asked > 0.005;
   var warnings = [];
   if (asked > clockHz / 2) {
-    warnings.push("SCK can be at most half the clock: " + fmt(real / 1e6, 6) + " MHz.");
+    warnings.push("SCK can be at most half the clock, " + fmt(real / 1e6, 6) + " MHz.");
   }
   var top = n - 1;
   var cw = bitsFor(half - 1), tw = bitsFor(2 * n + 1);
-  var L = comment("", [
-    "SPI controller, mode " + mode + " (SCK rests at " + cpol + ", data read on its " +
-      (cpha ? "second" : "first") + " edge): " + n + "-bit transfers, " +
-      (msb ? "top bit first" : "bit 0 first") + ", SCK at " + fmtHz(real) + " from a " +
-      fmt(params.clock_mhz, 6) + " MHz clock.",
-    "start sends tx_data and reads rx_data at once, with cs_n low. hold keeps cs_n low " +
-      "after the transfer, for a command and its data in several transfers."
-  ].concat(warnings.map(function (w) { return "Warning: " + w; })));
+  // count's width, its zero and one, and a half period's last cycle, as
+  // numbers or from HALF.
+  var cRange = byParam ? "[W-1:0] " : range(cw);
+  var zero = byParam ? "{W{1'b0}}" : dec(0, cw);
+  var one = byParam ? "1'b1" : dec(1, cw);
+  var last = byParam ? "LAST[W-1:0]" : dec(half - 1, cw);
+  var points = byParam ? [
+    "SCK is the clock / (2 * HALF): each half period is HALF clk cycles.",
+    "HALF (1 or more) has no default: set it where you instantiate it.",
+    "Such as 6 for a 1 MHz SCK from a 12 MHz clock."
+  ] : ["SCK runs at " + fmtHz(real) + " from a " + fmt(params.clock_mhz, 6) + " MHz clock."];
+  points = points.concat([
+    "SCK rests at " + cpol + ", and data is read on its " + (cpha ? "second" : "first") + " edge.",
+    "Each transfer sends " + (msb ? "the top bit" : "bit 0") + " first.",
+    "A transfer sends tx_data and reads rx_data at once, with cs_n low.",
+    "To start one, wait for ready, then set start to 1 for a cycle.",
+    "tx_data and hold are taken then: they may change afterwards.",
+    "start while ready is 0 is ignored.",
+    "When the transfer ends, rx_valid is 1 for a cycle, with rx_data.",
+    "With hold, cs_n stays low after the transfer, until one without hold ends.",
+    "So a command and its data can take several transfers.",
+    "Without hold, cs_n is high for half an SCK period before ready is 1.",
+    "While reset is 1, it stops: cs_n goes high and SCK rests.",
+    "Reset also sets rx_data to 0.",
+    "It has one cs_n, for one device."
+  ]);
+  var L = describe("SPI controller: " + n + "-bit transfers in SPI mode " + mode + ".",
+    points.concat(warnings.map(function (w) { return "Warning: " + w; })));
   var p = [
-    ["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"],
+    ["input", "wire", 1, "clk", byParam ? "The clock" : fmt(params.clock_mhz, 6) + " MHz"],
     ["input", "wire", 1, "reset", "1: stop, back to its start"],
     ["input", "wire", 1, "start", "1: start a transfer, if ready"],
     ["input", "wire", n, "tx_data", "The bits to send"],
@@ -262,18 +321,54 @@ function run(params, context) {
     ["input", "wire", 1, "miso", "Data from the device"],
     ["output", "wire", 1, "cs_n", "Chip select, 0 during a transfer"]
   ];
-  L.push("module " + name + " (");
+  if (byParam) {
+    L.push("module " + name + " #(");
+    L.push("    parameter integer HALF  // required, 1 or more: clk cycles per half of SCK");
+    L.push(") (");
+  } else {
+    L.push("module " + name + " (");
+  }
   L = L.concat(ports(p));
   L.push(");");
-  L.push("  localparam integer HALF = " + half + ";  // Clock cycles per half period of SCK");
+  if (byParam) {
+    L.push("");
+    L = L.concat(comment("  ", [
+      "W is count's width in bits, enough for 0 to HALF - 1, and at least 1.",
+      "LAST is a half period's last cycle.",
+      "{W{1'b0}} is W bits of 0.",
+      "[W-1:0] takes the low W bits of a number, count's width."
+    ]));
+    L.push("  localparam W = HALF > 1 ? $clog2(HALF) : 1;");
+    L.push("  localparam integer LAST = HALF - 1;");
+    L.push("");
+  }
+  L = L.concat(comment("  ", ["1 from start until the transfer ends, while start is ignored."]));
   L.push("  reg busy = 1'b0;");
+  L = L.concat(comment("  ", [
+    "1 while cs_n is low: from start until the transfer ends.",
+    "With hold, it stays 1 on to the next transfer."
+  ]));
   L.push("  reg selected = 1'b0;");
   L.push("  reg keep = 1'b0;  // hold, from the transfer's start");
   L.push("  reg level = 1'b0;  // 1 between SCK's first and second edges");
-  L.push("  reg " + range(cw) + "count = " + dec(0, cw) + ";");
-  L.push("  // Half periods of SCK: SCK's edges, then time for the device after them.");
+  L = L.concat(comment("  ", ["count counts clock cycles, 0 to " + (byParam ? "LAST" : half - 1) +
+    ", in each half period of SCK."]));
+  L.push("  reg " + cRange + "count = " + zero + ";");
+  L = L.concat(comment("  ", [
+    "step counts SCK's half periods: SCK changes as steps 0 to " + (2 * n - 1) + " end.",
+    "The transfer ends with step " + (2 * n) + ".",
+    "Without hold, step " + (2 * n + 1) + " keeps cs_n high for a half period."
+  ]));
   L.push("  reg " + range(tw) + "step = " + dec(0, tw) + ";");
+  L = L.concat(comment("  ", [
+    "The bits still to send, the next one at bit " + (msb ? top : 0) + ".",
+    "They move " + (msb ? "up" : "down") + " one place after each bit sent."
+  ]));
   L.push("  reg " + range(n) + "tx_bits = " + dec(0, n) + ";");
+  L = L.concat(comment("  ", [
+    "The bits read so far: each one read from miso comes in at bit " + (msb ? 0 : top) + ".",
+    "It moves the others " + (msb ? "up" : "down") + " one place."
+  ]));
   L.push("  reg " + range(n) + "rx_bits = " + dec(0, n) + ";");
   L.push("  assign ready = !busy;");
   L.push("  assign cs_n  = !selected;");
@@ -287,7 +382,13 @@ function run(params, context) {
   L.push("    if (reset) begin");
   L.push("      busy     <= 1'b0;");
   L.push("      selected <= 1'b0;");
+  L.push("      keep     <= 1'b0;");
   L.push("      level    <= 1'b0;");
+  L.push("      count    <= " + zero + ";");
+  L.push("      step     <= " + dec(0, tw) + ";");
+  L.push("      tx_bits  <= " + dec(0, n) + ";");
+  L.push("      rx_bits  <= " + dec(0, n) + ";");
+  L.push("      rx_data  <= " + dec(0, n) + ";");
   L.push("    end else begin");
   L.push("      if (!busy) begin");
   L.push("        if (start) begin");
@@ -296,12 +397,12 @@ function run(params, context) {
   L.push("          keep     <= hold;");
   L.push("          tx_bits  <= tx_data;");
   L.push("          step     <= " + dec(0, tw) + ";");
-  L.push("          count    <= " + dec(0, cw) + ";");
+  L.push("          count    <= " + zero + ";");
   L.push("        end");
-  L.push("      end else if (count != " + dec(half - 1, cw) + ") begin");
-  L.push("        count <= count + " + dec(1, cw) + ";");
+  L.push("      end else if (count != " + last + ") begin");
+  L.push("        count <= count + " + one + ";");
   L.push("      end else begin");
-  L.push("        count <= " + dec(0, cw) + ";");
+  L.push("        count <= " + zero + ";");
   L.push("        step  <= step + " + dec(1, tw) + ";");
   L.push("        if (step < " + dec(2 * n, tw) + ") begin");
   L.push("          level <= !level;");
@@ -324,11 +425,13 @@ function run(params, context) {
   L.push("endmodule");
 
   var r = {
-    text: verible(L), file: name + ".v", instantiation: wiring(name, p),
-    results: [
+    text: verible(L), file: name + (byParam ? ".sv" : ".v"),
+    instantiation: wiring(name, p, null, null, byParam ? [["HALF", half]] : null),
+    results: byParam ? [] : [
       { id: "sck_hz", label: "SCK", value: Number(fmt(real, 1)), unit: "Hz", emphasize: off },
       { id: "half", label: "Clock cycles per half period", value: half }
-    ]
+    ],
+    module_name: suggestedName(params)
   };
   if (warnings.length) r.warnings = warnings;
   return r;
@@ -339,4 +442,10 @@ function fmtHz(hz) {
   if (hz >= 1e6) return fmt(hz / 1e6, 6) + " MHz";
   if (hz >= 1e3) return fmt(hz / 1e3, 3) + " kHz";
   return fmt(hz, 1) + " Hz";
+}
+
+// A frequency for a name: 1mhz, 2_5mhz or 100khz.
+function freqName(hz) {
+  var t = hz >= 1e6 ? fmt(hz / 1e6, 3) + "mhz" : hz >= 1e3 ? fmt(hz / 1e3, 3) + "khz" : fmt(hz, 3) + "hz";
+  return t.replace(".", "_");
 }

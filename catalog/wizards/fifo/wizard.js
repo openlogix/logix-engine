@@ -64,20 +64,29 @@ function comment(ind, parts) {
   return lines;
 }
 
+// The description above the module (docs/wizards.md): `first` says what
+// it is and does, then one line per point, never wrapped.
+function describe(first, points) {
+  return ["// " + first].concat(points.map(function (p) { return "// - " + p; }));
+}
+
 function pad(s, n) { while (s.length < n) s += " "; return s; }
 
 // A module's ports, as Verible formats them: direction, kind, width and
 // name in columns, and the comments lined up after the longest line.
 // `list` is a list of [direction, kind, width, name, comment], where name
-// may carry a starting value ("rx_valid = 1'b0").
+// may carry a starting value ("rx_valid = 1'b0"), and width may be a
+// parameter's text, such as "WIDTH" for [WIDTH-1:0].
 function ports(list) {
-  // Verible pads the ranges' left numbers to one width: [ 2:0] by [29:0].
+  // Verible pads the ranges' left sides to one width: [ 2:0] by [29:0],
+  // [   AW-1:0] by [WIDTH-1:0].
+  function leftOf(p) { return typeof p[2] === "number" ? String(p[2] - 1) : p[2] + "-1"; }
   var msb = 0;
-  list.forEach(function (p) { if (p[2] > 1) msb = Math.max(msb, String(p[2] - 1).length); });
+  list.forEach(function (p) { if (typeof p[2] !== "number" || p[2] > 1) msb = Math.max(msb, leftOf(p).length); });
   var rows = columns(list.map(function (p, i) {
-    var left = String(p[2] - 1);
+    var left = leftOf(p);
     while (left.length < msb) left = " " + left;
-    return [p[0], p[1], p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
+    return [p[0], p[1], typeof p[2] !== "number" || p[2] > 1 ? "[" + left + ":0]" : "", p[3] + (i < list.length - 1 ? "," : "")];
   }), "    ");
   return withComments(rows, list.map(function (p) { return p[4]; }));
 }
@@ -90,12 +99,21 @@ function withComments(lines, notes) {
 }
 
 // The instantiation of a module, as Verible formats it: its ports' names
-// aligned. `conns` is a list of [port, net].
-function instantiation(decls, name, conns) {
+// aligned. `conns` is a list of [port, net], `overrides` an optional list of
+// [parameter, value].
+function instantiation(decls, name, conns, overrides) {
   var width = 0;
   conns.forEach(function (c) { if (c[0].length > width) width = c[0].length; });
   var lines = decls.slice();
-  lines.push(name + " " + name + "_i (");
+  if (overrides && overrides.length) {
+    lines.push(name + " #(");
+    overrides.forEach(function (o, i) {
+      lines.push("    ." + o[0] + "(" + o[1] + ")" + (i < overrides.length - 1 ? "," : ""));
+    });
+    lines.push(") " + name + "_i (");
+  } else {
+    lines.push(name + " " + name + "_i (");
+  }
   conns.forEach(function (c, i) {
     lines.push("    ." + pad(c[0], width) + "(" + c[1] + ")" + (i < conns.length - 1 ? "," : ""));
   });
@@ -107,8 +125,9 @@ function instantiation(decls, name, conns) {
 // its clock port (clk, or the one given) on the net clk, a port in fixed
 // on the board net it names, and every other port on a wire named
 // <module>_<port>, declared above it, which you rename or connect. A reset
-// input starts tied to 0, so the module runs as it is.
-function wiring(name, list, clock, fixed) {
+// input starts tied to 0, so the module runs as it is. `overrides` sets
+// the module's parameters, as instantiation() takes them.
+function wiring(name, list, clock, fixed, overrides) {
   var decls = [], conns = [];
   list.forEach(function (p) {
     var port = p[3].split(" ")[0];
@@ -116,10 +135,10 @@ function wiring(name, list, clock, fixed) {
     if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
     var net = name + "_" + port;
     decls.push("wire " + range(p[2]) + net +
-      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+      (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
-  return instantiation(decls, name, conns);
+  return instantiation(decls, name, conns, overrides);
 }
 
 // Checks names given in the form: the first problem, or null.
@@ -245,7 +264,7 @@ function fitWarning(context, bits) {
   var have = blockRamBits(context);
   if (have === null || bits <= have) return null;
   return "It needs " + bitsText(bits) + " of memory, and the " + context.fpga.part_number +
-    " has " + bitsText(have) + " of block RAM in all: it won't fit. Make it smaller.";
+    " has " + bitsText(have) + " of block RAM in all, so it won't fit. Make it smaller.";
 }
 // The checks the RAM and ROM Wizards share: names, sizes and the data file.
 function memoryChecks(params, file) {
@@ -264,23 +283,54 @@ function memoryChecks(params, file) {
   return null;
 }
 
-// The lines that fill `mem` at the start: the file, or zeros.
-function memoryInit(params, file, aw) {
-  if (file) {
-    return [
-      "  // Its words at the start, one per line in " +
-        (params.file_format === "binary" ? "binary" : "hexadecimal") + ", from the project's",
-      "  // " + file + ".",
-      "  initial $readmem" + (params.file_format === "binary" ? "b" : "h") + "(\"" + file + "\", mem);"
-    ];
-  }
-  // The FPGA's block RAM starts at 0 by itself; a simulation needs the loop,
-  // which yosys (it defines SYNTHESIS) would unroll word by word.
+// The declaration of `mem`, the memory's words, with its comment: one
+// sentence a line (docs/wizards.md). The width and depth may be parameters'
+// names (WIDTH, DEPTH).
+function memoryDecl(width, depth) {
+  var num = typeof depth === "number";
   return [
-    "`ifndef SYNTHESIS",
+    "  // mem holds the words: " + depth + " of " + width + (width === 1 ? " bit" : " bits") +
+      ", mem[0] to mem[" + (num ? depth - 1 : depth + " - 1") + "].",
+    "  // The FPGA keeps them in its block RAM.",
+    "  reg " + (typeof width === "number" ? range(width) : "[" + width + "-1:0] ") +
+      "mem[0:" + (num ? depth - 1 : depth + "-1") + "];"
+  ];
+}
+
+// The lines that fill `mem` at the start: the file, or zeros. In a
+// simulation, every word the file doesn't give starts at 0, as on the FPGA,
+// not x; a build leaves the loop out (Logix Engine defines SYNTHESIZE), since
+// the FPGA's block RAM starts at 0 by itself and yosys would unroll it.
+function memoryInit(params, file, aw) {
+  var zeros = "for (i = 0; i < " + params.depth + "; i = i + 1) mem[i] = " + dec(0, params.width) + ";";
+  if (file) {
+    var binary = params.file_format === "binary";
+    // A long file name may wrap its line; the other lines fit.
+    return comment("  ", [
+      "mem's words at the start are in the project's file " + file + ".",
+      "$readmem" + (binary ? "b" : "h") + " reads them into mem, one word per line in " +
+        (binary ? "binary" : "hexadecimal") + ".",
+      "In a build, they go into the FPGA's block RAM."
+    ]).concat([
+      "`ifndef SYNTHESIZE",
+      "  integer i;",
+      "`endif",
+      "  initial begin",
+      "`ifndef SYNTHESIZE",
+      "    // In a simulation, words the file leaves out start at 0, not unknown (x).",
+      "    // They start at 0 on the FPGA too.",
+      "    " + zeros,
+      "`endif",
+      "    $readmem" + (binary ? "b" : "h") + "(\"" + file + "\", mem);",
+      "  end"
+    ]);
+  }
+  return [
+    "`ifndef SYNTHESIZE",
     "  // In a simulation, every word starts at 0, as it does on the FPGA.",
+    "  // A build leaves this loop out: the block RAM starts at 0 by itself.",
     "  integer i;",
-    "  initial for (i = 0; i < " + params.depth + "; i = i + 1) mem[i] = " + dec(0, params.width) + ";",
+    "  initial " + zeros,
     "`endif"
   ];
 }
@@ -298,39 +348,175 @@ function memoryResults(context, params, bits) {
 }
 
 
-// A FIFO module with one clock, first-word fall-through: read_data shows
-// the oldest word whenever empty is 0, and read takes it. `depth` is a
-// power of 2. Its lines, from "module" to "endmodule".
-function fifoPorts(width, depth) {
-  var c = bitsFor(depth);
+// ---------- Sizes that may be parameters (the FIFO Wizards) ----------
+
+// The example sizes, which the instantiation sets and the results count
+// when a size is a parameter without a default: the form's defaults.
+var EXAMPLE_WIDTH = 8;
+var EXAMPLE_DEPTH = 16;
+
+function isNum(x) { return typeof x === "number"; }
+
+// range(), zero and one, for a width that may be a parameter's name.
+function rangeOf(w) { return isNum(w) ? range(w) : "[" + w + "-1:0] "; }
+function zeroOf(w) { return isNum(w) ? dec(0, w) : "'0"; }
+function oneOf(w) { return isNum(w) ? dec(1, w) : w + "'(1)"; }
+
+// The width and depth as the code uses them: each a number when it's fixed,
+// or its parameter's name (WIDTH, DEPTH) when it's a parameter (width_mode
+// and depth_mode: fixed, optional or required). `ex` holds the sizes the
+// instantiation and the results use.
+function fifoSizes(params) {
+  var wMode = params.width_mode || "fixed", dMode = params.depth_mode || "fixed";
+  return {
+    w: wMode === "fixed" ? params.width : "WIDTH",
+    d: dMode === "fixed" ? params.depth : "DEPTH",
+    wMode: wMode, dMode: dMode,
+    wDefault: params.width, dDefault: params.depth,
+    byParam: wMode !== "fixed" || dMode !== "fixed",
+    exW: params.width === undefined ? EXAMPLE_WIDTH : params.width,
+    exD: params.depth === undefined ? EXAMPLE_DEPTH : params.depth
+  };
+}
+
+// The description's points on the parameters, none when there are none.
+function paramPoints(s, least, local) {
+  var out = [];
+  if (s.wMode === "optional") out.push("WIDTH, the bits in a word, is " + s.wDefault + " unless the instantiation sets it.");
+  if (s.wMode === "required") out.push("WIDTH, the bits in a word, has no default: the instantiation sets it.");
+  if (s.dMode === "optional") out.push("DEPTH, the words it holds, is " + s.dDefault + " unless the instantiation sets it.");
+  if (s.dMode === "required") out.push("DEPTH, the words it holds, has no default: the instantiation sets it.");
+  if (s.d === "DEPTH") {
+    out.push("DEPTH must be a power of 2, " + least + " or more.");
+    out.push(local + " follow from DEPTH.");
+  }
+  return out;
+}
+
+// The module's first lines: "module name (", or with its parameters,
+// `locals` a list of [localparam, comment] that follow from them.
+function fifoHeader(name, s, least, locals) {
+  if (!s.byParam) return ["module " + name + " ("];
+  var items = [];
+  if (s.wMode !== "fixed") {
+    items.push(s.wMode === "optional"
+      ? ["parameter integer WIDTH = " + s.wDefault, "1 or more"]
+      : ["parameter integer WIDTH", "required, 1 or more"]);
+  }
+  if (s.dMode !== "fixed") {
+    items.push(s.dMode === "optional"
+      ? ["parameter integer DEPTH = " + s.dDefault, "a power of 2, " + least + " or more"]
+      : ["parameter integer DEPTH", "required, a power of 2, " + least + " or more"]);
+  }
+  if (s.d === "DEPTH") {
+    locals.forEach(function (l) { items.push(["localparam integer " + l[0], l[1]]); });
+  }
+  var L = ["module " + name + " #("];
+  // Verible leaves each comment two spaces after its line.
+  items.forEach(function (it, i) {
+    L.push("    " + it[0] + (i < items.length - 1 ? "," : "") + "  // " + it[1]);
+  });
+  L.push(") (");
+  return L;
+}
+
+// The check that stops a build with a DEPTH that isn't a power of 2.
+function depthCheck(s, least) {
+  if (s.d !== "DEPTH") return [];
   return [
-    ["input", "wire", 1, "clk", ""],
-    ["input", "wire", 1, "reset", "1: empty it"],
-    ["input", "wire", width, "write_data", ""],
-    ["input", "wire", 1, "write", "1: store write_data"],
-    ["output", "wire", 1, "full", ""],
-    ["output", "reg", width, "read_data = " + dec(0, width), "The oldest word, unless empty"],
-    ["output", "wire", 1, "empty", ""],
-    ["input", "wire", 1, "read", "1: take read_data"],
-    ["output", "reg", c, "count = " + dec(0, c), "The words it holds"]
+    "  // A DEPTH that isn't a power of 2, " + least + " or more, stops the build.",
+    "  if (DEPTH < " + least + " || (DEPTH & (DEPTH - 1)) != 0) begin : g_depth_check",
+    "    $error(\"DEPTH must be a power of 2, " + least + " or more.\");",
+    "  end"
   ];
 }
 
-function fifoModule(name, width, depth) {
-  var a = bitsFor(depth - 1);
-  var c = bitsFor(depth);
-  var L = ["module " + name + " ("];
-  L = L.concat(ports(fifoPorts(width, depth)));
+// The module's text, file, instantiation and results, from its lines and
+// its ports with the example sizes. A size without a default is set in the
+// instantiation.
+function fifoCode(name, s, L, shownPorts, clock, context, params) {
+  var overrides = [];
+  if (s.wMode === "required") overrides.push(["WIDTH", s.exW]);
+  if (s.dMode === "required") overrides.push(["DEPTH", s.exD]);
+  var r = memoryResults(context, params, s.exW * s.exD);
+  if (s.byParam) r.results[0].label = "Memory, as instantiated";
+  return {
+    text: verible(L), file: name + (s.byParam ? ".sv" : ".v"),
+    instantiation: wiring(name, shownPorts, clock, null, overrides),
+    results: r.results, warnings: r.warnings
+  };
+}
+
+// The checks both FIFO Wizards share; `least` is the smallest depth. A
+// size without a value (a parameter without a default) has none.
+function fifoChecks(params, least) {
+  var bad = badName("module name", params.module_name);
+  if (bad) return bad;
+  var w = params.width;
+  if (w !== undefined && !(w >= 1 && w <= 128 && w === Math.floor(w))) {
+    return "The width must be 1 to 128 bits.";
+  }
+  var d = params.depth;
+  if (d !== undefined && !(d >= least && d <= 65536 && Math.pow(2, Math.round(Math.log(d) / Math.LN2)) === d)) {
+    return "The depth must be a power of 2 from " + least + " to 65536, such as 16, 512 or 4096.";
+  }
+  return null;
+}
+
+// A FIFO module with one clock, first-word fall-through: read_data shows
+// the oldest word whenever empty is 0, and read takes it. `depth` is a
+// power of 2. The width and depth may be parameters' names (WIDTH, DEPTH).
+function fifoPorts(width, depth, noCount) {
+  var c = isNum(depth) ? bitsFor(depth) : "CW";
+  var list = [
+    ["input", "wire", 1, "clk", "Acts on its rising edges"],
+    ["input", "wire", 1, "reset", "1: empty it"],
+    ["input", "wire", width, "write_data", "The word to store"],
+    ["input", "wire", 1, "write", "1: store write_data"],
+    ["output", "reg", 1, "full = 1'b0", "1: no room, write is ignored"],
+    ["output", "reg", width, "read_data = " + zeroOf(width), "The oldest word, unless empty"],
+    ["output", "wire", 1, "empty", "1: nothing to read"],
+    ["input", "wire", 1, "read", "1: take read_data"]
+  ];
+  if (!noCount) list.push(["output", "reg", c, "count = " + zeroOf(c), "The words it holds"]);
+  return list;
+}
+
+// Its lines, from the ports to "endmodule", after the module's first lines.
+// With `noCount`, count is kept inside, not a port (the FIFO and UART Wizards').
+function fifoModule(width, depth, noCount) {
+  var a = isNum(depth) ? bitsFor(depth - 1) : "AW";
+  var c = isNum(depth) ? bitsFor(depth) : "CW";
+  var L = ports(fifoPorts(width, depth, noCount));
   L.push(");");
-  L.push("  reg " + range(width) + "mem[0:" + (depth - 1) + "];");
-  L.push("  reg " + range(a) + "write_addr = " + dec(0, a) + ";");
-  L.push("  reg " + range(a) + "read_addr = " + dec(0, a) + ";");
-  L.push("  reg read_valid = 1'b0;  // read_data holds a word");
-  L.push("  wire put = write && !full;");
-  L.push("  wire take = read && read_valid;");
-  L.push("  // read_data takes the next word from the memory when it's free.");
-  L.push("  wire load = (!read_valid || take) && count > read_valid;");
-  L.push("  assign full  = count == " + dec(depth, c) + ";");
+  L = L.concat(memoryDecl(width, depth));
+  if (noCount) {
+    L.push("  // The words it holds, read_data's included.");
+    L.push("  reg " + rangeOf(c) + "count = " + zeroOf(c) + ";");
+  }
+  L.push("  // write_addr: where the next word written goes in mem.");
+  L.push("  // read_addr: where read_data's next word comes from.");
+  L.push("  // Each moves on by one a word, and wraps from the last word to 0 by itself.");
+  L.push("  reg " + rangeOf(a) + "write_addr = " + zeroOf(a) + ";");
+  L.push("  reg " + rangeOf(a) + "read_addr = " + zeroOf(a) + ";");
+  L.push("  // 1 while read_data holds a word, the oldest; empty is its opposite.");
+  L.push("  reg read_valid = 1'b0;");
+  L.push("  // put: write_data goes in at this edge (write is 1, full and reset are 0).");
+  L.push("  // take: read_data's word goes out (read is 1, empty and reset are 0).");
+  L.push("  // When full, a write is ignored, even with a read in the same cycle.");
+  L.push("  // When empty, a read is ignored, even with a write in the same cycle.");
+  L.push("  wire put = write && !full && !reset;");
+  L.push("  wire take = read && read_valid && !reset;");
+  L.push("  // load: read_data takes the next word from mem at this edge.");
+  L.push("  // It does when read_data is free or being taken, and mem has a word left.");
+  L.push("  // count includes read_data's word: mem has another when count > read_valid.");
+  if (isNum(c)) {
+    L.push("  // {" + (c - 1) + "'d0, read_valid} widens read_valid to count's " + c + " bits.");
+    L.push("  wire load = (!read_valid || take) && count > {" + dec(0, c - 1) + ", read_valid} && !reset;");
+  } else {
+    L.push("  // CW'(read_valid) widens read_valid to count's CW bits.");
+    L.push("  wire load = (!read_valid || take) && count > CW'(read_valid) && !reset;");
+  }
   L.push("  assign empty = !read_valid;");
   L.push("  // The memory and read_data, which reset leaves as they are.");
   L.push("  always @(posedge clk) begin");
@@ -339,34 +525,28 @@ function fifoModule(name, width, depth) {
   L.push("  end");
   L.push("  always @(posedge clk) begin");
   L.push("    if (reset) begin");
-  L.push("      write_addr <= " + dec(0, a) + ";");
-  L.push("      read_addr <= " + dec(0, a) + ";");
+  L.push("      write_addr <= " + zeroOf(a) + ";");
+  L.push("      read_addr <= " + zeroOf(a) + ";");
   L.push("      read_valid <= 1'b0;");
-  L.push("      count <= " + dec(0, c) + ";");
+  L.push("      count <= " + zeroOf(c) + ";");
+  L.push("      full <= 1'b0;");
   L.push("    end else begin");
-  L.push("      if (put) write_addr <= write_addr + " + dec(1, a) + ";");
-  L.push("      if (load) read_addr <= read_addr + " + dec(1, a) + ";");
+  L.push("      if (put) write_addr <= write_addr + " + oneOf(a) + ";");
+  L.push("      if (load) read_addr <= read_addr + " + oneOf(a) + ";");
   L.push("      if (load) read_valid <= 1'b1;");
   L.push("      else if (take) read_valid <= 1'b0;");
-  L.push("      if (put && !take) count <= count + " + dec(1, c) + ";");
-  L.push("      else if (take && !put) count <= count - " + dec(1, c) + ";");
+  L.push("      // count goes up by one when a word goes in, and down when one goes out.");
+  L.push("      // It stays when both happen in the same cycle.");
+  L.push("      if (put && !take) count <= count + " + oneOf(c) + ";");
+  L.push("      else if (take && !put) count <= count - " + oneOf(c) + ";");
+  L.push("      // full turns on as a word fills the last free place.");
+  L.push("      // It turns off as a word goes out.");
+  L.push("      if (put && !take && count == " + (isNum(depth) ? dec(depth - 1, c) : "CW'(DEPTH - 1)") + ") full <= 1'b1;");
+  L.push("      else if (take) full <= 1'b0;");
   L.push("    end");
   L.push("  end");
   L.push("endmodule");
   return L;
-}
-// The checks both FIFO Wizards share; `least` is the smallest depth.
-function fifoChecks(params, least) {
-  var bad = badName("module name", params.module_name);
-  if (bad) return bad;
-  if (!(params.width >= 1 && params.width <= 128 && params.width === Math.floor(params.width))) {
-    return "The width must be 1 to 128 bits.";
-  }
-  var d = params.depth;
-  if (!(d >= least && d <= 65536 && Math.pow(2, Math.round(Math.log(d) / Math.LN2)) === d)) {
-    return "The depth must be a power of 2 from " + least + " to 65536, such as 16, 512 or 4096.";
-  }
-  return null;
 }
 
 // ---------- The FIFO Wizard (one clock) ----------
@@ -378,21 +558,34 @@ function defaults(context) {
   return {};
 }
 
-
 function run(params, context) {
   var name = params.module_name;
   var bad = fifoChecks(params, 2);
   if (bad) return { error: bad };
-  var w = params.width, depth = params.depth;
-  var L = comment("", [
-    "FIFO: holds up to " + depth + " words of " + w + " bits, which come out in the order " +
-      "they went in. read_data shows the oldest word whenever empty is 0 (first-word " +
-      "fall-through), and read takes it."
-  ]);
-  L = L.concat(fifoModule(name, w, depth));
-  var r = memoryResults(context, params, w * depth);
-  return {
-    text: verible(L), file: name + ".v", instantiation: wiring(name, fifoPorts(w, depth)),
-    results: r.results, warnings: r.warnings
-  };
+  var s = fifoSizes(params), w = s.w, depth = s.d;
+  // What it holds, how to write and read, the limits, reset, then the
+  // parameters, in short lines (docs/wizards.md).
+  var L = describe("FIFO: words come out in the order they went in.", [
+    "It holds up to " + depth + " words of " + w + (w === 1 ? " bit." : " bits."),
+    "write stores write_data at a rising edge of clk.",
+    "read_data shows the oldest word when empty is 0 (first-word fall-through).",
+    "read takes that word at a rising edge, and the next one shows after it.",
+    "So a read in every cycle takes a word in every cycle.",
+    "A write while full is ignored, even with a read in the same cycle.",
+    "A read while empty is ignored, even with a write in the same cycle.",
+    "A word written while empty shows on read_data a cycle after it's stored.",
+    "While reset is 1, it empties, and write and read are ignored.",
+    "Reset leaves read_data as it was: empty says there's no word."
+  ].concat(paramPoints(s, 2, "AW and CW, the address's and count's widths,")));
+  L = L.concat(fifoHeader(name, s, 2, [
+    ["AW = $clog2(DEPTH)", "the address's width"],
+    ["CW = $clog2(DEPTH + 1)", "count's width"]
+  ]));
+  var body = fifoModule(w, depth, true);
+  L = L.concat(body.slice(0, body.indexOf(");") + 1), depthCheck(s, 2), body.slice(body.indexOf(");") + 1));
+  var out = fifoCode(name, s, L, fifoPorts(s.exW, s.exD, true), "clk", context, params);
+  // A name that says its size, such as fifo_8x16 (width x depth), when
+  // both are fixed.
+  out.module_name = s.byParam ? "fifo" : "fifo_" + w + "x" + depth;
+  return out;
 }

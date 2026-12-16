@@ -15,7 +15,7 @@
       "label": "Module name",
       "type": "net",
       "default": "multiplier",
-      "help": "The module's name, and its file's (multiplier.v)."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its sizes, such as multiplier_16x16."
     },
     {
       "id": "width_a",
@@ -46,6 +46,7 @@
       ]
     }
   ],
+  "summary": ["{width_a} × {width_b} bits", "{numbers}"],
   "ai_hints": [
     "Write a * b in plain code for other uses: this Wizard is for a multiply in a DSP block.",
     "On iCE40 it places SB_MAC16 by hand (the build doesn't infer it); yosys does elsewhere.",

@@ -8,9 +8,16 @@
         "results": {"bits": 2048},
         "file": "rom.v",
         "contains": [
-          "initial $readmemh(\"rom.hex\", mem);",
+          "$readmemh(\"rom.hex\", mem);",
+          "// mem's words at the start are in the project's file rom.hex.",
+          "// - data shows addr's word after the next rising edge of clk.",
+          "// - Its words come from rom.hex.",
+          "// - Words the file leaves out start at 0.",
+          "// - It has no reset input, and its words never change.",
+          "// data gets addr's word on each rising edge of clk.",
           "always @(posedge clk) data <= mem[addr];"
-        ]
+        ],
+        "module_name": "rom_8x256"
       }
     },
     {
@@ -24,7 +31,8 @@
       },
       "expect": {
         "file": "font.v",
-        "contains": ["$readmemb(\"font.bin\", mem);", "input  wire [10:0] addr,"]
+        "contains": ["$readmemb(\"font.bin\", mem);", "input  wire [10:0] addr,"],
+        "module_name": "rom_8x2048"
       }
     },
     {
@@ -32,6 +40,22 @@
       "board": "icesugar-1-5",
       "parameters": {"data_file": " "},
       "expect": {"error": "Name the file with the ROM's words."}
+    },
+    {
+      "name": "Size by parameters",
+      "board": "icesugar-1-5",
+      "parameters": {"size": "parameters"},
+      "expect": {
+        "file": "rom.sv",
+        "contains": [
+          "    parameter integer DEPTH,  // required, 2 or more",
+          "    input  wire [   AW-1:0] addr,",
+          "    output reg  [WIDTH-1:0] data = '0",
+          "    for (i = 0; i < DEPTH; i = i + 1) mem[i] = '0;",
+          "rom #(\n    .WIDTH(8),\n    .DEPTH(256)\n) rom_i ("
+        ],
+        "module_name": "rom"
+      }
     }
   ]
 }

@@ -1,14 +1,34 @@
 {
   "tests": [
     {
-      "name": "iCESugar, the default: a 1 kHz enable from 12 MHz",
+      "name": "iCESugar, the default: a 1 kHz tick from 12 MHz",
       "board": "icesugar-1-5",
       "parameters": {},
       "expect": {
+        "module_name": "clock_divider_1khz",
         "results": {"frequency": 1000, "error": 0, "divide": 12000},
         "emphasized": [],
         "file": "clock_divider.v",
-        "contains": ["assign enable = count == 14'd11999;"]
+        "contains": [
+          "output reg  tick = 1'b0",
+          "tick <= !reset && count == 14'd11998;",
+          "  // count counts clk's cycles",
+          "    // tick is 1 while count is 11999."
+        ]
+      }
+    },
+    {
+      "name": "A divided clock by 2: no count >= 0, always true",
+      "board": "icesugar-1-5",
+      "parameters": {"divide_by": "number", "divisor": 2, "output": "clock"},
+      "expect": {
+        "contains": [
+          "if (count == 1'd1) count <= 1'd0;",
+          "else count <= count + 1'd1;",
+          "clk_out <= count != 1'd1;",
+          "      // clk_out is 0 while count is 0.\n      // It's 1 while count is 1."
+        ],
+        "lacks": [">="]
       }
     },
     {
@@ -28,6 +48,86 @@
       "board": "icesugar-1-5",
       "parameters": {"frequency_hz": 5000000},
       "expect": {"results": {"divide": 2}, "emphasized": ["frequency", "error"]}
+    },
+    {
+      "name": "Divide by a number: 12 MHz by 12000",
+      "board": "icesugar-1-5",
+      "parameters": {"divide_by": "number", "divisor": 12000},
+      "expect": {
+        "module_name": "clock_divider_div12000",
+        "emphasized": [],
+        "contains": ["tick <= !reset && count == 14'd11998;", "1 for a cycle every 12000 cycles"],
+        "lacks": ["MHz", "kHz", " Hz"]
+      }
+    },
+    {
+      "name": "Divide by a number, a divided clock",
+      "board": "icesugar-1-5",
+      "parameters": {"divide_by": "number", "divisor": 3, "output": "clock"},
+      "expect": {"contains": ["output reg  clk_out = 1'b0", "// clk / 3"], "lacks": ["MHz"]}
+    },
+    {
+      "name": "Divide by a number that isn't whole",
+      "board": "icesugar-1-5",
+      "parameters": {"divide_by": "number", "divisor": 2.5},
+      "expect": {"error": "The number must be a whole number, such as 3."}
+    },
+    {
+      "name": "A clock and a frequency given while dividing by a number are ignored",
+      "board": "icesugar-1-5",
+      "parameters": {"divide_by": "number", "divisor": 4, "clock_mhz": 50, "frequency_hz": 1},
+      "expect": {"emphasized": [], "contains": ["one clk cycle out of every 4."], "lacks": ["MHz"]}
+    },
+    {
+      "name": "A clock enable: reset starts it again",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "contains": [
+          "input  wire reset",
+          "if (reset || tick) count <= 14'd0;",
+          "tick <= !reset && count == 14'd11998;"
+        ]
+      }
+    },
+    {
+      "name": "A divided clock: reset brings clk_out back to 0",
+      "board": "icesugar-1-5",
+      "parameters": {"output": "clock", "divide_by": "number", "divisor": 4},
+      "expect": {"contains": ["if (reset) begin", "clk_out <= 1'b0;"]}
+    },
+    {
+      "name": "Divide by a parameter: no Number, the instantiation sets an example DIVISOR",
+      "board": "icesugar-1-5",
+      "parameters": {"divide_by": "parameter"},
+      "expect": {
+        "module_name": "clock_divider",
+        "emphasized": [],
+        "file": "clock_divider.sv",
+        "contains": [
+          "module clock_divider #(",
+          "    parameter integer DIVISOR  // required, 2 to 2147483647\n) (",
+          "localparam integer BEFORE_LAST = DIVISOR - 2;",
+          "tick <= !reset && count == BEFORE_LAST[W-1:0];",
+          "1 for a cycle every DIVISOR cycles",
+          "clock_divider #(\n    .DIVISOR(1000)\n) clock_divider_i ("
+        ],
+        "lacks": ["MHz", "999"]
+      }
+    },
+    {
+      "name": "Divide by a parameter, a divided clock",
+      "board": "icesugar-1-5",
+      "parameters": {"divide_by": "parameter", "output": "clock"},
+      "expect": {
+        "contains": [
+          "localparam integer RISE = DIVISOR - DIVISOR / 2 - 1;",
+          "clk_out <= (RISE == 0 || count >= RISE[W-1:0]) && count != LAST[W-1:0];",
+          "if (reset) begin",
+          "// clk / DIVISOR"
+        ],
+        "lacks": ["MHz"]
+      }
     }
   ]
 }

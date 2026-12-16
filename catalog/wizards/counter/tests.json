@@ -7,26 +7,101 @@
       "expect": {
         "results": {"bits": 8},
         "file": "counter.v",
-        "contains": ["count <= count + 8'd1;"]
+        "module_name": "counter_256_up",
+        "contains": [
+          "count <= count + 8'd1;",
+          "output reg        wrap = 1'b0    // 1 in the step from 255 to 0",
+          "wrap  <= count == 8'd254;",
+          "    input  wire       reset,         // 1: back to 0, before counting",
+          "    if (reset) begin\n      count <= 8'd0;\n      wrap  <= 1'b0;\n    end else begin",
+          "wire counter_reset = 1'b0;  // 1 resets counter",
+          "  // count takes a step each cycle.\n  // reset comes before counting.\n  // After 255 it wraps to 0 by itself."
+        ]
       }
     },
     {
-      "name": "A decade counter, up or down, every input",
+      "name": "A decade counter, up or down, every input: reset wins over load",
       "board": "icesugar-1-5",
-      "parameters": {
-        "modulus": 10,
-        "direction": "up_down",
-        "enable": true,
-        "clear": true,
-        "load": true
-      },
-      "expect": {"results": {"bits": 4}, "contains": ["if (clear) count <= 4'd0;"]}
+      "parameters": {"modulus": 10, "direction": "up_down", "enable": true, "load": true},
+      "expect": {
+        "results": {"bits": 4},
+        "module_name": "counter_10_up_down",
+        "contains": [
+          "// - This holds whatever enable and load are.",
+          "    end else if (load) begin",
+          "assign wrap = enable && (down ? !above_0 : at_last);",
+          "  // reset comes first, then load, then counting.\n  // Counting up, after 9 it goes back to 0.\n  // Counting down, after 0 it goes back to 9."
+        ]
+      }
     },
     {
       "name": "Down by 1000",
       "board": "icesugar-pro",
       "parameters": {"modulus": 1000, "direction": "down", "enable": true},
-      "expect": {"results": {"bits": 10}}
+      "expect": {"results": {"bits": 10}, "module_name": "counter_1000_down"}
+    },
+    {
+      "name": "Values Parameter: one module for every number of values",
+      "board": "icesugar-1-5",
+      "parameters": {"values_by": "parameter", "direction": "up_down", "enable": true, "load": true},
+      "expect": {
+        "file": "counter.sv",
+        "module_name": "counter",
+        "contains": [
+          "    parameter integer MODULUS,  // required, 2 to 2147483647",
+          "    localparam W = $clog2(MODULUS)",
+          "    input  wire [W-1:0] load_value,  // At most LAST",
+          "        count   <= (count == LAST[W-1:0]) ? '0 : count + 1'b1;",
+          "        above_0 <= count != 1;",
+          "    .MODULUS(256)"
+        ]
+      }
+    },
+    {
+      "name": "Up, then down, for an LED: 64 to 255 and back, one step per enable tick",
+      "board": "icesugar-1-5",
+      "parameters": {"direction": "bounce", "lowest": 64, "enable": true},
+      "expect": {
+        "results": {"bits": 8},
+        "file": "counter.v",
+        "module_name": "counter_256_bounce_from_64",
+        "contains": [
+          "// Counter: counts up to 255, down to 64, and up again.",
+          "    input  wire       reset,         // 1: back to 64, counting up",
+          "    output reg        down = 1'b0    // 1 while counting down",
+          "      count <= 8'd64;\n      down  <= 1'b0;",
+          "if (count == 8'd254) down <= 1'b1;",
+          "if (count == 8'd65) down <= 1'b0;"
+        ],
+        "lacks": ["wrap"]
+      }
+    },
+    {
+      "name": "Up, then down, from 0",
+      "board": "icesugar-1-5",
+      "parameters": {"direction": "bounce"},
+      "expect": {"module_name": "counter_256_bounce", "contains": ["// The count, 0 to 255"]}
+    },
+    {
+      "name": "Values Parameter, up then down: LOWEST has no default",
+      "board": "icesugar-1-5",
+      "parameters": {"values_by": "parameter", "direction": "bounce"},
+      "expect": {
+        "file": "counter.sv",
+        "module_name": "counter",
+        "contains": [
+          "    parameter integer LOWEST,  // required, 0 to MODULUS - 2",
+          "      count <= LOWEST[W-1:0];",
+          "    .MODULUS(256),",
+          "    .LOWEST(0)"
+        ]
+      }
+    },
+    {
+      "name": "Lowest at the top value",
+      "board": "icesugar-1-5",
+      "parameters": {"direction": "bounce", "modulus": 10, "lowest": 9},
+      "expect": {"error": "Lowest must be below the top value, 9. Choose a Lowest of 0 to 8."}
     }
   ]
 }

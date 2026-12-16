@@ -1,11 +1,11 @@
 {
   "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
   "name": "Counter Wizard",
-  "description": "Counts up, down or both through a chosen number of values, with optional enable, clear and load.",
+  "description": "Counts up, down, or up then down, through a chosen number of values, with optional enable and load.",
   "group": "math",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,15 +15,30 @@
       "label": "Module name",
       "type": "net",
       "default": "counter",
-      "help": "The module's name, and its file's (counter.v)."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as counter_256_up or counter_256_bounce; with Values Parameter, one module serves every number of values: counter."
+    },
+    {
+      "id": "values_by",
+      "label": "Values",
+      "type": "choice",
+      "default": "number",
+      "choices": [
+        {"value": "number", "label": "Number", "help": "Give how many values it counts through."},
+        {
+          "value": "parameter",
+          "label": "Parameter",
+          "help": "The module takes how many values it counts through as a Verilog parameter, MODULUS, set where it's instantiated: one module serves several counters."
+        }
+      ]
     },
     {
       "id": "modulus",
-      "label": "Values",
+      "label": "Number",
       "type": "number",
       "min": 2,
       "max": 4294967296,
       "default": 256,
+      "shown_when": {"values_by": ["number"]},
       "help": "How many values it counts through, 0 to this number less 1, before it wraps around: 10 for a decade counter."
     },
     {
@@ -34,8 +49,23 @@
       "choices": [
         {"value": "up", "label": "Up", "help": "Counts up."},
         {"value": "down", "label": "Down", "help": "Counts down."},
-        {"value": "up_down", "label": "Up or down", "help": "An input chooses."}
+        {"value": "up_down", "label": "Up or down", "help": "An input chooses."},
+        {
+          "value": "bounce",
+          "label": "Up, then down",
+          "help": "Counts up to the top value, then down to Lowest, then up again, without stopping. The down output is 1 while it counts down. It has no wrap output."
+        }
       ]
+    },
+    {
+      "id": "lowest",
+      "label": "Lowest",
+      "type": "number",
+      "min": 0,
+      "max": 4294967294,
+      "default": 0,
+      "shown_when": {"values_by": ["number"], "direction": ["bounce"]},
+      "help": "The value it turns at on its way down, below the top value. Reset sets the count to it. With Values Parameter, it's the module's LOWEST parameter."
     },
     {
       "id": "enable",
@@ -43,13 +73,6 @@
       "type": "boolean",
       "default": false,
       "help": "Count only while enable is 1, such as a clock enable."
-    },
-    {
-      "id": "clear",
-      "label": "Clear input",
-      "type": "boolean",
-      "default": false,
-      "help": "An input that sets the count back to 0."
     },
     {
       "id": "load",
@@ -61,6 +84,8 @@
   ],
   "ai_hints": [
     "wrap is 1 in the cycle the count wraps: chain counters with it as the next enable.",
+    "Up, then down (an LED fading in and out) has no wrap; its down output is 1 going down.",
+    "With Values Parameter, each instantiation must set MODULUS, and LOWEST for Up, then down.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

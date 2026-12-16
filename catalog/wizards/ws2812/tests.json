@@ -9,10 +9,19 @@
         "file": "ws2812.v",
         "contains": [
           "index = 3'd0,",
+          "input  wire        reset,",
+          "    if (reset) begin\n      // Reset: back to the start, with data at 0, as at power-up.",
+          "    end else if (!sending) begin",
           "{color[15:8], color[23:16], color[7:0]}",
           "shift[23] ? 4'd10 : 4'd5",
-          "wire [23:0] ws2812_color;"
-        ]
+          "wire [23:0] ws2812_color;",
+          "  // phase counts a bit's clock cycles, from 0 to 14.\n  // data is 1 for the first 5 of them for a 0, or 10 for a 1.",
+          "  // After each bit, {shift[22:0], 1'b0} moves every bit up one place.",
+          "  // sending is 1 while a frame's bits are sent.",
+          "// - It sends them over one data line, about 1852 times a second.",
+          "      // 1 for the bit's first 5 or 10 cycles, by the bit sent."
+        ],
+        "module_name": "ws2812_8leds"
       }
     },
     {
@@ -21,14 +30,19 @@
       "parameters": {"leds": 1, "order": "rgb"},
       "expect": {
         "results": {"bit_cycles": 125},
-        "contains": ["wire [23:0] bits = color;", "wire last = index == 1'd0;"]
+        "contains": [
+          "wire [23:0] bits = color;",
+          "      index   <= 1'd0;",
+          "wire last = index == 1'd0;"
+        ],
+        "module_name": "ws2812_1led"
       }
     },
     {
       "name": "A clock too slow",
       "board": "icesugar-1-5",
       "parameters": {"clock_mhz": 2},
-      "expect": {"error": "too slow for WS2812"}
+      "expect": {"error": "too slow for WS2812 timing. Choose a faster clock"}
     }
   ]
 }

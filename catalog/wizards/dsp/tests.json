@@ -6,13 +6,25 @@
       "parameters": {"numbers": "signed", "width_a": 12, "width_b": 10},
       "expect": {
         "file": "multiplier.v",
+        "module_name": "multiplier_12x10_signed",
         "results": {"product_bits": 22, "latency": 2, "cell": "SB_MAC16"},
         "contains": [
           "SB_MAC16 #(",
           ".A         ({{4{a[11]}}, a}),",
           "assign p = o[21:0];",
-          "wire [21:0] multiplier_p;"
+          "wire [21:0] multiplier_p;",
+          ".A_SIGNED            (1'b1),",
+          "output wire signed [21:0] p       // a * b, 2 cycles after them",
+          "    input  wire               reset,  // 1: stop, p back to 0",
+          ".IRSTTOP   (1'b0),",
+          ".OLOADTOP  (clear),",
+          "  wire clear = reset || reset_d;",
+          "  // So p is 0 for the cycle after reset too, as in the plain code.",
+          "  // Copies of their sign bit go in front ({n{x}} repeats x n times).",
+          "  // They're 0 at the start and while reset is 1.",
+          "wire multiplier_reset = 1'b0;  // 1 resets multiplier"
         ],
+        "lacks": ["board", "adders and accumulators", "IRSTTOP and", "PIPELINE"],
         "warnings": 0
       }
     },
@@ -20,13 +32,17 @@
       "name": "iCESugar v1.5, 16 by 16 bits uses all of O",
       "board": "icesugar-1-5",
       "parameters": {"width_a": 16, "width_b": 16},
-      "expect": {"contains": ["assign p = o;", ".A_SIGNED                (1'b0)"]}
+      "expect": {
+        "module_name": "multiplier_16x16",
+        "contains": ["assign p = o;"],
+        "lacks": ["A_SIGNED", "B_SIGNED"]
+      }
     },
     {
       "name": "iCESugar v1.5, more than 16 bits is an error",
       "board": "icesugar-1-5",
       "parameters": {"width_a": 18},
-      "expect": {"error": "up to 16 by 16 bits"}
+      "expect": {"error": "up to 16 by 16 bits. Make A and B 16 bits or less."}
     },
     {
       "name": "Alhambra II, no DSP blocks",
@@ -40,7 +56,10 @@
       "parameters": {"width_a": 18, "width_b": 18},
       "expect": {
         "results": {"product_bits": 36, "cell": "MULT18X18D"},
-        "contains": ["rp <= ra * rb;"],
+        "contains": [
+          "rp <= ra * rb;",
+          "    if (reset) begin\n      ra <= 18'd0;\n      rb <= 18'd0;\n      rp <= 36'd0;\n    end else begin"
+        ],
         "warnings": 0
       }
     },

@@ -7,12 +7,26 @@
       "expect": {
         "results": {"characters": 32, "refresh": 530},
         "file": "lcd.v",
+        "module_name": "lcd_16x2",
         "contains": [
           "output reg  [4:0] position = 5'd0,",
           "localparam POWER = 20'd599999;",
           "default: row_start = 7'd64;",
-          "wire [7:0] lcd_character;"
-        ]
+          "wire [7:0] lcd_character;",
+          "// part is the part of sending 4 bits.",
+          "// always @(*) makes logic, not registers.",
+          "output reg        rs = 1'b0,",
+          "output reg  [3:0] d = 4'd0",
+          "    e  <= enable;",
+          "      wait_for = CHAR;",
+          "input  wire       reset,            // 1: stop, back to its start",
+          "    if (reset) begin",
+          "      started  <= 1'b0;",
+          "      enable   <= 1'b0;",
+          "    end else if (count != wait_for) begin",
+          "wire lcd_reset = 1'b0;  // 1 resets lcd"
+        ],
+        "lacks": ["RW pin", " ? POWER :"]
       }
     },
     {
@@ -21,6 +35,7 @@
       "parameters": {"size": "c20x4"},
       "expect": {
         "results": {"characters": 80},
+        "module_name": "lcd_20x4",
         "contains": [
           "2'd2: row_start = 7'd20;",
           "default: row_start = 7'd84;",

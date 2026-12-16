@@ -64,6 +64,12 @@ function comment(ind, parts) {
   return lines;
 }
 
+// The description above the module (docs/wizards.md): `first` says what
+// it is and does, then one line per point, never wrapped.
+function describe(first, points) {
+  return ["// " + first].concat(points.map(function (p) { return "// - " + p; }));
+}
+
 function pad(s, n) { while (s.length < n) s += " "; return s; }
 
 // A module's ports, as Verible formats them: direction, kind, width and
@@ -116,7 +122,7 @@ function wiring(name, list, clock, fixed) {
     if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
     var net = name + "_" + port;
     decls.push("wire " + range(p[2]) + net +
-      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+      (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
   return instantiation(decls, name, conns);
@@ -221,43 +227,68 @@ function run(params, context) {
   var bad = badName("module name", name);
   if (bad) return { error: bad };
   var w = params.bits;
-  if (!(w >= 2 && w <= 1024 && w === Math.floor(w))) return { error: "The bits must be 2 to 1024." };
+  if (!(w >= 2 && w <= 1024 && w === Math.floor(w))) {
+    return { error: "A shift register holds 2 to 1024 bits. Choose a number in that range." };
+  }
   var msb = params.order === "msb_first";
   var top = w - 1;
-  var L = comment("", [
-    "Shift register: " + w + " bits that move one place a cycle" +
-      (params.enable ? " while shift is 1" : "") + ", " +
-      (msb ? "toward the top bit: serial_in enters at bit 0 and serial_out is bit " + top :
-        "toward bit 0: serial_in enters at bit " + top + " and serial_out is bit 0") +
-      (msb ? ", so the first bit in is the top bit after " + w + " shifts." :
-        ", so the first bit in is bit 0 after " + w + " shifts."),
-    (params.load ? "load takes data_in all at once, to send it out bit by bit; " : "") +
-      "data shows every bit, to take bits in one by one and read them at once."
-  ]);
-  var p = [["input", "wire", 1, "clk", "The clock"]];
+  var inBit = msb ? 0 : top;
+  var outBit = msb ? top : 0;
+  // How it shifts, load, what data shows, then reset, in short lines
+  // (docs/wizards.md).
+  var L = describe("Shift register: " + w + " bits that shift toward bit " + outBit + ".", [
+    "The bits move one place at each rising edge of clk" + (params.enable ? " where shift is 1" : "") + ".",
+    "serial_in enters at bit " + inBit + " and serial_out is bit " + outBit + ".",
+    "The first bit in reaches bit " + outBit + " after " + w + " shifts."
+  ].concat(params.load ? [
+    "load takes data_in all at once, to send it out bit by bit.",
+    params.enable ? "load wins over shift: a cycle with both loads." : "A cycle with load 1 loads, and doesn't shift."
+  ] : []).concat([
+    "data shows every bit, so bits taken in one by one can be read at once.",
+    "While reset is 1, every bit is 0" + (params.load || params.enable ? ", whatever the other inputs." : ".")
+  ]));
+  var p = [
+    ["input", "wire", 1, "clk", "Shifts at its rising edge"],
+    ["input", "wire", 1, "reset", "1: every bit back to 0"]
+  ];
   if (params.enable) p.push(["input", "wire", 1, "shift", "1: shift this cycle"]);
-  p.push(["input", "wire", 1, "serial_in", "The bit to shift in"]);
+  p.push(["input", "wire", 1, "serial_in", "The bit that enters at bit " + inBit]);
   if (params.load) {
-    p.push(["input", "wire", 1, "load", "1: take data_in, instead of shifting"]);
+    p.push(["input", "wire", 1, "load", "1: take data_in, not shift"]);
     p.push(["input", "wire", w, "data_in", "The bits load takes"]);
   }
-  p.push(["output", "reg", w, "data = " + dec(0, w), "Every bit"]);
-  p.push(["output", "wire", 1, "serial_out", "The bit that leaves next"]);
+  p.push(["output", "reg", w, "data = " + dec(0, w), "Every bit, bit " + inBit + " the newest"]);
+  p.push(["output", "wire", 1, "serial_out", "Bit " + outBit + ", the next to leave"]);
   L.push("module " + name + " (");
   L = L.concat(ports(p));
   L.push(");");
-  L.push("  assign serial_out = data[" + (msb ? top : 0) + "];");
+  L.push("  assign serial_out = data[" + outBit + "];");
   var shifted = msb ? "{data[" + (top - 1) + ":0], serial_in}" : "{serial_in, data[" + top + ":1]}";
+  var rest = w === 2 ? "bit " + (msb ? 0 : 1) : msb ? "bits " + (top - 1) + " to 0" : "bits " + top + " to 1";
+  var joins = msb ? rest + " and serial_in" : "serial_in and " + rest;
+  // One sentence a line (docs/wizards.md).
+  L.push("  // data holds the bits, 0 at the start and while reset is 1.");
+  if (params.load) L.push("  // Where load is 1, it takes data_in.");
+  L.push("  // " + (params.load ? "Otherwise" : "At each rising edge of clk") +
+    (params.enable ? ", where shift is 1" : "") + ", every bit moves one place.");
+  L.push("  // They move toward bit " + outBit + ": bit " + outBit + " leaves, and serial_in enters at bit " + inBit + ".");
+  L.push("  // " + shifted + " is data shifted by one.");
+  L.push("  // It joins " + joins + " into " + w + " bits.");
   L.push("  always @(posedge clk) begin");
+  L.push("    if (reset) data <= " + dec(0, w) + ";");
   if (params.load) {
-    L.push("    if (load) data <= data_in;");
+    L.push("    else if (load) data <= data_in;");
     L.push("    else " + (params.enable ? "if (shift) " : "") + "data <= " + shifted + ";");
   } else if (params.enable) {
-    L.push("    if (shift) data <= " + shifted + ";");
+    L.push("    else if (shift) data <= " + shifted + ";");
   } else {
-    L.push("    data <= " + shifted + ";");
+    L.push("    else data <= " + shifted + ";");
   }
   L.push("  end");
   L.push("endmodule");
-  return { text: verible(L), file: name + ".v", instantiation: wiring(name, p) };
+  return {
+    text: verible(L), file: name + ".v", instantiation: wiring(name, p),
+    // A name that says its size, such as shift_register_8bit.
+    module_name: "shift_register_" + w + "bit"
+  };
 }

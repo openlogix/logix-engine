@@ -64,6 +64,12 @@ function comment(ind, parts) {
   return lines;
 }
 
+// The description above the module (docs/wizards.md): `first` says what
+// it is and does, then one line per point, never wrapped.
+function describe(first, points) {
+  return ["// " + first].concat(points.map(function (p) { return "// - " + p; }));
+}
+
 function pad(s, n) { while (s.length < n) s += " "; return s; }
 
 // A module's ports, as Verible formats them: direction, kind, width and
@@ -116,7 +122,7 @@ function wiring(name, list, clock, fixed) {
     if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
     var net = name + "_" + port;
     decls.push("wire " + range(p[2]) + net +
-      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+      (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
   return instantiation(decls, name, conns);
@@ -223,17 +229,26 @@ function run(params, context) {
   var cb = params.count_bits;
   var rev = params.reverse;
   var sw = bitsFor(per) + 1;  // Signed quarter steps since the last detent
-  var L = comment("", [
-    "Rotary encoder: reads a quadrature encoder's A and B pins and gives a pulse on step for each " +
-      (per === 1 ? "change of A or B" : "detent (" + per + " changes of A or B)") +
-      ", with up saying its direction" + (cb ? ", and counts the steps in count" : "") + ".",
-    "A and B are synchronized to clk, and a bouncing pin only goes back and forth a change," +
-      " so no debounce is needed. Up is " + (rev ? "B changing before A" : "A changing before B") +
-      ", which is clockwise on most encoders. Each change must last 2 clock cycles or more."
-  ]);
+  // What it gives, how it reads the pins, then reset and power-up, in
+  // short lines (docs/wizards.md).
+  var L = describe("Rotary encoder: reads a quadrature encoder's A and B pins.", [
+    "step is 1 for one cycle on each " +
+      (per === 1 ? "change of A or B." : "detent (" + per + " changes of A or B)."),
+    "up says the step's direction."
+  ].concat(cb ? ["count counts the steps: steps up minus steps down."] : []).concat([
+    "A and B are synchronized to clk.",
+    "No debounce is needed: a bouncing pin only goes back and forth a change.",
+    "Up is " + (rev ? "B changing before A" : "A changing before B") +
+      ", which is clockwise on most encoders.",
+    "Each change must last 2 clock cycles or more.",
+    "It takes the pins as they are at power-up and after reset: that's no step.",
+    "While reset is 1, it stops.",
+    "Every output" + (cb ? ", count included," : "") + " is 0 while reset is 1 and at power-up."
+  ]));
   L.push("module " + name + " (");
   var list = [
     ["input", "wire", 1, "clk", "Any clock"],
+    ["input", "wire", 1, "reset", "1: stop, back to its start"],
     ["input", "wire", 1, "a", "The encoder's A pin"],
     ["input", "wire", 1, "b", "The encoder's B pin"],
     ["output", "reg", 1, "step = 1'b0", "1 for one cycle per step"],
@@ -242,30 +257,72 @@ function run(params, context) {
   if (cb) list.push(["output", "reg", cb, "count = " + dec(0, cb), "Steps up minus steps down, wrapping"]);
   L = L.concat(ports(list));
   L.push(");");
-  L.push("  // A and B, synchronized to clk, then the values before.");
+  L = L.concat(comment("  ", [
+    "A and B each pass through two registers, a synchronizer.",
+    "A pin that changes close to a clock edge can leave the first undecided.",
+    "The second gives it a cycle to settle.",
+    "{x[0], pin} moves the pin in at the bottom on every clock cycle.",
+    "So a_sync[1] and b_sync[1] are the pins' values to use.",
+    "a_last and b_last are a_sync[1] and b_sync[1] one cycle earlier.",
+    "They tell which pin changed.",
+    "ready fills with 1s from the bottom, one a cycle.",
+    "ready[2] is 1 once a_last and b_last hold the pins.",
+    "That's 3 cycles after power-up or reset.",
+    "Until then, a change is the pins' first values, not a step."
+  ]));
   L.push("  reg [1:0] a_sync = 2'd0;");
   L.push("  reg [1:0] b_sync = 2'd0;");
   L.push("  reg       a_last = 1'b0;");
   L.push("  reg       b_last = 1'b0;");
+  L.push("  reg [2:0] ready = 3'd0;");
   L.push("  always @(posedge clk) begin");
-  L.push("    a_sync <= {a_sync[0], " + (rev ? "b" : "a") + "};");
-  L.push("    b_sync <= {b_sync[0], " + (rev ? "a" : "b") + "};");
-  L.push("    a_last <= a_sync[1];");
-  L.push("    b_last <= b_sync[1];");
+  L.push("    if (reset) begin");
+  L.push("      // Reset: back to the start, as at power-up.");
+  L.push("      a_sync <= 2'd0;");
+  L.push("      b_sync <= 2'd0;");
+  L.push("      a_last <= 1'b0;");
+  L.push("      b_last <= 1'b0;");
+  L.push("      ready  <= 3'd0;");
+  L.push("    end else begin");
+  L.push("      a_sync <= {a_sync[0], " + (rev ? "b" : "a") + "};");
+  L.push("      b_sync <= {b_sync[0], " + (rev ? "a" : "b") + "};");
+  L.push("      a_last <= a_sync[1];");
+  L.push("      b_last <= b_sync[1];");
+  L.push("      ready  <= {ready[1:0], 1'b1};");
+  L.push("    end");
   L.push("  end");
-  L.push("  // One of A and B changed: a quarter step, up when A before is B now.");
-  L.push("  wire quarter = (a_sync[1] ^ a_last) ^ (b_sync[1] ^ b_last);");
+  L.push("  // 1 when one of A and B changed: a quarter step.");
+  L.push("  // ^ is 1 when two bits differ.");
+  L.push("  wire quarter = ready[2] && ((a_sync[1] ^ a_last) ^ (b_sync[1] ^ b_last));");
+  L.push("  // 1 when that step is up: A before is B now.");
+  L.push("  // ~^ is 1 when two bits are equal.");
   L.push("  wire forward = a_last ~^ b_sync[1];");
   if (per === 1) {
     L.push("  always @(posedge clk) begin");
-    L.push("    step <= quarter;");
-    L.push("    if (quarter) up <= forward;");
+    L.push("    if (reset) begin");
+    L.push("      // Reset: no step, and up back to 0.");
+    L.push("      step <= 1'b0;");
+    L.push("      up <= 1'b0;");
+    L.push("    end else begin");
+    L.push("      step <= quarter;");
+    L.push("      if (quarter) up <= forward;");
+    L.push("    end");
   } else {
-    L.push("  // Quarter steps since the last detent, from -" + per + " to " + per + ".");
+    L = L.concat(comment("  ", [
+      "quarters counts quarter steps since the last detent, up and down.",
+      "It goes from -" + (per - 1) + " to " + (per - 1) + ": it's signed, so it can be below 0.",
+      "One more up from " + (per - 1) + ", or down from -" + (per - 1) + ", is a detent.",
+      "A detent sets step for one cycle and up to its direction.",
+      "It also sets quarters back to 0."
+    ]));
     L.push("  reg signed " + range(sw) + "quarters = " + dec(0, sw) + ";");
     L.push("  always @(posedge clk) begin");
     L.push("    step <= 1'b0;");
-    L.push("    if (quarter) begin");
+    L.push("    if (reset) begin");
+    L.push("      // Reset: no step, and quarters and up back to 0.");
+    L.push("      quarters <= " + dec(0, sw) + ";");
+    L.push("      up <= 1'b0;");
+    L.push("    end else if (quarter) begin");
     L.push("      if (forward && quarters == " + dec(per - 1, sw) + ") begin");
     L.push("        quarters <= " + dec(0, sw) + ";");
     L.push("        step <= 1'b1;");
@@ -281,8 +338,10 @@ function run(params, context) {
   }
   L.push("  end");
   if (cb) {
+    L.push("  // One more or one less after each step, by its direction.");
     L.push("  always @(posedge clk) begin");
-    L.push("    if (step) count <= up ? count + " + dec(1, cb) + " : count - " + dec(1, cb) + ";");
+    L.push("    if (reset) count <= " + dec(0, cb) + ";  // Reset: back to 0");
+    L.push("    else if (step) count <= up ? count + " + dec(1, cb) + " : count - " + dec(1, cb) + ";");
     L.push("  end");
   }
   L.push("endmodule");

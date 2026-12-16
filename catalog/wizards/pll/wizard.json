@@ -15,7 +15,7 @@
       "label": "Module name",
       "type": "net",
       "default": "pll",
-      "help": "The module's name, and its file's (pll.v). Give each PLL of a project its own, such as pll_video."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its output, such as pll_48mhz. Give each PLL of a project its own."
     },
     {
       "id": "input_mhz",

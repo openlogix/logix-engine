@@ -64,6 +64,12 @@ function comment(ind, parts) {
   return lines;
 }
 
+// The description above the module (docs/wizards.md): `first` says what
+// it is and does, then one line per point, never wrapped.
+function describe(first, points) {
+  return ["// " + first].concat(points.map(function (p) { return "// - " + p; }));
+}
+
 function pad(s, n) { while (s.length < n) s += " "; return s; }
 
 // A module's ports, as Verible formats them: direction, kind, width and
@@ -116,7 +122,7 @@ function wiring(name, list, clock, fixed) {
     if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
     var net = name + "_" + port;
     decls.push("wire " + range(p[2]) + net +
-      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+      (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
   return instantiation(decls, name, conns);
@@ -240,7 +246,9 @@ function run(params, context) {
   var bad = badName("module name", name);
   if (bad) return { error: bad };
   var w = params.bits;
-  if (!(w >= 2 && w <= 64 && w === Math.floor(w))) return { error: "The bits must be 2 to 64." };
+  if (!(w >= 2 && w <= 64 && w === Math.floor(w))) {
+    return { error: "The values have 2 to 64 bits. Choose a number in that range." };
+  }
   var lfsr = params.pattern === "lfsr";
   var gen = params.parts !== "checker";
   var chk = params.parts !== "generator";
@@ -248,32 +256,53 @@ function run(params, context) {
   var values = lfsr ? (w <= 53 ? Math.pow(2, w) - 1 : "2^" + w + " - 1") :
     (w <= 53 ? Math.pow(2, w) : "2^" + w);
   var what = gen && chk ? "a generator and a checker" : gen ? "a generator" : "a checker";
-  var L = comment("", [
-    "Test pattern: " + what + " of " + (lfsr ?
-      "a " + w + "-bit pseudo-random pattern (an LFSR), which goes through every value but all 1s" :
-      "a " + w + "-bit count, which goes through every value") + " before it repeats.",
+  // "an 8-bit", "a 16-bit": the article follows how the number is said.
+  var article = /^(8|11|18|8\d)$/.test(String(w)) ? "an " : "a ";
+  var L = describe("Test pattern: " + what + " of " + article + w + "-bit " +
+    (lfsr ? "pseudo-random pattern." : "count."), [
+    lfsr ? "It's an LFSR, which goes through every value but all 1s, then repeats." :
+      "It goes through every value, then repeats."
   ].concat(chk ? [
-    "The checker takes the first value it gets as its start, then expects each value to " +
-      "follow the one before, such as to test a link, a FIFO or a memory. A wrong value " +
-      "counts twice: itself, and the value after it, which the checker follows from there."
+    "The checker takes the first value it gets as its start.",
+    "Then it expects each value to follow the one before.",
+    "A wrong value counts twice: itself, and the value after it.",
+    "The checker then carries on from the wrong value."
+  ] : []).concat([
+    "While reset is 1, it stops and goes back to its start, as at power-up."
+  ]).concat(gen ? ["At its start, pattern is 0."] : []).concat(chk ? [
+    "At its start, the checker has no errors and no value to follow."
   ] : []));
 
-  var p = [["input", "wire", 1, "clk", "The clock"]];
+  var p = [
+    ["input", "wire", 1, "clk", "The clock"],
+    ["input", "wire", 1, "reset", "1: stop, back to its start"]
+  ];
   if (gen) {
-    p.push(["input", "wire", 1, "step", "1: show the next value"]);
+    p.push(["input", "wire", 1, "step", "1: move to the next value"]);
     p.push(["output", "reg", w, "pattern = " + dec(0, w), "The pattern's value"]);
   }
   if (chk) {
     p.push(["input", "wire", 1, "check_valid", "1: check check_data"]);
     p.push(["input", "wire", w, "check_data", "The value to check"]);
     p.push(["output", "reg", 1, "checking = 1'b0", "1 once it has a value to follow"]);
-    p.push(["output", "reg", 1, "mismatch = 1'b0", "1 for a cycle: a wrong value"]);
+    p.push(["output", "reg", 1, "mismatch = 1'b0", "1 for a cycle after a wrong value"]);
     p.push(["output", "reg", 16, "errors = 16'd0", "Wrong values, up to 65535"]);
   }
   L.push("module " + name + " (");
   L = L.concat(ports(p));
   L.push(");");
-  L.push("  // The value that follows v.");
+  var bitList = function (list) {
+    return list.slice(0, -1).join(", ") + " and " + list[list.length - 1];
+  };
+  L = L.concat(comment("  ", lfsr ? [
+    "next(v) is the value that follows v in the pattern.",
+    "{v[" + (top - 1) + ":0], b} moves v's bits up one place and puts b in bit 0.",
+    "b is the XNOR (~^) of bits " + bitList(TAPS[w].map(function (t) { return String(t - 1); })) + ".",
+    "It's 1 when an even number of them are 1."
+  ] : [
+    "next(v) is the value that follows v: v + 1.",
+    "After all 1s it's 0, since the sum keeps only " + w + " bits."
+  ]));
   L.push("  function " + range(w).trim() + " next;");
   L.push("    input " + range(w).trim() + " v;");
   if (lfsr) {
@@ -286,16 +315,35 @@ function run(params, context) {
   L.push("  endfunction");
   if (gen) {
     L.push("");
+    L = L.concat(comment("  ", [
+      "pattern holds the generator's value, 0 at the start and on reset.",
+      "At each rising edge of clk where step is 1, it moves to the next value."
+    ]));
     L.push("  always @(posedge clk) begin");
-    L.push("    if (step) pattern <= next(pattern);");
+    L.push("    if (reset) pattern <= " + dec(0, w) + ";");
+    L.push("    else if (step) pattern <= next(pattern);");
     L.push("  end");
   }
   if (chk) {
     L.push("");
     L.push("  reg " + range(w) + "last = " + dec(0, w) + ";  // The value checked last");
+    L = L.concat(comment("  ", [
+      "At each rising edge of clk where check_valid is 1, it checks check_data.",
+      "It keeps check_data in last, as the value to follow.",
+      "checking turns 1, until a reset.",
+      "From the second value on, a value other than next(last) sets mismatch.",
+      "It also adds 1 to errors, which stops at 65535.",
+      "mismatch <= 1'b0 comes first: the last assignment in a cycle wins.",
+      "So mismatch is 0 in every cycle where the lines after it don't set it."
+    ]));
     L.push("  always @(posedge clk) begin");
     L.push("    mismatch <= 1'b0;");
-    L.push("    if (check_valid) begin");
+    L.push("    if (reset) begin");
+    L.push("      // Reset: back to the start, with no value to follow and no errors.");
+    L.push("      checking <= 1'b0;");
+    L.push("      last <= " + dec(0, w) + ";");
+    L.push("      errors <= 16'd0;");
+    L.push("    end else if (check_valid) begin");
     L.push("      checking <= 1'b1;");
     L.push("      last     <= check_data;");
     L.push("      if (checking && check_data != next(last)) begin");
@@ -309,6 +357,9 @@ function run(params, context) {
 
   return {
     text: verible(L), file: name + ".v", instantiation: wiring(name, p),
-    results: [{ id: "values", label: "Values before it repeats", value: values }]
+    results: [{ id: "values", label: "Values before it repeats", value: values }],
+    // The name that says the values, such as test_lfsr_8bit or test_count_16bit_check.
+    module_name: "test_" + params.pattern + "_" + w + "bit" +
+      (gen && chk ? "" : gen ? "_gen" : "_check")
   };
 }

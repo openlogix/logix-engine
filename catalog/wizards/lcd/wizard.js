@@ -46,6 +46,12 @@ function bitsFor(n) {
 // [W-1:0], or nothing for one bit.
 function range(width) { return width > 1 ? "[" + (width - 1) + ":0] " : ""; }
 
+// The description above the module (docs/wizards.md): `first` says what
+// it is and does, then one line per point, never wrapped.
+function describe(first, points) {
+  return ["// " + first].concat(points.map(function (p) { return "// - " + p; }));
+}
+
 // Comment lines at `ind`: each of `parts` starts a line, and one too long
 // wraps at a space.
 function comment(ind, parts) {
@@ -116,7 +122,7 @@ function wiring(name, list, clock, fixed) {
     if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
     var net = name + "_" + port;
     decls.push("wire " + range(p[2]) + net +
-      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+      (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
   return instantiation(decls, name, conns);
@@ -249,22 +255,30 @@ function run(params, context) {
   // Cycles for a byte: 5 short waits and a character's wait, each one more.
   var byteCycles = 5 * us + Math.round(50 * mhz) + 6;
   var fps = mhz * 1e6 / (byteCycles * rows * (cols + 1));
-  var L = comment("", [
-    "HD44780 LCD: shows " + rows + " rows of " + cols + " characters on a character LCD with an " +
-      "HD44780 controller (or one like it), in 4-bit mode, writing only.",
-    "After starting the LCD it sends every character again and again, about " + Math.round(fps) +
-      " times a second, asking for each character by its position: 0 to " + (cols - 1) + " is the first row, " +
-      cols + " to " + (2 * cols - 1) + " the second, and so on.",
-    "The LCD's RW pin must be at 0 (ground), and its D0 to D3 pins are unused."
+  // What it does, how it asks for characters and sends them, then what
+  // reset does, in short lines (docs/wizards.md).
+  var L = describe("HD44780 LCD: shows " + rows + " rows of " + cols + " characters on a character LCD.", [
+    "The LCD has an HD44780 controller, or one like it.",
+    "It uses the LCD's 4-bit mode, and only writes to it.",
+    "At power-up, it waits 50 ms, then starts the LCD.",
+    "Then it sends every character again and again, about " + Math.round(fps) + " times a second.",
+    "position says which character it wants; character gives it.",
+    "Positions 0 to " + (cols - 1) + " are the first row, " + cols + " to " + (2 * cols - 1) +
+      " the second" + (rows > 2 ? ", and so on." : "."),
+    "Each byte goes in two halves of 4 bits on d, the top half first.",
+    "The LCD reads each half as e falls from 1 to 0.",
+    "While reset is 1, it stops, with e at 0.",
+    "When reset goes back to 0, it starts again as at power-up."
   ]);
   L.push("module " + name + " (");
   var p = [
     ["input", "wire", 1, "clk", fmt(mhz, 6) + " MHz"],
+    ["input", "wire", 1, "reset", "1: stop, back to its start"],
     ["input", "wire", 8, "character", "At position, such as 8'd65 for A"],
     ["output", "reg", pw, "position = " + dec(0, pw), "The character it wants"],
-    ["output", "wire", 1, "rs", "LCD RS: 0 for a command"],
+    ["output", "reg", 1, "rs = 1'b0", "LCD RS: 0 for a command"],
     ["output", "reg", 1, "e = 1'b0", "LCD E: it reads d as E falls"],
-    ["output", "wire", 4, "d", "LCD D4 to D7"]
+    ["output", "reg", 4, "d = 4'd0", "LCD D4 to D7"]
   ];
   L = L.concat(ports(p));
   L.push(");");
@@ -274,9 +288,13 @@ function run(params, context) {
   waits.forEach(function (w) {
     L.push("  localparam " + w[0] + " = " + dec(w[1] - 1, cw) + ";  // " + w[2]);
   });
-  L.push("  // The steps that start the LCD: three 3s and a 2 (4 bits each) to set");
-  L.push("  // 4-bit mode, then 40 (2 lines), 8 (display off), 1 (clear), 6 (move");
-  L.push("  // right) and 12 (display on, no cursor).");
+  // One short sentence per line (docs/wizards.md).
+  L = L.concat(comment("  ", [
+    "start gives the bytes that start the LCD, by step.",
+    "Three 3s and a 2 (4 bits each) set 4-bit mode.",
+    "Then 40 sets 2 lines, 8 turns the display off, and 1 clears it.",
+    "6 moves the cursor right, and 12 turns the display on, no cursor."
+  ]));
   L.push("  function [7:0] start(input [3:0] i);");
   L.push("    case (i)");
   L.push("      4'd0, 4'd1, 4'd2: start = 8'd48;");
@@ -288,7 +306,7 @@ function run(params, context) {
   L.push("      default: start = 8'd12;");
   L.push("    endcase");
   L.push("  endfunction");
-  L.push("  // Where each row starts in the LCD's memory.");
+  L.push("  // row_start gives where each row starts in the LCD's memory.");
   L.push("  function [6:0] row_start(input " + range(roww) + "r);");
   L.push("    case (r)");
   var starts = [0, 64, cols, 64 + cols];
@@ -296,36 +314,110 @@ function run(params, context) {
   L.push("      default: row_start = " + dec(starts[rows - 1], 7) + ";");
   L.push("    endcase");
   L.push("  endfunction");
-  L.push("  reg started = 1'b0;  // The 50 ms after power on are over");
-  L.push("  reg [3:0] step = 4'd0;  // The start's step; 9 once it's done");
-  L.push("  reg in_row = 1'b0;  // 0: the row's address is next; 1: a character");
+  L = L.concat(comment("  ", ["started is 1 once the 50 ms after power on are over."]));
+  L.push("  reg started = 1'b0;");
+  L = L.concat(comment("  ", [
+    "step is the start's step, 0 to 8.",
+    "It goes up after each step's byte.",
+    "It stays at 9 once the LCD is started."
+  ]));
+  L.push("  reg [3:0] step = 4'd0;");
+  L = L.concat(comment("  ", [
+    "in_row is 0 while a row's address is sent.",
+    "It's 1 while the row's characters are."
+  ]));
+  L.push("  reg in_row = 1'b0;");
+  L = L.concat(comment("  ", [
+    "row and col are the row and the column of the character being sent.",
+    "They move on after each character, and back to 0 after the last."
+  ]));
   L.push("  reg " + range(roww) + "row = " + dec(0, roww) + ";");
   L.push("  reg " + range(colw) + "col = " + dec(0, colw) + ";");
-  L.push("  reg low = 1'b0;  // Sending the byte's low 4 bits");
-  L.push("  reg [1:0] part = 2'd0;  // 0: d set, 1: e at 1, 2: e back at 0");
-  L.push("  reg [" + (cw - 1) + ":0] count = " + dec(0, cw) + ";");
-  L.push("  wire running = step == 4'd9;");
-  L.push("  // A row's address, then its characters.");
+  L = L.concat(comment("  ", ["low is 1 while the byte's low 4 bits are sent."]));
+  L.push("  reg low = 1'b0;");
+  L = L.concat(comment("  ", [
+    "part is the part of sending 4 bits.",
+    "0 sets d, 1 raises enable, 2 lowers it.",
+    "Each part lasts until count reaches wait_for."
+  ]));
+  L.push("  reg [1:0] part = 2'd0;");
+  L = L.concat(comment("  ", [
+    "count counts clock cycles from 0 up to wait_for.",
+    "It starts again at 0 as the next part begins."
+  ]));
+  L.push("  reg " + range(cw) + "count = " + dec(0, cw) + ";");
+  L = L.concat(comment("  ", [
+    "enable is the pulse on the LCD's E pin.",
+    "e is enable a cycle later, with rs and d."
+  ]));
+  L.push("  reg enable = 1'b0;");
+  L.push("  wire running = step == 4'd9;  // 1 once the LCD is started");
+  L = L.concat(comment("  ", [
+    "The byte to send: a row's address, then its characters.",
+    "{a, b} joins bits.",
+    "The 1 on top makes the address a command that moves the LCD's cursor."
+  ]));
   L.push("  wire [7:0] text_byte = in_row ? character : {1'b1, row_start(row)};");
   L.push("  wire [7:0] byte_out = running ? text_byte : start(step);");
-  L.push("  // The start's first 4 steps send only their top 4 bits.");
+  L = L.concat(comment("  ", [
+    "last is 1 while the 4 bits sent are the byte's last.",
+    "That's its low half, or the top half alone in the start's first 4 steps."
+  ]));
   L.push("  wire last = low || step < 4'd4;");
-  L.push("  assign rs = running && in_row;");
-  L.push("  assign d  = low ? byte_out[3:0] : byte_out[7:4];");
-  L.push("  wire [" + (cw - 1) + ":0] wait_for = !started ? POWER :");
-  L.push("      part != 2'd2 || !last ? PULSE :");
-  L.push("      step < 4'd4 ? SLOW : !running ? CLEAR : CHAR;");
+  L = L.concat(comment("  ", [
+    "The pins are driven by registers, for clean edges.",
+    "rs, d and e take their values a cycle late, all together.",
+    "So the LCD sees the same timing."
+  ]));
   L.push("  always @(posedge clk) begin");
-  L.push("    count <= count == wait_for ? " + dec(0, cw) + " : count + " + dec(1, cw) + ";");
-  L.push("    if (count == wait_for) begin");
+  L.push("    rs <= running && in_row;");
+  L.push("    d  <= low ? byte_out[3:0] : byte_out[7:4];");
+  L.push("    e  <= enable;");
+  L.push("  end");
+  L = L.concat(comment("  ", [
+    "wait_for is how long the part being sent lasts.",
+    "always @(*) makes logic, not registers.",
+    "wait_for follows the values it reads at once."
+  ]));
+  L.push("  reg " + range(cw) + "wait_for;");
+  L.push("  always @(*) begin");
+  L.push("    if (!started) begin");
+  L.push("      wait_for = POWER;");
+  L.push("    end else if (part != 2'd2 || !last) begin");
+  L.push("      wait_for = PULSE;");
+  L.push("    end else if (step < 4'd4) begin");
+  L.push("      wait_for = SLOW;");
+  L.push("    end else if (!running) begin");
+  L.push("      wait_for = CLEAR;");
+  L.push("    end else begin");
+  L.push("      wait_for = CHAR;");
+  L.push("    end");
+  L.push("  end");
+  L.push("  always @(posedge clk) begin");
+  L.push("    if (reset) begin");
+  L = L.concat(comment("      ", ["Reset: back to the start, as at power-up."]));
+  L.push("      started  <= 1'b0;");
+  L.push("      step     <= 4'd0;");
+  L.push("      in_row   <= 1'b0;");
+  L.push("      row      <= " + dec(0, roww) + ";");
+  L.push("      col      <= " + dec(0, colw) + ";");
+  L.push("      low      <= 1'b0;");
+  L.push("      part     <= 2'd0;");
+  L.push("      count    <= " + dec(0, cw) + ";");
+  L.push("      position <= " + dec(0, pw) + ";");
+  L.push("      enable   <= 1'b0;");
+  L.push("    end else if (count != wait_for) begin");
+  L.push("      count <= count + " + dec(1, cw) + ";");
+  L.push("    end else begin");
+  L.push("      count <= " + dec(0, cw) + ";");
   L.push("      if (!started) begin");
   L.push("        started <= 1'b1;");
   L.push("      end else if (part == 2'd0) begin");
-  L.push("        e    <= 1'b1;");
-  L.push("        part <= 2'd1;");
+  L.push("        enable <= 1'b1;");
+  L.push("        part   <= 2'd1;");
   L.push("      end else if (part == 2'd1) begin");
-  L.push("        e    <= 1'b0;");
-  L.push("        part <= 2'd2;");
+  L.push("        enable <= 1'b0;");
+  L.push("        part   <= 2'd2;");
   L.push("      end else begin");
   L.push("        part <= 2'd0;");
   L.push("        low  <= !last;");
@@ -348,6 +440,8 @@ function run(params, context) {
   return {
     text: verible(L), file: name + ".v",
     instantiation: wiring(name, p),
+    // The name suggested says its size: lcd_16x2.
+    module_name: "lcd_" + cols + "x" + rows,
     results: [
       { id: "refresh", label: "Screens per second", value: Math.round(fps) },
       { id: "characters", label: "Characters", value: n }

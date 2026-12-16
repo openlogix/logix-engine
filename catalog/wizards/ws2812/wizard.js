@@ -64,6 +64,12 @@ function comment(ind, parts) {
   return lines;
 }
 
+// The description above the module (docs/wizards.md): `first` says what
+// it is and does, then one line per point, never wrapped.
+function describe(first, points) {
+  return ["// " + first].concat(points.map(function (p) { return "// - " + p; }));
+}
+
 function pad(s, n) { while (s.length < n) s += " "; return s; }
 
 // A module's ports, as Verible formats them: direction, kind, width and
@@ -116,7 +122,7 @@ function wiring(name, list, clock, fixed) {
     if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
     var net = name + "_" + port;
     decls.push("wire " + range(p[2]) + net +
-      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+      (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
   return instantiation(decls, name, conns);
@@ -236,7 +242,10 @@ function run(params, context) {
   var t1 = Math.round(T1_US * mhz);
   var off = Math.max(Math.abs(period / mhz - BIT_US), Math.abs(t0 / mhz - T0_US), Math.abs(t1 / mhz - T1_US));
   if (t0 < 1 || t1 <= t0 || period <= t1 || off > SLACK_US) {
-    return { error: "A " + fmt(mhz, 6) + " MHz clock is too slow for WS2812 timing: use 4 MHz or more." };
+    return {
+      error: "A " + fmt(mhz, 6) + " MHz clock is too slow for WS2812 timing. " +
+        "Choose a faster clock, such as 4 MHz or more."
+    };
   }
   var gap = Math.ceil(GAP_US * mhz);
   var pw = bitsFor(period - 1);
@@ -245,17 +254,22 @@ function run(params, context) {
   var frameUs = n * 24 * period / mhz + gap / mhz;
   var fps = 1e6 / frameUs;
   var grb = params.order === "grb";
-  var L = comment("", [
-    "WS2812: sends the colors of a chain of " + n + " WS2812 LED" + (n > 1 ? "s" : "") +
-      " (NeoPixels) over one data line, again and again, " + fmt(fps, 4) + " times a second.",
-    "It asks for each LED's color by its index (0 is the first on the chain) and reads color " +
-      "when it starts sending that LED, at least " + period + " clock cycles after index shows it.",
-    "Each bit is " + period + " cycles of " + fmt(mhz, 6) + " MHz, 1 for " + t0 + " (a 0) or " + t1 +
-      " (a 1); a frame ends with the line at 0 for 300 us."
+  var L = describe("WS2812: sends colors to a chain of " + n + " WS2812 LED" + (n > 1 ? "s (NeoPixels)." : " (NeoPixel)."), [
+    "It sends them over one data line, about " + Math.round(fps) + " times a second.",
+    "It asks for each LED's color by its index: 0 is the first on the chain.",
+    "It reads color when it starts sending that LED.",
+    "That's at least " + period + " clock cycles after index shows it.",
+    "Each bit lasts " + period + " cycles of the " + fmt(mhz, 6) + " MHz clock.",
+    "data is 1 for the first " + (t0 === 1 ? "cycle" : t0 + " cycles") + " of a 0, and " + t1 + " of a 1.",
+    "A frame ends with data at 0 for 300 us.",
+    "While reset is 1, data stays at 0.",
+    "Then it starts again as at power-up: 300 us at 0, then LED 0.",
+    "So a reset in the middle of a frame is safe."
   ]);
   L.push("module " + name + " (");
   var p = [
     ["input", "wire", 1, "clk", fmt(mhz, 6) + " MHz"],
+    ["input", "wire", 1, "reset", "1: stop, back to its start"],
     ["input", "wire", 24, "color", "{red, green, blue}, 8 bits each"],
     ["output", "reg", iw, "index = " + dec(0, iw), "The LED whose color it reads next"],
     ["output", "reg", 1, "data = 1'b0", "To the first LED's data input"]
@@ -264,15 +278,47 @@ function run(params, context) {
   L.push(");");
   L.push("  // The bits in the order the LEDs take them: " + (grb ? "green, red, blue." : "red, green, blue."));
   L.push("  wire [23:0] bits = " + (grb ? "{color[15:8], color[23:16], color[7:0]}" : "color") + ";");
-  L.push("  wire last = index == " + dec(n - 1, iw) + ";  // The chain's last LED");
-  L.push("  reg sending = 1'b0;  // 0 during the gap between frames");
-  L.push("  reg ending = 1'b0;  // Sending the last LED");
-  L.push("  reg [" + (gw - 1) + ":0] gap = " + dec(0, gw) + ";  // Cycles of the gap");
-  L.push("  reg [" + (pw - 1) + ":0] phase = " + dec(0, pw) + ";  // Cycle in the bit");
-  L.push("  reg [4:0] count = 5'd0;  // Bits sent of the LED");
-  L.push("  reg [23:0] shift = 24'd0;  // The LED's bits, the one sent now at the top");
+  L.push("  wire last = index == " + dec(n - 1, iw) + ";  // 1 when index is the chain's last LED");
+  // One short sentence per line (docs/wizards.md).
+  L = L.concat(comment("  ", [
+    "sending is 1 while a frame's bits are sent.",
+    "It's 0 during the gap after the last LED.",
+    "data stays at 0 then, and the LEDs show their new colors."
+  ]));
+  L.push("  reg sending = 1'b0;");
+  L = L.concat(comment("  ", [
+    "ending is 1 while the chain's last LED is sent.",
+    "So the gap comes after it."
+  ]));
+  L.push("  reg ending = 1'b0;");
+  L = L.concat(comment("  ", ["gap counts the gap's clock cycles, from 0 to " + (gap - 1) + "."]));
+  L.push("  reg [" + (gw - 1) + ":0] gap = " + dec(0, gw) + ";");
+  L = L.concat(comment("  ", [
+    "phase counts a bit's clock cycles, from 0 to " + (period - 1) + ".",
+    "data is 1 for the first " + t0 + " of them for a 0, or " + t1 + " for a 1."
+  ]));
+  L.push("  reg [" + (pw - 1) + ":0] phase = " + dec(0, pw) + ";");
+  L = L.concat(comment("  ", ["count counts the LED's bits sent, from 0 to 23."]));
+  L.push("  reg [4:0] count = 5'd0;");
+  L = L.concat(comment("  ", [
+    "shift holds the LED's bits, from bits as the LED starts.",
+    "The bit sent now is at the top, shift[23].",
+    "After each bit, {shift[22:0], 1'b0} moves every bit up one place.",
+    "A 0 comes in at the bottom."
+  ]));
+  L.push("  reg [23:0] shift = 24'd0;");
   L.push("  always @(posedge clk) begin");
-  L.push("    if (!sending) begin");
+  L.push("    if (reset) begin");
+  L.push("      // Reset: back to the start, with data at 0, as at power-up.");
+  L.push("      data <= 1'b0;");
+  L.push("      index <= " + dec(0, iw) + ";");
+  L.push("      sending <= 1'b0;");
+  L.push("      ending <= 1'b0;");
+  L.push("      gap <= " + dec(0, gw) + ";");
+  L.push("      phase <= " + dec(0, pw) + ";");
+  L.push("      count <= 5'd0;");
+  L.push("      shift <= 24'd0;");
+  L.push("    end else if (!sending) begin");
   L.push("      data <= 1'b0;");
   L.push("      gap  <= gap + " + dec(1, gw) + ";");
   L.push("      if (gap == " + dec(gap - 1, gw) + ") begin");
@@ -283,6 +329,7 @@ function run(params, context) {
   L.push("        index   <= last ? " + dec(0, iw) + " : index + " + dec(1, iw) + ";");
   L.push("      end");
   L.push("    end else begin");
+  L.push("      // 1 for the bit's first " + t0 + " or " + t1 + " cycles, by the bit sent.");
   L.push("      data <= phase < (shift[23] ? " + dec(t1, pw) + " : " + dec(t0, pw) + ");");
   L.push("      phase <= phase + " + dec(1, pw) + ";");
   L.push("      if (phase == " + dec(period - 1, pw) + ") begin");
@@ -306,6 +353,8 @@ function run(params, context) {
   return {
     text: verible(L), file: name + ".v",
     instantiation: wiring(name, p),
+    // The name suggested says its LEDs: ws2812_8leds.
+    module_name: "ws2812_" + n + (n === 1 ? "led" : "leds"),
     results: [
       { id: "refresh", label: "Frames per second", value: Math.round(fps * 10) / 10 },
       { id: "bit_cycles", label: "Clock cycles per bit", value: period },

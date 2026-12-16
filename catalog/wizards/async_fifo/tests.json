@@ -12,9 +12,19 @@
           "if (read_reset) begin",
           "wire async_fifo_write_reset = 1'b0;",
           "reg [4:0] write_gray = 5'd0;",
+          "// The write side's copy of read_gray, through two flip-flops on write_clk.",
+          "// - A write while full is ignored, and so is a read while empty.",
+          "// - To empty it, hold both resets at 1 together, for two slower clock cycles.",
+          "(x >> 1) ^ x",
+          "// In Gray code, that's the top two bits inverted and the others equal.",
+          "input  wire       write_clk,         // The write side's clock",
           "full <= write_gray_next == {~read_gray_w1[4:3], read_gray_w1[2:0]};",
-          ".read_clk   (async_fifo_read_clk)"
-        ]
+          ".read_clk   (async_fifo_read_clk)",
+          "wire put = write && !full && !write_reset;",
+          "wire take = read && read_valid && !read_reset;",
+          "// While full, write is ignored, even when a read makes room in that cycle."
+        ],
+        "module_name": "async_fifo_8x16"
       }
     },
     {
@@ -22,7 +32,8 @@
       "board": "icesugar-pro",
       "parameters": {"depth": 4, "width": 12},
       "expect": {
-        "contains": ["{~read_gray_w1[2:1], read_gray_w1[0]}", ".read_clk   (async_fifo_read_clk)"]
+        "contains": ["{~read_gray_w1[2:1], read_gray_w1[0]}", ".read_clk   (async_fifo_read_clk)"],
+        "module_name": "async_fifo_12x4"
       }
     },
     {
@@ -37,6 +48,42 @@
       "parameters": {"depth": 2},
       "expect": {
         "error": "The depth must be a power of 2 from 4 to 65536, such as 16, 512 or 4096."
+      }
+    },
+    {
+      "name": "Width optional, depth required",
+      "board": "icesugar-1-5",
+      "parameters": {"width_mode": "optional", "depth_mode": "required"},
+      "expect": {
+        "results": {"bits": 128},
+        "file": "async_fifo.sv",
+        "module_name": "async_fifo",
+        "contains": [
+          "module async_fifo #(",
+          "parameter integer WIDTH = 8,  // 1 or more",
+          "parameter integer DEPTH,  // required, a power of 2, 4 or more",
+          "localparam integer PW = AW + 1  // a position's width",
+          ".DEPTH(16)",
+          "wire [PW-1:0] write_bin_next = write_bin + PW'(put);",
+          "if (put) mem[write_bin[AW-1:0]] <= write_data;",
+          "full <= write_gray_next == {~read_gray_w1[AW:AW-1], read_gray_w1[AW-2:0]};"
+        ],
+        "lacks": [".WIDTH("]
+      }
+    },
+    {
+      "name": "Depth optional",
+      "board": "icesugar-1-5",
+      "parameters": {"depth_mode": "optional", "depth": 64},
+      "expect": {
+        "results": {"bits": 512},
+        "file": "async_fifo.sv",
+        "module_name": "async_fifo",
+        "contains": [
+          "parameter integer DEPTH = 64,  // a power of 2, 4 or more",
+          "reg [7:0] mem[0:DEPTH-1];"
+        ],
+        "lacks": ["WIDTH", ".DEPTH("]
       }
     }
   ]
