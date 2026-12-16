@@ -9,8 +9,19 @@
         "file": "rotary_encoder.v",
         "contains": [
           "reg signed [3:0] quarters = 4'd0;",
+          "    input  wire       reset,",
+          "    if (reset) begin\n      // Reset: back to the start, as at power-up.",
+          "if (reset) count <= 8'd0;",
           "count <= up ? count + 8'd1 : count - 8'd1;",
-          "wire rotary_encoder_a;"
+          "wire rotary_encoder_a;",
+          "  // A and B each pass through two registers, a synchronizer.",
+          "  // 1 when that step is up: A before is B now.\n  // ~^ is 1 when two bits are equal.",
+          "  // It goes from -3 to 3: it's signed, so it can be below 0.",
+          "  // One more or one less after each step, by its direction.",
+          "reg [2:0] ready = 3'd0;",
+          "ready  <= {ready[1:0], 1'b1};",
+          "wire quarter = ready[2] && ((a_sync[1] ^ a_last) ^ (b_sync[1] ^ b_last));",
+          "// - It takes the pins as they are at power-up and after reset: that's no step."
         ]
       }
     },
@@ -20,7 +31,7 @@
       "parameters": {"steps_per_detent": "one", "count_bits": 0, "reverse": true},
       "expect": {
         "results": {"per_step": 1},
-        "contains": ["a_sync <= {a_sync[0], b};", "step <= quarter;"],
+        "contains": ["a_sync <= {a_sync[0], b};", "step <= quarter;", "input  wire reset,"],
         "lacks": ["count =", "quarters"]
       }
     },

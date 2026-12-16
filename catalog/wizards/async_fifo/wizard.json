@@ -5,7 +5,7 @@
   "group": "memory",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": [],
   "script": "wizard.js",
@@ -15,7 +15,20 @@
       "label": "Module name",
       "type": "net",
       "default": "async_fifo",
-      "help": "The module's name, and its file's (async_fifo.v)."
+      "help": "The module's name, and its file's (async_fifo.v, or async_fifo.sv with a parameter)."
+    },
+    {
+      "id": "width_mode",
+      "label": "Width as",
+      "type": "choice",
+      "mode_for": "width",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: WIDTH, a parameter with this default. Required param: WIDTH, which each instantiation sets."
     },
     {
       "id": "width",
@@ -25,7 +38,21 @@
       "min": 1,
       "max": 128,
       "default": 8,
-      "help": "The bits in each word."
+      "help": "The bits in each word.",
+      "shown_when": {"width_mode": ["fixed", "optional"]}
+    },
+    {
+      "id": "depth_mode",
+      "label": "Depth as",
+      "type": "choice",
+      "mode_for": "depth",
+      "choices": [
+        {"value": "fixed", "label": "Fixed"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "fixed",
+      "help": "Fixed: built into the module. Optional param: DEPTH, a parameter with this default. Required param: DEPTH, which each instantiation sets."
     },
     {
       "id": "depth",
@@ -35,13 +62,16 @@
       "min": 4,
       "max": 65536,
       "default": 16,
-      "help": "How many words it holds: a power of 2."
+      "help": "How many words it holds: a power of 2.",
+      "shown_when": {"depth_mode": ["fixed", "optional"]}
     }
   ],
+  "summary": ["{depth} of {width}"],
   "ai_hints": [
     "Each side uses its own clock's ports: write, write_data and full; read, read_data, empty.",
     "Positions cross in Gray code through two flip-flops: safe at any clock ratio.",
     "full and empty clear a few cycles late, never early; for one clock use the FIFO Wizard.",
+    "To empty it, hold both resets at 1 for two slow-clock cycles, with no write or read.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

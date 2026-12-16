@@ -1,11 +1,11 @@
 {
   "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
   "name": "PWM Wizard",
-  "description": "Pulse-width modulation, such as to dim LEDs or drive a motor: outputs that are on for a set share of each period.",
+  "description": "Pulse-width modulation, such as to dim LEDs or drive a motor: channels that are on for a set share of each period, each with its own duty.",
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 2,
+  "version": 4,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,7 +15,25 @@
       "label": "Module name",
       "type": "net",
       "default": "pwm",
-      "help": "The module's name, and its file's (pwm.v)."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as pwm_8bit_1khz, with _low when it's active low; with Frequency Parameter, one module serves every frequency: pwm."
+    },
+    {
+      "id": "frequency_by",
+      "label": "Frequency",
+      "type": "choice",
+      "default": "frequency",
+      "choices": [
+        {
+          "value": "frequency",
+          "label": "Frequency",
+          "help": "Give the clock and the frequency wanted: the Wizard finds how many clock cycles make a step."
+        },
+        {
+          "value": "parameter",
+          "label": "Parameter",
+          "help": "The module takes the clock cycles per step as a Verilog parameter, DIVIDE, set where it's instantiated: one module serves several frequencies. The frequency is the clock divided by DIVIDE and by the steps of a period."
+        }
+      ]
     },
     {
       "id": "clock_mhz",
@@ -25,16 +43,18 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "shown_when": {"frequency_by": ["frequency"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
     },
     {
       "id": "frequency_khz",
-      "label": "PWM frequency",
+      "label": "Frequency",
       "type": "number",
       "unit": "kHz",
       "min": 0.001,
       "max": 10000,
       "default": 1,
+      "shown_when": {"frequency_by": ["frequency"]},
       "help": "How many periods a second. 1 kHz suits LEDs; motors often use 20 kHz."
     },
     {
@@ -48,19 +68,81 @@
       "help": "The duty's bits: 8 bits gives 256 steps per period."
     },
     {
+      "id": "dimming",
+      "label": "Dimming",
+      "type": "choice",
+      "default": "none",
+      "help": "Lowers the brightest point without losing the dim end's steps. For very bright LEDs.",
+      "choices": [
+        {
+          "value": "none",
+          "label": "None",
+          "help": "The largest duty is on all but one step of the period."
+        },
+        {
+          "value": "half",
+          "label": "1/2",
+          "help": "Half as bright at the most: the period has twice the steps."
+        },
+        {
+          "value": "quarter",
+          "label": "1/4",
+          "help": "A quarter as bright at the most: the period has 4 times the steps."
+        },
+        {
+          "value": "eighth",
+          "label": "1/8",
+          "help": "An eighth as bright at the most: the period has 8 times the steps."
+        },
+        {
+          "value": "sixteenth",
+          "label": "1/16",
+          "help": "A sixteenth as bright at the most: the period has 16 times the steps."
+        },
+        {
+          "value": "thirtysecond",
+          "label": "1/32",
+          "help": "A thirty-second as bright at the most: the period has 32 times the steps."
+        }
+      ]
+    },
+    {
       "id": "channels",
-      "label": "Outputs",
+      "label": "Channels",
       "type": "number",
       "min": 1,
       "max": 32,
       "default": 1,
-      "help": "How many outputs, each with its own duty, all with the same period."
+      "help": "How many channels, all with the same period. Each has its own duty input (duty, or duty0, duty1, … for several) and its own bit of out."
+    },
+    {
+      "id": "active",
+      "label": "Active",
+      "type": "choice",
+      "default": "high",
+      "choices": [
+        {
+          "value": "high",
+          "label": "High",
+          "help": "out is 1 for the duty, 0 for the rest of the period."
+        },
+        {
+          "value": "low",
+          "label": "Low",
+          "help": "out is 0 for the duty, 1 for the rest: for an LED lit by a 0."
+        }
+      ]
     }
   ],
   "ai_hints": [
-    "pwm is on for duty steps of 2^bits: 0 is off, the largest duty is one step short of on.",
-    "With several outputs, duty holds them side by side, output 0's in the lowest bits.",
-    "For an LED that is on when its pin is low, invert pwm where it drives the pin.",
+    "out is on for duty steps of 2^bits: 0 is off, the largest duty is one step short of on.",
+    "Dimming adds k bits to the count (2^k = 1/Dimming).",
+    "With dimming, out is on for duty steps of 2^(bits+k).",
+    "Dimming keeps the frequency with fewer clock cycles a step, until a step is one cycle.",
+    "With several channels, channel i has its own input duty<i> and drives out[i].",
+    "With Frequency Parameter, set DIVIDE (1 or more).",
+    "The frequency is clock / DIVIDE / 2^bits, or / 2^(bits+k) with dimming.",
+    "For an LED lit by a 0, choose Active Low: out is then 0 while on.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

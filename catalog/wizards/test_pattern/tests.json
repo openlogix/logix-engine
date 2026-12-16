@@ -4,13 +4,33 @@
       "name": "iCESugar, the default: 8-bit LFSR",
       "board": "icesugar-1-5",
       "parameters": {},
-      "expect": {"file": "test_pattern.v", "results": {"values": 255}}
+      "expect": {
+        "file": "test_lfsr_8bit.v",
+        "results": {"values": 255},
+        "contains": [
+          "next = {v[6:0], ~^{v[7], v[5], v[4], v[3]}};",
+          "input  wire        reset,",
+          "    if (reset) pattern <= 8'd0;\n    else if (step) pattern <= next(pattern);",
+          "    if (reset) begin\n      // Reset: back to the start, with no value to follow and no errors.",
+          "// b is the XNOR (~^) of bits 7, 5, 4 and 3.",
+          "// pattern holds the generator's value, 0 at the start and on reset."
+        ],
+        "module_name": "test_lfsr_8bit"
+      }
     },
     {
       "name": "64-bit count",
       "board": "icesugar-1-5",
       "parameters": {"bits": 64, "pattern": "count", "parts": "checker"},
-      "expect": {"results": {"values": "2^64"}, "lacks": ["pattern <="]}
+      "expect": {
+        "results": {"values": "2^64"},
+        "lacks": ["pattern <="],
+        "contains": [
+          "// After all 1s it's 0, since the sum keeps only 64 bits.",
+          "// mismatch <= 1'b0 comes first: the last assignment in a cycle wins."
+        ],
+        "module_name": "test_count_64bit_check"
+      }
     }
   ]
 }

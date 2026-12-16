@@ -8,21 +8,67 @@
         "results": {"frequency": 0.997, "error": 0.27, "divide": 47},
         "emphasized": [],
         "file": "pwm.v",
+        "module_name": "pwm_8bit_1khz",
         "contains": [
           "wire step = divide == 6'd46;",
-          "always @(posedge clk) pwm <= count < duty;",
-          ".duty(pwm_duty)"
-        ]
+          "always @(posedge clk) out <= !reset && count < duty;",
+          ".duty (pwm_duty)",
+          "input  wire       reset,      // 1: stop, back to its start, out at 0",
+          "wire pwm_reset = 1'b0;  // 1 resets pwm",
+          "    if (reset) count <= 8'd0;\n    else if (step) count <= count + 8'd1;",
+          "  // divide counts the clock cycles of a step, 0 to 46.\n  // Then it starts again, as on reset.\n  // step is 1 in a step's last cycle.",
+          "  // out is 1 for the steps before duty: duty steps of each period.\n  // !reset keeps it at 0 on reset.",
+          ".out  (pwm_out)"
+        ],
+        "lacks": [" pwm =", " pwm <=", "Its brightest"]
       }
     },
     {
-      "name": "Three outputs, a step per cycle",
+      "name": "Three channels, a step per cycle",
       "board": "icesugar-pro",
       "parameters": {"channels": 3, "bits": 10, "frequency_khz": 24.4},
       "expect": {
         "results": {"divide": 1},
-        "contains": ["input  wire [29:0] duty,", "pwm[i] <= count < duty[i*10+:10];"],
-        "lacks": ["wire step"]
+        "module_name": "pwm_3ch_10bit_24_4khz",
+        "contains": [
+          "input  wire [9:0] duty0,",
+          "input  wire [9:0] duty2,",
+          "output reg  [2:0] out = 3'd0",
+          "out[0] <= !reset && count < duty0;",
+          "out[2] <= !reset && count < duty2;",
+          ".duty1(pwm_duty1)",
+          "  // Channel i's out[i] is 1 for the steps before its duty, duty<i>.\n  // That's duty<i> steps of each period."
+        ],
+        "lacks": ["wire step", "generate", "input  wire [9:0] duty,"]
+      }
+    },
+    {
+      "name": "Active low, for an LED lit by a 0",
+      "board": "icesugar-1-5",
+      "parameters": {"active": "low"},
+      "expect": {
+        "module_name": "pwm_8bit_1khz_low",
+        "contains": [
+          "output wire       out     // 0 for duty steps of each period",
+          "input  wire       reset,  // 1: stop, back to its start, out at 1",
+          "  reg on = 1'd0;\n  assign out = ~on;",
+          "always @(posedge clk) on <= !reset && count < duty;",
+          "// - out is active low, for an LED lit by a 0: on is 0, off is 1.",
+          "// - While reset is 1, out is 1, off."
+        ]
+      }
+    },
+    {
+      "name": "Active low, three channels",
+      "board": "icesugar-1-5",
+      "parameters": {"active": "low", "channels": 3},
+      "expect": {
+        "module_name": "pwm_3ch_8bit_1khz_low",
+        "contains": [
+          "  reg [2:0] on = 3'd0;\n  assign out = ~on;",
+          "on[1] <= !reset && count < duty1;",
+          "output wire [2:0] out"
+        ]
       }
     },
     {
@@ -32,11 +78,122 @@
       "expect": {"results": {"divide": 1, "error": 46.48}, "emphasized": ["frequency", "error"]}
     },
     {
+      "name": "Frequency Parameter, active low",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency_by": "parameter", "active": "low"},
+      "expect": {
+        "file": "pwm.sv",
+        "module_name": "pwm_low",
+        "contains": ["assign out = ~on;", "    .DIVIDE(47)"]
+      }
+    },
+    {
+      "name": "Frequency Parameter: one module for every frequency",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency_by": "parameter"},
+      "expect": {
+        "file": "pwm.sv",
+        "module_name": "pwm",
+        "results": {},
+        "contains": [
+          "    parameter integer DIVIDE,  // required, 1 to 2147483647",
+          "    localparam W = DIVIDE > 1 ? $clog2(DIVIDE) : 1",
+          "  wire step = divide == LAST[W-1:0];",
+          "    else if (step) count <= count + 8'd1;",
+          "always @(posedge clk) divide <= reset || step ? '0 : divide + 1'b1;",
+          "    .DIVIDE(47)"
+        ],
+        "lacks": ["kHz"]
+      }
+    },
+    {
+      "name": "Dimming 1/4 keeps the frequency: the step gets shorter",
+      "board": "icesugar-1-5",
+      "parameters": {"dimming": "quarter"},
+      "expect": {
+        "results": {"frequency": 0.977, "error": 2.34, "divide": 12, "brightest": 24.9},
+        "emphasized": [],
+        "module_name": "pwm_8bit_1khz",
+        "contains": [
+          "// - A duty of 0 is always off; 255 is on for 255 steps of 1024.",
+          "// - Its brightest is 1/4 of full: a duty of 255 is on 24.9% of the time.",
+          "wire step = divide == 4'd11;",
+          "  reg [9:0] count = 10'd0;",
+          "  // It has 2 bits more than duty, for dimming.",
+          "    input  wire [7:0] duty,",
+          "always @(posedge clk) out <= !reset && count < {2'd0, duty};"
+        ]
+      }
+    },
+    {
+      "name": "Dimming 1/16 where a step is already one cycle: the frequency drops",
+      "board": "icesugar-1-5",
+      "parameters": {"bits": 12, "dimming": "sixteenth"},
+      "expect": {
+        "results": {"frequency": 0.183, "divide": 1, "brightest": 6.2},
+        "emphasized": ["frequency", "error"],
+        "module_name": "pwm_12bit_1khz",
+        "contains": [
+          "  reg [15:0] count = 16'd0;",
+          "    else count <= count + 16'd1;",
+          "count < {4'd0, duty};"
+        ],
+        "lacks": ["wire step"]
+      }
+    },
+    {
+      "name": "A frequency under 100 Hz shows in Hz",
+      "board": "icesugar-1-5",
+      "parameters": {"bits": 16, "frequency_khz": 0.1, "dimming": "sixteenth"},
+      "expect": {
+        "results": {"frequency": 11.444, "divide": 1, "brightest": 6.2},
+        "emphasized": ["frequency", "error"]
+      }
+    },
+    {
+      "name": "Dimming 1/2, three channels, active low",
+      "board": "icesugar-1-5",
+      "parameters": {"channels": 3, "dimming": "half", "active": "low"},
+      "expect": {
+        "results": {"brightest": 49.8},
+        "contains": [
+          "on[0] <= !reset && count < {1'd0, duty0};",
+          "on[2] <= !reset && count < {1'd0, duty2};",
+          "  // Each duty gets a 0 in front, to count's width."
+        ]
+      }
+    },
+    {
+      "name": "Frequency Parameter with dimming 1/8",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency_by": "parameter", "dimming": "eighth"},
+      "expect": {
+        "file": "pwm.sv",
+        "module_name": "pwm",
+        "results": {"brightest": 12.5},
+        "contains": [
+          "// - So the frequency is clk's / DIVIDE / 2048.",
+          "  reg [10:0] count = 11'd0;",
+          "count < {3'd0, duty};",
+          "    .DIVIDE(6)"
+        ]
+      }
+    },
+    {
       "name": "Too fast",
       "board": "icesugar-1-5",
       "parameters": {"bits": 16, "frequency_khz": 1},
       "expect": {
-        "error": "A 12 MHz clock can't make 16-bit PWM at 1 kHz: at most 0.183 kHz. Lower the frequency or the resolution."
+        "error": "A 12 MHz clock can't make 16-bit PWM at 1 kHz. The most it can make is 0.183 kHz. Lower the frequency or the resolution."
+      }
+    },
+    {
+      "name": "Dimming 1/32: a 13-bit count, the brightest 3.1%",
+      "board": "icesugar-1-5",
+      "parameters": {"dimming": "thirtysecond"},
+      "expect": {
+        "results": {"brightest": 3.1},
+        "contains": ["  reg [12:0] count = 13'd0;", "count < {5'd0, duty};"]
       }
     }
   ]

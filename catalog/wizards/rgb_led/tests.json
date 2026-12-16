@@ -1,7 +1,7 @@
 {
   "tests": [
     {
-      "name": "iCESugar: its LED driver at 2 mA",
+      "name": "iCESugar: its LED driver with a 2 mA current limit",
       "board": "icesugar-1-5",
       "parameters": {},
       "expect": {
@@ -9,10 +9,24 @@
         "file": "rgb_led_driver.v",
         "contains": [
           ".RGB1    (led[0]),",
-          "RGB0 green, RGB1 red, RGB2 blue",
-          "wire [7:0] rgb_led_driver_red;"
+          "  // It lets at most 2 mA through each color.",
+          "wire [7:0] rgb_led_driver_red;",
+          "  // count counts clock cycles from 0 to 255, then overflows back to 0.",
+          "  // It's set on every clock cycle, from each brightness and count.",
+          "  // Simulation only: the simulator has no model of the driver.",
+          "    input  wire       reset,  // 1: every color off",
+          "    if (reset) lit <= 3'd0;\n    else lit <= {blue > count, green > count, red > count};",
+          "    if (reset) count <= 8'd0;",
+          "wire rgb_led_driver_reset = 1'b0;  // 1 resets rgb_led_driver"
         ],
-        "lacks": ["wire [2:0] rgb_led;"]
+        "lacks": [
+          "wire [2:0] rgb_led;",
+          "board:",
+          "// The LED is on the FPGA's RGB LED driver (SB_RGBA_DRV)",
+          "FPGA:",
+          "RGBnPWM",
+          "iCESugar"
+        ]
       }
     },
     {
@@ -21,11 +35,12 @@
       "parameters": {"current": "ma24"},
       "expect": {
         "results": {"current": 24},
-        "contains": [".CURRENT_MODE(\"0b0\")", ".RGB0    (led[0]),"]
+        "contains": [".RGB0_CURRENT(\"0b111111\"),", ".RGB0    (led[0]),"],
+        "lacks": ["CURRENT_MODE"]
       }
     },
     {
-      "name": "iCE5LP: SB_RGB_DRV, nearest current",
+      "name": "iCE5LP: SB_RGB_DRV, nearest current limit",
       "board": "odt-icyblue-feather",
       "parameters": {"current": "ma6"},
       "expect": {
@@ -40,7 +55,7 @@
       "parameters": {"bits": 1},
       "expect": {
         "results": {"on": "Pins"},
-        "contains": ["assign led = lit;", "lit <= {blue, green, red};", ".led  (ld0)"],
+        "contains": ["assign led = lit;", "else lit <= {blue, green, red};", ".led  (ld0)"],
         "lacks": ["count"]
       }
     },
@@ -48,13 +63,68 @@
       "name": "No RGB LED on the board, active low, on an ECP5",
       "board": "icesugar-pro",
       "parameters": {"active": "low"},
-      "expect": {"contains": ["assign led = ~lit;", "wire [2:0] rgb_led_driver_led;"]}
+      "expect": {
+        "contains": [
+          "assign led = ~lit;",
+          "wire [2:0] rgb_led_driver_led;",
+          "// ~ turns each 1 into 0 and each 0 into 1: a color is lit when its pin is 0."
+        ]
+      }
     },
     {
-      "name": "A slow clock flickers",
+      "name": "A slow clock: its PWM frequency in Hz, with no warning",
       "board": "icesugar-1-5",
       "parameters": {"clock_mhz": 0.04},
-      "expect": {"warnings": 1}
+      "expect": {
+        "results": {"pwm": 156.3},
+        "contains": ["// - Each color is lit by PWM at 156.25 Hz."]
+      }
+    },
+    {
+      "name": "iCESugar, dimmed to 1/4: 2 more count bits",
+      "board": "icesugar-1-5",
+      "parameters": {"dimming": "quarter"},
+      "expect": {
+        "results": {"pwm": 11.72, "duty": "0 to 24.9"},
+        "file": "rgb_led_driver.v",
+        "contains": [
+          "// - Each color is lit by PWM at 11.7188 kHz, too fast to see.",
+          "// - Its brightest is 1/4 of full: 255 lights a color 24.9% of the time.",
+          "  // count counts clock cycles from 0 to 1023, then overflows back to 0.",
+          "  // count has 2 bits more than a brightness, for the dimming.",
+          "  reg [9:0] count = 10'd0;",
+          "    else count <= count + 10'd1;",
+          "  // Each brightness with 0s added on top, to count's width.",
+          "  wire [9:0] blue_wide = {2'd0, blue};",
+          "  reg  [2:0] lit = 3'd0;",
+          "    else lit <= {blue_wide > count, green_wide > count, red_wide > count};"
+        ]
+      }
+    },
+    {
+      "name": "On and off, dimmed to 1/16",
+      "board": "arty-a7-35t",
+      "parameters": {"bits": 1, "dimming": "sixteenth"},
+      "expect": {
+        "results": {"duty": "0 to 6.2"},
+        "contains": [
+          "  reg [3:0] count = 4'd0;",
+          "  wire [3:0] green_wide = {3'd0, green};",
+          "// - Its brightest is 1/16 of full: 1 lights a color 6.2% of the time."
+        ]
+      }
+    },
+    {
+      "name": "Dimmed to 1/32",
+      "board": "icesugar-1-5",
+      "parameters": {"dimming": "thirtysecond"},
+      "expect": {
+        "results": {"duty": "0 to 3.1"},
+        "contains": [
+          "  reg [12:0] count = 13'd0;",
+          "// - Its brightest is 1/32 of full: 255 lights a color 3.1% of the time."
+        ]
+      }
     }
   ]
 }

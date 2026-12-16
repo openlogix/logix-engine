@@ -15,17 +15,7 @@
       "label": "Module name",
       "type": "net",
       "default": "seven_segment",
-      "help": "The module's name, and its file's (seven_segment.v)."
-    },
-    {
-      "id": "clock_mhz",
-      "label": "Clock",
-      "type": "number",
-      "unit": "MHz",
-      "min": 1,
-      "max": 1000,
-      "default": 12,
-      "help": "The frequency of the clock the module runs on, such as the board's clock."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its digits, such as seven_segment_4digit."
     },
     {
       "id": "digits",
@@ -37,6 +27,36 @@
       "help": "How many digits the display has."
     },
     {
+      "id": "refresh_by",
+      "label": "Refresh rate",
+      "type": "choice",
+      "default": "rate",
+      "choices": [
+        {
+          "value": "rate",
+          "label": "Rate",
+          "help": "Give the clock and the refresh rate wanted: the Wizard finds how many clock cycles each digit is lit."
+        },
+        {
+          "value": "parameter",
+          "label": "Parameter",
+          "help": "The module takes the clock cycles each digit is lit as a Verilog parameter, CYCLES, set where it's instantiated: one module serves several clocks. The refresh rate is the clock divided by CYCLES and by the digits."
+        }
+      ],
+      "help": "How the module knows how long to light each digit. With one digit, it's always on."
+    },
+    {
+      "id": "clock_mhz",
+      "label": "Clock",
+      "type": "number",
+      "unit": "MHz",
+      "min": 1,
+      "max": 1000,
+      "default": 12,
+      "shown_when": {"refresh_by": ["rate"]},
+      "help": "The frequency of the clock the module runs on, such as the board's clock."
+    },
+    {
       "id": "refresh_hz",
       "label": "Refresh rate",
       "type": "number",
@@ -44,6 +64,7 @@
       "min": 30,
       "max": 10000,
       "default": 250,
+      "shown_when": {"refresh_by": ["rate"]},
       "help": "How many times a second the whole display is drawn: from 60 it doesn't flicker."
     },
     {
@@ -55,7 +76,7 @@
     },
     {
       "id": "segments_active",
-      "label": "Segment lit at",
+      "label": "Segments on",
       "type": "choice",
       "default": "low",
       "choices": [
@@ -65,7 +86,7 @@
     },
     {
       "id": "digits_active",
-      "label": "Digit on at",
+      "label": "Digits on",
       "type": "choice",
       "default": "low",
       "choices": [
@@ -74,6 +95,7 @@
       ]
     }
   ],
+  "summary": ["Digits {digits}", "{refresh_hz}"],
   "ai_hints": [
     "For displays wired with a pin per segment and per digit (common anode or cathode).",
     "Check the board's schematic for the active levels: transistors often invert digits.",

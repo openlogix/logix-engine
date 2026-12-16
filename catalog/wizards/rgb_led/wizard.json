@@ -37,8 +37,23 @@
       "help": "The bits of each color's brightness: 8 gives 0 to 255, 1 only on and off."
     },
     {
+      "id": "dimming",
+      "label": "Dimming",
+      "type": "choice",
+      "default": "none",
+      "choices": [
+        {"value": "none", "label": "None", "help": "Full brightness at the most."},
+        {"value": "half", "label": "1/2", "help": "Half as bright at the most."},
+        {"value": "quarter", "label": "1/4", "help": "A quarter as bright at the most."},
+        {"value": "eighth", "label": "1/8", "help": "An eighth as bright at the most."},
+        {"value": "sixteenth", "label": "1/16", "help": "A sixteenth as bright at the most."},
+        {"value": "thirtysecond", "label": "1/32", "help": "A thirty-second as bright at the most."}
+      ],
+      "help": "Lowers the brightest point without losing the dim end's steps. For very bright LEDs."
+    },
+    {
       "id": "current",
-      "label": "LED current",
+      "label": "Current limit",
       "type": "choice",
       "default": "ma4",
       "families": ["ice40"],
@@ -54,11 +69,11 @@
         {"value": "ma12", "label": "12 mA"},
         {"value": "ma24", "label": "24 mA", "help": "The brightest: check the LED can take it."}
       ],
-      "help": "The current through each color, for an LED on the iCE40's RGB LED driver pads; ignored elsewhere."
+      "help": "The most current the driver lets through each color, for an LED on the iCE40's RGB LED driver pads; ignored elsewhere."
     },
     {
       "id": "active",
-      "label": "Lit when its pin is",
+      "label": "Lit at",
       "type": "choice",
       "default": "low",
       "choices": [
@@ -67,9 +82,10 @@
       ]
     }
   ],
+  "summary": ["Bits {bits}", "{clock_mhz}", "Dimming {dimming}"],
   "ai_hints": [
     "On the board's RGB LED, the code follows its wiring: the iCE40 driver, or plain pins.",
-    "Lit when its pin is applies only to an LED that isn't one of the board's.",
+    "Lit at applies only to an LED that isn't one of the board's.",
     "Run it once per LED on boards with several; the module is the same for each.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]

@@ -3128,6 +3128,13 @@
                   "type": "string"
                 }
               }
+            },
+            "mode_for": {
+              "description": "A number's mode: this choice (fixed, optional or required) says\nwhether the number it names, the next parameter, is built into the\nmodule or is a module parameter (named as the number's ID in capitals)\nwith it as its default, or with no default. Hosts may show it in the\nnumber's row.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [

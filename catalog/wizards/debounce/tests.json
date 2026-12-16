@@ -11,9 +11,14 @@
           "input  wire [3:0] buttons,",
           "sync0 <= buttons;",
           "begin : button",
-          ".buttons(debounce_buttons)"
+          ".buttons(debounce_buttons)",
+          "// The generate loop makes a copy of this logic for each button, i.",
+          "    input  wire       reset,          // 1: stop, all released",
+          "        if (reset) begin\n          count      <= 18'd0;\n          pressed[i] <= 1'b0;\n        end else if (sync1[i] == pressed[i]) begin",
+          "wire debounce_reset = 1'b0;  // 1 resets debounce"
         ],
-        "lacks": ["on_press"]
+        "lacks": ["on_press"],
+        "module_name": "debounce_10ms"
       }
     },
     {
@@ -29,8 +34,34 @@
       "expect": {
         "results": {"cycles": 60000},
         "file": "key.v",
-        "contains": ["sync0 <= ~buttons;", "on_release <= !sync1;", "wire key_on_press;"],
-        "lacks": ["genvar"]
+        "contains": [
+          "sync0 <= ~buttons;",
+          "on_release <= !sync1;",
+          "wire key_on_press;",
+          "    if (reset) begin\n      sync0 <= 1'd0;\n      sync1 <= 1'd0;\n    end else begin\n      sync0 <= ~buttons;",
+          "// - While reset is 1, every button counts as released (pressed is 0).",
+          "  // sync0 and sync1 hold the pins, one cycle apart.\n  // They're inverted: 1 means pressed.",
+          "// - The 5 ms are 60000 cycles of the 12 MHz clock."
+        ],
+        "lacks": ["genvar"],
+        "module_name": "debounce_5ms"
+      }
+    },
+    {
+      "name": "Time Parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"time_by": "parameter", "inputs": 1},
+      "expect": {
+        "file": "debounce.sv",
+        "module_name": "debounce",
+        "results": {},
+        "contains": [
+          "module debounce #(\n    parameter integer CYCLES  // required, 2 to 2147483647\n) (",
+          "// - CYCLES is the time in ms times the clock in kHz: 10 ms at 12 MHz is 120000.",
+          "localparam W = $clog2(CYCLES);",
+          "    .CYCLES(120000)"
+        ],
+        "lacks": ["Clock cycles"]
       }
     },
     {

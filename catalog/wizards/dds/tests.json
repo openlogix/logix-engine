@@ -9,24 +9,63 @@
         "file": "dds.v",
         "contains": [
           "localparam STEP = 32'd357914;",
-          "reg [7:0] sine[0:255];",
-          "sine[64]  = 8'd255;",
-          "assign sample = value;",
-          "wire [7:0] dds_sample;"
-        ]
+          "reg signed [7:0] sine[0:255];",
+          "sine[64]  = 8'sd127;",
+          "sine[192] = -8'sd127;",
+          "reg signed [7:0] value = 8'sd0;",
+          "assign sample = {~value[7], value[6:0]};",
+          "wire [7:0] dds_sample;",
+          "// STEP sets the frequency: f Hz needs STEP = f * 2^32 / 12000000, rounded.",
+          "// - While reset is 1, sample is the middle, as at power-up.",
+          "output wire [7:0] sample  // 1 to 255, a new one each cycle",
+          "    if (reset) begin\n      phase <= 32'd0;\n      value <= 8'sd0;\n    end else begin\n      phase <= phase + STEP;",
+          "wire dds_reset = 1'b0;  // 1 resets dds"
+        ],
+        "module_name": "dds_1khz"
       }
     },
     {
       "name": "Signed, 12 bits, a 16-bit phase on an Arty",
       "board": "arty-a7-35t",
       "parameters": {"bits": 12, "phase_bits": 16, "output": "signed", "frequency": 10000},
-      "expect": {"results": {"step": 7}, "contains": ["{~value[11], value[10:0]}"]}
+      "expect": {
+        "results": {"step": 7},
+        "contains": [
+          "assign sample = value;",
+          "output wire [11:0] sample  // -2047 to 2047, a new one each cycle"
+        ]
+      }
+    },
+    {
+      "name": "Frequency Parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency_by": "parameter"},
+      "expect": {
+        "file": "dds.sv",
+        "module_name": "dds",
+        "results": {},
+        "contains": [
+          "module dds #(\n    parameter [31:0] STEP  // required, 1 to 2147483647\n) (",
+          "// - STEP (1 to 2147483647) has no default: the instantiation sets it.",
+          "input  wire       clk,    // The clock",
+          "    .STEP(32'd357914)"
+        ],
+        "lacks": ["localparam STEP"]
+      }
+    },
+    {
+      "name": "A table larger than the phase",
+      "board": "icesugar-1-5",
+      "parameters": {"table": "t10", "phase_bits": 8, "frequency": 100000},
+      "expect": {
+        "error": "A table of 1024 samples needs at least 10 phase bits. Use more phase bits or a smaller table."
+      }
     },
     {
       "name": "Too few phase bits",
       "board": "icesugar-1-5",
       "parameters": {"phase_bits": 8, "frequency": 10},
-      "expect": {"error": "the lowest frequency is"}
+      "expect": {"error": "the lowest frequency is 46875 Hz. Use more phase bits."}
     },
     {
       "name": "Above half the clock",

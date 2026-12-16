@@ -1,0 +1,37 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Reset Generator Wizard",
+  "description": "A reset, 1 for a number of clock cycles when the FPGA starts, from a register in step with the clock.",
+  "group": "clocks",
+  "api": 1,
+  "context": 1,
+  "version": 2,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "reset_gen",
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as reset_gen_16."
+    },
+    {
+      "id": "period",
+      "label": "Period",
+      "type": "number",
+      "unit": "clocks",
+      "min": 1,
+      "max": 100000000,
+      "default": 16,
+      "help": "The cycles of the clock the reset lasts when the FPGA starts."
+    }
+  ],
+  "ai_hints": [
+    "Wizard modules have a reset input; tie it to 0, or to this Wizard's reset when needed.",
+    "reset comes from a register: it rises at the first clock edge after the FPGA starts.",
+    "Give each clock its own reset generator, on that clock.",
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
+  ]
+}

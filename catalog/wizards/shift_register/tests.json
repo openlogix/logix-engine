@@ -6,7 +6,16 @@
       "parameters": {},
       "expect": {
         "file": "shift_register.v",
-        "contains": ["data <= {data[6:0], serial_in};", "assign serial_out = data[7];"]
+        "contains": [
+          "    if (reset) data <= 8'd0;\n    else data <= {data[6:0], serial_in};",
+          "input  wire       reset,",
+          "assign serial_out = data[7];",
+          "// Shift register: 8 bits that shift toward bit 7.",
+          "output wire       serial_out    // Bit 7, the next to leave",
+          "// - While reset is 1, every bit is 0.",
+          "// They move toward bit 7: bit 7 leaves, and serial_in enters at bit 0."
+        ],
+        "module_name": "shift_register_8bit"
       }
     },
     {
@@ -15,9 +24,13 @@
       "parameters": {"order": "lsb_first", "bits": 10, "enable": true, "load": true},
       "expect": {
         "contains": [
-          "if (load) data <= data_in;",
-          "else if (shift) data <= {serial_in, data[9:1]};"
-        ]
+          "    if (reset) data <= 10'd0;\n    else if (load) data <= data_in;",
+          "else if (shift) data <= {serial_in, data[9:1]};",
+          "// Otherwise, where shift is 1, every bit moves one place.",
+          "// - load wins over shift: a cycle with both loads.",
+          "// - While reset is 1, every bit is 0, whatever the other inputs."
+        ],
+        "module_name": "shift_register_10bit"
       }
     }
   ]

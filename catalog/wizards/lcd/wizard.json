@@ -15,7 +15,7 @@
       "label": "Module name",
       "type": "net",
       "default": "lcd",
-      "help": "The module's name, and its file's (lcd.v)."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its size, such as lcd_16x2."
     },
     {
       "id": "clock_mhz",
@@ -43,6 +43,7 @@
       "help": "Characters per row, and rows."
     }
   ],
+  "summary": ["{size}", "{clock_mhz}"],
   "ai_hints": [
     "Wire the LCD's RW to ground; D0 to D3 stay unconnected.",
     "Give the character from position, such as a ROM of the text or logic that shows numbers.",

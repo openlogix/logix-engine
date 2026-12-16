@@ -12,10 +12,19 @@
           "reg [7:0] mem[0:255];",
           "initial for (i = 0; i < 256; i = i + 1) mem[i] = 8'd0;",
           "read_data <= mem[addr];",
+          "`ifndef SYNTHESIZE",
+          "// In a simulation, every word starts at 0, as it does on the FPGA.",
+          "// read_data gets addr's word as it was before the write.",
+          "input  wire       write,            // 1: write write_data at addr",
           "wire [7:0] ram_addr;",
-          ".clk       (clk)"
+          ".clk       (clk)",
+          "// - read_data shows addr's word after the next rising edge of clk.",
+          "// - While writing, it shows the word as it was before the write.",
+          "// - Every word starts at 0.",
+          "// - It has no reset input: its words change only by writing."
         ],
-        "lacks": ["$readmem"]
+        "lacks": ["$readmem", "Keep addr"],
+        "module_name": "ram_8x256"
       }
     },
     {
@@ -34,10 +43,16 @@
         "results": {"bits": 16384},
         "file": "buffer.v",
         "contains": [
-          "initial $readmemb(\"data/start.bin\", mem);",
+          "$readmemb(\"data/start.bin\", mem);",
+          "// In a simulation, words the file leaves out start at 0, not unknown (x).",
+          "// - Its words at the start come from data/start.bin.",
+          "// - The file has a word per line in binary, mem[0] first.",
+          "// - A word read while it's written may show the old or the new word.",
+          "input  wire        read_clk,          // The read port's clock",
           "always @(posedge read_clk) begin",
           ".read_clk  (buffer_read_clk)"
-        ]
+        ],
+        "module_name": "ram_16x1024"
       }
     },
     {
@@ -47,11 +62,43 @@
       "expect": {"results": {"share": 213.3}, "emphasized": ["share"], "contains": ["block RAM"]}
     },
     {
+      "name": "A depth that isn't a power of 2, two ports",
+      "board": "icesugar-1-5",
+      "parameters": {"depth": 100, "ports": "dual"},
+      "expect": {
+        "contains": [
+          "// - Keep write_addr and read_addr below 100: the others aren't words.",
+          "// - A word read while it's written shows as it was before the write."
+        ],
+        "module_name": "ram_8x100"
+      }
+    },
+    {
       "name": "A bad file name",
       "board": "icesugar-1-5",
       "parameters": {"init_file": "my data.hex"},
       "expect": {
         "error": "The file, my data.hex, must be a path in the project made of letters, digits, and . _ - / only."
+      }
+    },
+    {
+      "name": "Size by parameters, two ports",
+      "board": "icesugar-1-5",
+      "parameters": {"size": "parameters", "ports": "dual", "width": 32},
+      "expect": {
+        "file": "ram.sv",
+        "contains": [
+          "module ram #(",
+          "    parameter integer WIDTH,  // required, 1 or more",
+          "    localparam integer AW = $clog2(DEPTH)  // the address's width",
+          "    input  wire [   AW-1:0] write_addr,",
+          "    output reg  [WIDTH-1:0] read_data = '0",
+          "  reg [WIDTH-1:0] mem[0:DEPTH-1];",
+          "    .DEPTH(256)\n) ram_i (",
+          "wire [7:0] ram_read_data;"
+        ],
+        "lacks": ["32", "[0:255]"],
+        "module_name": "ram"
       }
     }
   ]

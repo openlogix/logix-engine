@@ -15,7 +15,22 @@
       "label": "Module name",
       "type": "net",
       "default": "rom",
-      "help": "The module's name, and its file's (rom.v)."
+      "help": "The module's name, and its file's (rom.v, or rom.sv with size by parameters)."
+    },
+    {
+      "id": "size",
+      "label": "Size",
+      "type": "choice",
+      "default": "fixed",
+      "choices": [
+        {"value": "fixed", "label": "Fixed size", "help": "Give the width and depth here."},
+        {
+          "value": "parameters",
+          "label": "Size by parameters",
+          "help": "The module takes its width and depth as Verilog parameters, WIDTH and DEPTH, set where it's instantiated: one module serves memories of several sizes."
+        }
+      ],
+      "help": "Whether the width and depth are given here or where the module is instantiated."
     },
     {
       "id": "width",
@@ -25,6 +40,7 @@
       "min": 1,
       "max": 128,
       "default": 8,
+      "shown_when": {"size": ["fixed"]},
       "help": "The bits in each word."
     },
     {
@@ -35,6 +51,7 @@
       "min": 2,
       "max": 16777216,
       "default": 256,
+      "shown_when": {"size": ["fixed"]},
       "help": "How many words it holds."
     },
     {
@@ -64,8 +81,10 @@
       "help": "How the file writes its words."
     }
   ],
+  "summary": ["{depth} of {width}", "{size}", "{data_file}"],
   "ai_hints": [
     "A read gives its word one clock cycle after the address, as block RAM does.",
+    "Size by parameters: set WIDTH and DEPTH where it's instantiated; one module serves all.",
     "The data file is read from the project folder, one word per line; write every word.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]

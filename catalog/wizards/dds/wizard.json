@@ -1,7 +1,7 @@
 {
   "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
   "name": "DDS Sine Wizard",
-  "description": "Makes a sine of a frequency you choose, one sample a clock cycle, by direct digital synthesis, and says how far off the frequency it gets is.",
+  "description": "Makes a sine of the frequency you choose, one sample a clock cycle, by direct digital synthesis.",
   "group": "math",
   "api": 1,
   "context": 1,
@@ -15,7 +15,25 @@
       "label": "Module name",
       "type": "net",
       "default": "dds",
-      "help": "The module's name, and its file's (dds.v)."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its frequency, such as dds_1khz; with Frequency Parameter, one module serves every frequency: dds."
+    },
+    {
+      "id": "frequency_by",
+      "label": "Frequency",
+      "type": "choice",
+      "default": "frequency",
+      "choices": [
+        {
+          "value": "frequency",
+          "label": "Frequency",
+          "help": "Give the clock and the frequency wanted: the Wizard works out the phase step, STEP."
+        },
+        {
+          "value": "parameter",
+          "label": "Parameter",
+          "help": "The module takes the phase step as a Verilog parameter, STEP, set where it's instantiated: one module serves several frequencies. The frequency is the clock's times STEP, divided by 2 to the power of the phase bits."
+        }
+      ]
     },
     {
       "id": "clock_mhz",
@@ -25,6 +43,7 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "shown_when": {"frequency_by": ["frequency"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
     },
     {
@@ -35,6 +54,7 @@
       "min": 1e-06,
       "max": 1000000000,
       "default": 1000,
+      "shown_when": {"frequency_by": ["frequency"]},
       "help": "The sine's frequency. It gets the nearest one its phase bits allow, and says how far off it is."
     },
     {
@@ -73,7 +93,7 @@
     },
     {
       "id": "output",
-      "label": "Samples",
+      "label": "Output",
       "type": "choice",
       "default": "unsigned",
       "choices": [
@@ -86,9 +106,11 @@
       ]
     }
   ],
+  "summary": ["{clock_mhz} → {frequency}", "{bits} bits", "{output}"],
   "ai_hints": [
     "Feed the samples to a PWM or a DAC, with a low-pass filter, to hear or see the sine.",
-    "Another frequency needs only another STEP: the comment at the top gives the formula.",
+    "Another frequency needs only another STEP, set where the module is used.",
+    "The comment above STEP gives the formula (with Frequency Parameter, the description).",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

@@ -59,6 +59,7 @@
       "help": "Inputs that load all the bits at once."
     }
   ],
+  "summary": ["{bits} bits", "{order}"],
   "ai_hints": [
     "Serial to parallel: shift bits in, read data. Parallel to serial: load, then shift out.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."

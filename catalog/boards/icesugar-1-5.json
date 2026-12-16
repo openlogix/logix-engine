@@ -37,7 +37,9 @@
         "Wired to the FPGA's RGB LED driver pads: red RGB1, green RGB0, blue RGB2.",
         "Newer batches' LED swaps green and blue from the schematic (blue 39, green 41).",
         "Older boards follow the schematic; the maker plans to return to it (wuxx/icesugar#65).",
-        "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
+        "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only).",
+        "Each color has a 470 ohm series resistor (R10-R12), limiting it to a few mA at most.",
+        "So SB_RGBA_DRV's current limit changes its brightness little: dim it with PWM."
       ]
     },
     "sw": {

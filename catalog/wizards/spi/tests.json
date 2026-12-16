@@ -4,7 +4,22 @@
       "name": "iCESugar, the default: 1 MHz from 12 MHz",
       "board": "icesugar-1-5",
       "parameters": {},
-      "expect": {"file": "spi.v", "results": {"sck_hz": 1000000, "half": 6}, "emphasized": []}
+      "expect": {
+        "file": "spi.v",
+        "results": {"sck_hz": 1000000, "half": 6},
+        "emphasized": [],
+        "contains": [
+          "// count counts clock cycles, 0 to 5, in each half period of SCK.",
+          "// The bits still to send, the next one at bit 7.",
+          "// - To start one, wait for ready, then set start to 1 for a cycle.",
+          "// - start while ready is 0 is ignored.",
+          "// - When the transfer ends, rx_valid is 1 for a cycle, with rx_data.",
+          "// - While reset is 1, it stops: cs_n goes high and SCK rests.",
+          "// - Reset also sets rx_data to 0.",
+          "      rx_data  <= 8'd0;"
+        ],
+        "module_name": "spi_1mhz_mode0"
+      }
     },
     {
       "name": "Never faster than asked",
@@ -13,8 +28,32 @@
       "expect": {
         "results": {"sck_hz": 3000000, "half": 2},
         "emphasized": ["sck_hz"],
-        "contains": ["if (reset) begin", "wire spi_reset = 1'b0;", "assign sck   = !level;"]
+        "contains": ["if (reset) begin", "wire spi_reset = 1'b0;", "assign sck   = !level;"],
+        "module_name": "spi_5mhz_mode3"
       }
+    },
+    {
+      "name": "SCK as a parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"sck_by": "parameter"},
+      "expect": {
+        "file": "spi.sv",
+        "module_name": "spi_mode0",
+        "results": {},
+        "contains": [
+          "parameter integer HALF  // required, 1 or more: clk cycles per half of SCK",
+          "// - SCK is the clock / (2 * HALF): each half period is HALF clk cycles.",
+          "localparam W = HALF > 1 ? $clog2(HALF) : 1;",
+          "    .HALF(6)"
+        ],
+        "lacks": ["clk,  // 12 MHz"]
+      }
+    },
+    {
+      "name": "SCK as a parameter, 16 bits, mode 3, LSB first",
+      "board": "icesugar-1-5",
+      "parameters": {"sck_by": "parameter", "bits": 16, "mode": "mode3", "order": "lsb_first"},
+      "expect": {"file": "spi.sv", "module_name": "spi_mode3_16bit_lsb"}
     }
   ]
 }

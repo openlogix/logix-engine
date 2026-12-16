@@ -8,10 +8,19 @@
         "results": {"cycles": 104, "baud": 115384.6, "error": 0.16},
         "emphasized": [],
         "file": "uart.v",
+        "module_name": "uart_115200",
         "contains": [
+          "// - That makes 115384.6 baud, 0.16% fast.",
+          "// - tx_valid sends tx_data in a cycle when tx_ready is 1.",
+          "// - tx_ready is 0 while a byte is sent, and tx_valid is ignored then.",
+          "// - rx_valid is 1 for a cycle when rx_data gets a byte: take it then.",
+          "// - While reset is 1, it stops, and a byte being sent or received is lost.",
+          "// - Reset sets rx_data to 0.",
+          "reg [6:0] rx_wait = 7'd0;  // Cycles to the next bit's middle",
           "if (reset) begin",
           "wire uart_reset = 1'b0;",
-          "localparam integer CYCLES = 104;",
+          "reg [6:0] tx_cycle = 7'd0;  // Cycles into the bit being sent",
+          "// {} joins bits: the stop bit, the byte, then the start bit at bit 0.",
           ".tx      (uart_tx)",
           ".rx      (uart_rx)",
           "tx_bits  <= {1'b1, tx_data, 1'b0};"
@@ -26,7 +35,7 @@
       "expect": {
         "results": {"cycles": 9, "error": 2.56},
         "emphasized": ["baud", "error"],
-        "contains": ["// Warning: The baud rate is"]
+        "contains": ["// - Warning: it's 2.56% off, and more than 2% may lose bytes."]
       }
     },
     {
@@ -34,7 +43,7 @@
       "board": "icesugar-1-5",
       "parameters": {"baud": 3000000},
       "expect": {
-        "error": "The clock must be at least 8 times the baud rate: 12 MHz can't make 3000000 baud."
+        "error": "A 12 MHz clock can't make 3000000 baud. The clock must be at least 8 times the baud rate."
       }
     },
     {
@@ -43,6 +52,7 @@
       "parameters": {"parts": "tx", "fifo": "depth16", "module_name": "uart_log"},
       "expect": {
         "file": "uart_log.v",
+        "module_name": "uart_tx_115200_fifo16",
         "contains": ["module uart_log_fifo (", "uart_log_fifo tx_fifo ("],
         "lacks": ["rx_data", "uart_rx"]
       }
@@ -52,7 +62,16 @@
       "board": "icesugar-1-5",
       "parameters": {"parts": "rx", "fifo": "depth64"},
       "expect": {
-        "contains": ["uart_fifo rx_fifo (", "rx_lost <= rx_got && rx_full;", "mem[0:63]"],
+        "contains": [
+          "uart_fifo rx_fifo (",
+          "// - rx_read takes it, and the next byte shows right after.",
+          "// - A byte that comes while the FIFO is full is lost: rx_lost is 1 for a cycle.",
+          "// - Reset empties the FIFO.",
+          "rx_lost  <= rx_got && rx_full;",
+          "mem[0:63]",
+          "count > {6'd0, read_valid} && !reset;",
+          "// The data bits read, each in at bit 7"
+        ],
         "lacks": ["tx_data"]
       }
     },
@@ -72,7 +91,39 @@
       "name": "Artix-7 at 100 MHz",
       "board": "arty-a7-35t",
       "parameters": {"baud": 9600},
-      "expect": {"results": {"cycles": 10417}}
+      "expect": {
+        "results": {"cycles": 10417, "error": 0},
+        "module_name": "uart_9600",
+        "contains": ["// - That makes 9599.7 baud, less than 0.01% off."],
+        "lacks": ["-0%"]
+      }
+    },
+    {
+      "name": "Baud rate Parameter: one module, CYCLES set where it's instantiated",
+      "board": "icesugar-1-5",
+      "parameters": {"baud_by": "parameter"},
+      "expect": {
+        "file": "uart.sv",
+        "module_name": "uart",
+        "contains": [
+          "// UART: a transmitter and a receiver at the clock / CYCLES baud, 8N1.",
+          "// - CYCLES (8 or more) has no default: set it where you instantiate it.",
+          "parameter integer CYCLES  // required, 8 or more: clk cycles per bit",
+          "localparam W = $clog2(CYCLES);",
+          "    .CYCLES(104)"
+        ],
+        "lacks": ["115384.6", "clk,  // 12 MHz"]
+      }
+    },
+    {
+      "name": "Baud rate Parameter, receiver with a FIFO",
+      "board": "icesugar-1-5",
+      "parameters": {"baud_by": "parameter", "parts": "rx", "fifo": "depth16"},
+      "expect": {
+        "file": "uart.sv",
+        "module_name": "uart_rx_fifo16",
+        "contains": ["module uart_fifo ("]
+      }
     }
   ]
 }

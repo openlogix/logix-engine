@@ -46,6 +46,12 @@ function bitsFor(n) {
 // [W-1:0], or nothing for one bit.
 function range(width) { return width > 1 ? "[" + (width - 1) + ":0] " : ""; }
 
+// The description above the module (docs/wizards.md): `first` says what
+// it is and does, then one line per point, never wrapped.
+function describe(first, points) {
+  return ["// " + first].concat(points.map(function (p) { return "// - " + p; }));
+}
+
 // Comment lines at `ind`: each of `parts` starts a line, and one too long
 // wraps at a space.
 function comment(ind, parts) {
@@ -116,7 +122,7 @@ function wiring(name, list, clock, fixed) {
     if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
     var net = name + "_" + port;
     decls.push("wire " + range(p[2]) + net +
-      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+      (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
   return instantiation(decls, name, conns);
@@ -232,30 +238,55 @@ function run(params, context) {
   var beat = params.style === "beat";
   // A period is 16 slices: blink lights the first 8, beat slices 0 and 2.
   var divide = Math.round(clockHz / (params.rate_hz * 16));
-  if (divide < 1) return { error: "The rate is too high for the clock." };
-  if (divide > 4294967296) return { error: "The rate is too low for the clock." };
+  if (divide < 1) {
+    return {
+      error: "The rate is too high for a " + fmt(params.clock_mhz, 6) + " MHz clock. The most it can make is " +
+        fmt(clockHz / 16, 3) + " Hz. Lower the rate."
+    };
+  }
+  if (divide > 4294967296) {
+    return {
+      error: "The rate is too low for a " + fmt(params.clock_mhz, 6) + " MHz clock. The least it can make is " +
+        fmt(clockHz / 16 / 4294967296, 3) + " Hz. Raise the rate."
+    };
+  }
   var actual = clockHz / (divide * 16);
   var error = Math.abs(actual - params.rate_hz) / params.rate_hz * 100;
   var low = params.active === "low";
   var cw = bitsFor(divide - 1);
-  var L = comment("", [
-    "Heartbeat LED: " + (beat ? "two short flashes, like a heartbeat," : "a blink, on half the time,") +
-      " " + fmt(actual, 3) + " times a second, from a " + fmt(params.clock_mhz, 6) + " MHz clock.",
-    "While it beats, the design is loaded and its clock runs."
+  var rate = fmt(actual, 3);
+  // What it does, then what reset does, in short lines (docs/wizards.md).
+  var L = describe("Heartbeat LED: " + (beat ? "beats " : "blinks ") +
+    (rate === "1" ? "once" : rate + " times") + " a second on a " + fmt(params.clock_mhz, 6) + " MHz clock.", [
+    beat ? "Each beat is two short flashes, like a heartbeat." : "Each blink lights the LED half the time.",
+    "While it " + (beat ? "beats" : "blinks") + ", the design is loaded and its clock runs.",
+    "led follows the count one clk cycle late, so it comes from a register.",
+    "While reset is 1, it stops with the LED lit, as at its start.",
+    "It starts again when reset goes back to 0."
   ]);
   L.push("module " + name + " (");
   var p = [
     ["input", "wire", 1, "clk", fmt(params.clock_mhz, 6) + " MHz"],
+    ["input", "wire", 1, "reset", "1: stop, back to its start"],
     ["output", "wire", 1, "led", "The LED, lit when " + (low ? "0" : "1")]
   ];
   L = L.concat(ports(p));
   L.push(");");
-  L.push("  // Each period is 16 slices of " + divide + " cycles.");
   if (divide > 1) {
+    L = L.concat(comment("  ", [
+      "Each " + (beat ? "beat" : "blink") + " is 16 slices of " + divide + " cycles.",
+      "count counts the cycles of a slice, 0 to " + (divide - 1) + ", then starts again.",
+      "slice counts the slices, 0 to 15.",
+      "From 15 it goes back to 0 by itself: 16 doesn't fit in 4 bits."
+    ]));
     L.push("  reg " + range(cw) + "count = " + dec(0, cw) + ";");
     L.push("  reg [3:0] slice = 4'd0;");
     L.push("  always @(posedge clk) begin");
-    L.push("    if (count == " + dec(divide - 1, cw) + ") begin");
+    L.push("    if (reset) begin");
+    L.push("      // Reset: back to the start, the LED lit.");
+    L.push("      count <= " + dec(0, cw) + ";");
+    L.push("      slice <= 4'd0;");
+    L.push("    end else if (count == " + dec(divide - 1, cw) + ") begin");
     L.push("      count <= " + dec(0, cw) + ";");
     L.push("      slice <= slice + 4'd1;");
     L.push("    end else begin");
@@ -263,15 +294,31 @@ function run(params, context) {
     L.push("    end");
     L.push("  end");
   } else {
+    L = L.concat(comment("  ", [
+      "Each " + (beat ? "beat" : "blink") + " is 16 cycles.",
+      "slice counts them, 0 to 15.",
+      "From 15 it goes back to 0 by itself: 16 doesn't fit in 4 bits."
+    ]));
     L.push("  reg [3:0] slice = 4'd0;");
-    L.push("  always @(posedge clk) slice <= slice + 4'd1;");
+    L.push("  always @(posedge clk) begin");
+    L.push("    if (reset) slice <= 4'd0;  // Reset: back to the start, the LED lit.");
+    L.push("    else slice <= slice + 4'd1;");
+    L.push("  end");
   }
-  L.push("  wire lit = " + (beat ? "slice == 4'd0 || slice == 4'd2" : "!slice[3]") + ";");
-  L.push("  assign led = " + (low ? "!lit" : "lit") + ";");
+  L = L.concat(comment("  ", [
+    "dark is 1 while the LED is off, so that it starts at 0, lit.",
+    beat ? "The LED is lit in slices 0 and 2, two short flashes." :
+      "The LED is lit in slices 0 to 7, while bit 3 of slice is 0.",
+    "dark follows slice one cycle late, so that led comes from a register."
+  ]));
+  L.push("  reg dark = 1'b0;");
+  L.push("  always @(posedge clk) dark <= " + (beat ? "slice != 4'd0 && slice != 4'd2" : "slice[3]") + ";");
+  L.push("  assign led = " + (low ? "dark" : "!dark") + ";");
   L.push("endmodule");
   return {
     text: verible(L), file: name + ".v",
     instantiation: wiring(name, p),
+    module_name: "heartbeat_" + (beat ? "beat_" : "") + (rate + "hz").replace(".", "_") + (low ? "_low" : ""),
     results: [
       { id: "rate", label: "Rate", value: Math.round(actual * 1000) / 1000, unit: "Hz", emphasize: error > 1 },
       { id: "error", label: "Error", value: Math.round(error * 100) / 100, unit: "%", emphasize: error > 1 }

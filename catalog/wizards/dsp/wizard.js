@@ -1,10 +1,5 @@
 // ---------- Shared by every Wizard's script (each file stands alone) ----------
 
-var FAMILY_NAMES = {
-  ice40: "iCE40", ecp5: "ECP5", gw1n: "GW1N", gw2a: "GW2A", gw5a: "GW5A",
-  artix7: "Artix-7", spartan7: "Spartan-7", zynq7000: "Zynq-7000"
-};
-
 // Generated lines are at most 80 characters, indentation included
 // (docs/wizards.md).
 var WIDTH = 80;
@@ -69,14 +64,13 @@ function comment(ind, parts) {
   return lines;
 }
 
-function pad(s, n) { while (s.length < n) s += " "; return s; }
-
-// The header's last line: the FPGA and the board the code was made for.
-function fpgaLine(context) {
-  var f = context.fpga;
-  return "FPGA: " + f.part_number + " (" + (FAMILY_NAMES[f.family] || f.family) + ")" +
-    (context.board.name ? ", board: " + context.board.name : "") + ".";
+// The description above the module (docs/wizards.md): `first` says what
+// it is and does, then one line per point, never wrapped.
+function describe(first, points) {
+  return ["// " + first].concat(points.map(function (p) { return "// - " + p; }));
 }
+
+function pad(s, n) { while (s.length < n) s += " "; return s; }
 
 // A module's ports, as Verible formats them: direction, kind, width and
 // name in columns, and the comments lined up after the longest line.
@@ -128,7 +122,7 @@ function wiring(name, list, clock, fixed) {
     if (fixed && fixed[port]) { conns.push([port, fixed[port]]); return; }
     var net = name + "_" + port;
     decls.push("wire " + range(p[2]) + net +
-      (/reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
+      (p[0] === "input" && /reset$/.test(port) ? " = 1'b0;  // 1 resets " + name : ";"));
     conns.push([port, net]);
   });
   return instantiation(decls, name, conns);
@@ -250,8 +244,8 @@ function run(params, context) {
   var signed = params.numbers === "signed";
   var mac = hasMac16(context);
   if (mac && (wa > 16 || wb > 16)) {
-    return { error: "The " + context.fpga.part_number + "'s DSP blocks (SB_MAC16) multiply " +
-      "up to 16 by 16 bits: make A and B 16 bits or less." };
+    return { error: "The " + context.fpga.part_number + "'s DSP blocks multiply " +
+      "up to 16 by 16 bits. Make A and B 16 bits or less." };
   }
   var family = context.fpga.family;
   var cell = mac ? "SB_MAC16" : DSP_CELLS[family];
@@ -264,20 +258,27 @@ function run(params, context) {
         "logic, which takes many LUTs.");
   }
   var s = signed ? " signed" : "";
-  var L = comment("", [
-    "Multiplier: P = A * B, " + (signed ? "signed" : "unsigned") + ", " + wa + " by " + wb +
-      " bits. P comes 2 clock cycles after A and B, and a new multiply can start every cycle.",
-    cell ? (mac ? "It's built in an SB_MAC16 DSP block, placed by hand." :
-      "Yosys puts it in the FPGA's DSP blocks (" + cell + "), with its registers.") :
-      "It's built in logic: this FPGA has no DSP blocks the open source tools use.",
-    fpgaLine(context)
-  ]);
+  var L = describe("Multiplier: P = A * B, " + (signed ? "signed" : "unsigned") + ", " + wa + " by " + wb +
+    " bits.", [
+    "P comes 2 clock cycles after A and B.",
+    "A new multiply can start every cycle.",
+    "While reset is 1, and for one cycle after, p is 0, as at power-up."
+  ].concat(cell ? (mac ? [
+    "On this FPGA the build doesn't put a multiply in a DSP block by itself.",
+    "So the code places one."
+  ] : [
+    "The build puts the multiply and its registers in a DSP block of the FPGA."
+  ]) : [
+    "This FPGA has no DSP blocks the open source tools use.",
+    "So the multiply is built in logic."
+  ]));
   L.push("module " + name + " (");
   var p = [
-    ["input", "wire", 1, "clk", ""],
-    ["input", "wire" + s, wa, "a", ""],
-    ["input", "wire" + s, wb, "b", ""],
-    ["output", "wire" + s, wp, "p", ""]
+    ["input", "wire", 1, "clk", "Works at its rising edge"],
+    ["input", "wire", 1, "reset", "1: stop, p back to 0"],
+    ["input", "wire" + s, wa, "a", "The first number"],
+    ["input", "wire" + s, wb, "b", "The second number"],
+    ["output", "wire" + s, wp, "p", "a * b, 2 cycles after them"]
   ];
   L = L.concat(ports(p));
   L.push(");");
@@ -294,9 +295,21 @@ function run(params, context) {
     G.push("  reg" + s + " " + rg(wa) + "ra = " + zero(wa) + ";");
     G.push("  reg" + s + " " + rg(wb) + "rb = " + zero(wb) + ";");
     G.push("  reg" + s + " " + rg(wp) + "rp = " + zero(wp) + ";");
-    G.push("  // Registers before and after the multiply, which the DSP blocks hold.");
+    // One short sentence per line (docs/wizards.md).
+    G = G.concat(comment("  ", [
+      "ra and rb hold a and b, and rp their product.",
+      "They're 0 at the start and while reset is 1.",
+      "At each rising edge of clk, ra and rb take a and b, and rp takes ra * rb.",
+      "So p comes 2 cycles after a and b."
+    ].concat(signed ? ["signed makes * multiply them as signed numbers (two's complement)."] : [])
+      .concat(cell && !mac ? ["The DSP blocks hold these registers."] : [])));
     G.push("  always @(posedge clk) begin");
-    G = G.concat(alignAssignments(["    ra <= a;", "    rb <= b;", "    rp <= ra * rb;"]));
+    G.push("    if (reset) begin");
+    G = G.concat(alignAssignments(["      ra <= " + zero(wa) + ";", "      rb <= " + zero(wb) + ";",
+      "      rp <= " + zero(wp) + ";"]));
+    G.push("    end else begin");
+    G = G.concat(alignAssignments(["      ra <= a;", "      rb <= b;", "      rp <= ra * rb;"]));
+    G.push("    end");
     G.push("  end");
     G.push("  assign p = rp;");
     return G;
@@ -307,20 +320,44 @@ function run(params, context) {
       return signed ? "{{" + (16 - w) + "{" + n + "[" + (w - 1) + "]}}, " + n + "}" :
         "{" + dec(0, 16 - w) + ", " + n + "}";
     };
+    L = L.concat(comment("  ", [
+      "A build defines SYNTHESIZE and uses the DSP block.",
+      "A simulation takes the plain code after `else."
+    ]));
     L.push("`ifdef SYNTHESIZE");
     L.push("  wire [31:0] o;");
     if (wp < 32) L.push("  assign p = o[" + (wp - 1) + ":0];");
     else L.push("  assign p = o;");
     var sg = signed ? "1'b1" : "1'b0";
+    // The product goes through the block's adders, adding 0, to its output
+    // registers, which load 0 at a clock edge: a reset in step with clk
+    // (docs/wizards.md). The block's own resets act at once.
     var prm = [
-      ["A_REG", "1'b1"], ["B_REG", "1'b1"], ["PIPELINE_16x16_MULT_REG2", "1'b1"],
-      ["TOPOUTPUT_SELECT", "2'b11"], ["BOTOUTPUT_SELECT", "2'b11"], ["A_SIGNED", sg],
-      ["B_SIGNED", sg]
+      ["A_REG", "1'b1"], ["B_REG", "1'b1"],
+      ["TOPOUTPUT_SELECT", "2'b01"], ["TOPADDSUB_LOWERINPUT", "2'b10"], ["TOPADDSUB_UPPERINPUT", "1'b1"],
+      ["BOTOUTPUT_SELECT", "2'b01"], ["BOTADDSUB_LOWERINPUT", "2'b10"], ["BOTADDSUB_UPPERINPUT", "1'b1"]
     ];
+    // A_SIGNED and B_SIGNED are 0 unless set.
+    if (signed) prm.push(["A_SIGNED", sg], ["B_SIGNED", sg]);
     var pw = 0;
     prm.forEach(function (x) { pw = Math.max(pw, x[0].length); });
-    L.push("  // A and B are registered in the block, and so is the 32-bit product;");
-    L.push("  // its top and bottom halves go straight to O.");
+    L = L.concat(comment("  ", [
+      "reset_d is reset one cycle late.",
+      "While reset or reset_d is 1, clear is 1."
+    ]));
+    L.push("  reg  reset_d = 1'b0;");
+    L.push("  wire clear = reset || reset_d;");
+    L.push("  always @(posedge clk) reset_d <= reset;");
+    L = L.concat(comment("  ", [
+      "The block keeps a and b in registers, and their product in another.",
+      "That one's 32 bits are o" + (wp < 32 ? ", and p is its low " + wp + " bits." : ", and p."),
+      "While clear is 1, it takes 0 at each rising edge of clk.",
+      "So p is 0 for the cycle after reset too, as in the plain code.",
+      "The a and b registers needn't be cleared then."
+    ].concat(wa < 16 || wb < 16 ? [
+      "a and b are widened to the block's 16 bits.",
+      signed ? "Copies of their sign bit go in front ({n{x}} repeats x n times)." : "0s go in front."
+    ] : [])));
     L.push("  SB_MAC16 #(");
     prm.forEach(function (x, i) {
       L.push("      ." + pad(x[0], pw) + "(" + x[1] + ")" + (i < prm.length - 1 ? "," : ""));
@@ -330,14 +367,13 @@ function run(params, context) {
       ["CLK", "clk"], ["CE", "1'b1"], ["A", ext("a", wa)], ["B", ext("b", wb)], ["C", "16'd0"],
       ["D", "16'd0"], ["AHOLD", "1'b0"], ["BHOLD", "1'b0"], ["CHOLD", "1'b0"], ["DHOLD", "1'b0"],
       ["IRSTTOP", "1'b0"], ["IRSTBOT", "1'b0"], ["ORSTTOP", "1'b0"], ["ORSTBOT", "1'b0"],
-      ["OLOADTOP", "1'b0"], ["OLOADBOT", "1'b0"], ["ADDSUBTOP", "1'b0"], ["ADDSUBBOT", "1'b0"],
+      ["OLOADTOP", "clear"], ["OLOADBOT", "clear"], ["ADDSUBTOP", "1'b0"], ["ADDSUBBOT", "1'b0"],
       ["OHOLDTOP", "1'b0"], ["OHOLDBOT", "1'b0"], ["CI", "1'b0"], ["ACCUMCI", "1'b0"],
       ["SIGNEXTIN", "1'b0"], ["O", "o"], ["CO", ""], ["ACCUMCO", ""], ["SIGNEXTOUT", ""]
     ];
     var cw = 0;
     con.forEach(function (x) { cw = Math.max(cw, x[0].length); });
     con.forEach(function (x, i) {
-      if (x[0] === "C") L.push("      // The adders and accumulators are unused.");
       L.push("      ." + pad(x[0], cw) + "(" + x[1] + ")" + (i < con.length - 1 ? "," : ""));
     });
     L.push("  );");
@@ -352,6 +388,8 @@ function run(params, context) {
   var out = {
     text: verible(L), file: name + ".v",
     instantiation: wiring(name, p),
+    // The name suggested says its sizes: multiplier_16x16_signed.
+    module_name: "multiplier_" + wa + "x" + wb + (signed ? "_signed" : ""),
     results: [
       { id: "product_bits", label: "Product", value: wp, unit: "bits" },
       { id: "latency", label: "Latency", value: 2, unit: "cycles" },

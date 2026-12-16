@@ -27,11 +27,22 @@
           "wire pll_lock;",
           ".LOCK           (pll_lock)",
           "always @(posedge clk_out or negedge pll_lock) begin",
-          "if (!pll_lock) lock_sync <= 2'b00;",
+          "if (!pll_lock) lock_sync <= 2'd0;",
           "else lock_sync <= {lock_sync[0], 1'b1};",
-          "assign locked = lock_sync[1];"
+          "assign locked = lock_sync[1];",
+          "// - Logic on clk_out can use !locked as its reset.",
+          "    output wire locked    // 1 once clk_out is steady",
+          "  // It goes to 1 two cycles of clk_out after the PLL locks."
         ],
-        "lacks": ["Default parameters", "FEEDBACK_PATH"]
+        "module_name": "pll_48mhz",
+        "lacks": [
+          "Default parameters",
+          "FEEDBACK_PATH",
+          "The board is",
+          "The FPGA is",
+          "DIVF + 1",
+          "iCESugar"
+        ]
       }
     },
     {
@@ -138,7 +149,7 @@
       "name": "iCE40, an output out of the PLL's range: the closest, with a warning",
       "board": "icesugar-1-5",
       "parameters": {"output_mhz": 300},
-      "expect": {"contains": ["// Warning: The output"]}
+      "expect": {"contains": ["// - Warning: the output is outside"]}
     },
     {
       "name": "iCE40 LP384, no PLL",

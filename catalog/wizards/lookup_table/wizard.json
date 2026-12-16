@@ -1,0 +1,98 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Lookup Table Wizard",
+  "description": "Makes a table that gives a function of its input, such as gamma correction for an LED's brightness or a sine, worked out when the code is made.",
+  "group": "math",
+  "api": 1,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "gamma_8bit",
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as gamma_8bit or sine_8_to_12."
+    },
+    {
+      "id": "function",
+      "label": "Function",
+      "type": "choice",
+      "default": "gamma",
+      "choices": [
+        {
+          "value": "gamma",
+          "label": "Gamma",
+          "help": "x to the power of an exponent, scaled: makes a brightness that rises evenly look even to the eye."
+        },
+        {"value": "sine", "label": "Sine", "help": "One period of a sine over every value of x."},
+        {
+          "value": "cosine",
+          "label": "Cosine",
+          "help": "One period of a cosine over every value of x."
+        },
+        {"value": "log", "label": "Log", "help": "A logarithm, scaled: rises fast, then slowly."},
+        {
+          "value": "exp",
+          "label": "Exp",
+          "help": "An exponential, scaled, the inverse of Log: rises slowly, then fast."
+        }
+      ]
+    },
+    {
+      "id": "gamma",
+      "label": "Exponent",
+      "type": "number",
+      "min": 0.1,
+      "max": 10,
+      "default": 2.2,
+      "shown_when": {"function": ["gamma"]},
+      "help": "2.2 suits most LEDs and screens; 1 gives a straight line."
+    },
+    {
+      "id": "input_bits",
+      "label": "Input",
+      "type": "number",
+      "unit": "bits",
+      "min": 2,
+      "max": 10,
+      "default": 8,
+      "help": "The bits of x: the table has a value for each of its 2^bits values."
+    },
+    {
+      "id": "output_bits",
+      "label": "Output",
+      "type": "number",
+      "unit": "bits",
+      "min": 2,
+      "max": 16,
+      "default": 8,
+      "help": "The bits of y. More bits keep small values apart, such as a gamma curve's dim end."
+    },
+    {
+      "id": "output",
+      "label": "Numbers",
+      "type": "choice",
+      "default": "unsigned",
+      "shown_when": {"function": ["sine", "cosine"]},
+      "choices": [
+        {
+          "value": "unsigned",
+          "label": "Unsigned",
+          "help": "0 and up, with the middle of the range at 0 of the sine."
+        },
+        {"value": "signed", "label": "Signed", "help": "Negative and positive, 0 at 0 of the sine."}
+      ]
+    }
+  ],
+  "summary": ["{function}", "exponent {gamma}", "{input_bits} → {output_bits}", "{output}"],
+  "ai_hints": [
+    "Prefer it to computing a curve in logic: the table is worked out once, when it's made.",
+    "y follows x one clock cycle later: delay other signals that go with x by one cycle.",
+    "Gamma maps the first few values of x to 0: more output bits keep the dim end smooth.",
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
+  ]
+}

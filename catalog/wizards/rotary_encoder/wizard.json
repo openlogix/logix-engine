@@ -50,6 +50,7 @@
       "help": "Swap A and B, if turning clockwise counts down."
     }
   ],
+  "summary": ["Changes {steps_per_detent}", "Count {count_bits} bits"],
   "ai_hints": [
     "For mechanical or optical quadrature encoders; no debounce is needed on A and B.",
     "Mechanical encoders need pull-ups on A and B: on the module, or the FPGA's own.",

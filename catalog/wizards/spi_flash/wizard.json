@@ -15,7 +15,7 @@
       "label": "Module name",
       "type": "net",
       "default": "spi_flash",
-      "help": "The module's name, and its file's (spi_flash.v)."
+      "help": "The module's name, and its file's. The Wizard suggests one that says SCK's frequency, such as spi_flash_6mhz."
     },
     {
       "id": "clock_mhz",
@@ -53,7 +53,12 @@
       "help": "What one erase sets to 1s."
     }
   ],
+  "summary": ["{clock_mhz} → {sck_hz}", "{erase_size}"],
   "ai_hints": [
+    "When ready is 1, pulse start with op, address and length.",
+    "A read gives length bytes on rd_data, each with a pulse on rd_valid.",
+    "A program takes wr_data at start, then the next byte after each wr_taken pulse.",
+    "Reset stops an op at once: a program or an erase may be left half done.",
     "Program and erase only from the Free from address on: the FPGA's design is before it.",
     "Erase before programming: programming only turns 1s into 0s.",
     "A program op stays in one 256-byte page; ready waits for the flash to finish.",

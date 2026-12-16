@@ -1,0 +1,51 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: a power-on reset of 16 cycles",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "results": {"cycles": 16},
+        "file": "reset_gen.v",
+        "module_name": "reset_gen_16",
+        "contains": [
+          "output reg  reset = 1'b0",
+          "reg [4:0] count = 5'd0;",
+          "always @(posedge clk) begin",
+          "if (count != 5'd16) count <= count + 5'd1;",
+          "reset <= count != 5'd16;"
+        ],
+        "lacks": ["reset_in", "input  wire reset"]
+      }
+    },
+    {
+      "name": "1000 cycles, on the Arty S7",
+      "board": "arty-s7-25",
+      "parameters": {"period": 1000},
+      "expect": {
+        "results": {"cycles": 1000},
+        "module_name": "reset_gen_1000",
+        "contains": [
+          "reg [9:0] count = 10'd0;",
+          "if (count != 10'd1000) count <= count + 10'd1;",
+          "reset <= count != 10'd1000;"
+        ],
+        "lacks": ["reset_in"]
+      }
+    },
+    {
+      "name": "One cycle, the shortest",
+      "board": "icesugar-1-5",
+      "parameters": {"period": 1},
+      "expect": {"contains": ["reg count = 1'd0;", "reset <= count != 1'd1;"]}
+    },
+    {
+      "name": "Too long a period",
+      "board": "icesugar-1-5",
+      "parameters": {"period": 100000001},
+      "expect": {
+        "error": "The reset lasts 1 to 100000000 cycles of the clock. Choose a whole number of clocks for the period in that range."
+      }
+    }
+  ]
+}

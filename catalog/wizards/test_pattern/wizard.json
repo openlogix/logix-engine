@@ -1,7 +1,7 @@
 {
   "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
   "name": "Test Pattern Wizard",
-  "description": "Makes a pattern of values, pseudo-random or counting, and checks that the values it gets follow it, such as to test a link or a memory.",
+  "description": "Makes a pattern of values, pseudo-random or counting, and checks that the values it gets follow it.",
   "group": "debug",
   "api": 1,
   "context": 1,
@@ -14,8 +14,8 @@
       "id": "module_name",
       "label": "Module name",
       "type": "net",
-      "default": "test_pattern",
-      "help": "The module's name, and its file's (test_pattern.v)."
+      "default": "test_lfsr_8bit",
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as test_lfsr_8bit or test_count_16bit_check."
     },
     {
       "id": "bits",
@@ -64,7 +64,9 @@
       ]
     }
   ],
+  "summary": ["{bits} bits", "{pattern}", "{parts}"],
   "ai_hints": [
+    "Use it to test a link, a FIFO or a memory.",
     "Send pattern through what's tested; feed what comes out to check_data with check_valid.",
     "The checker follows the values it gets, so it needs no start signal or common start.",
     "A generator and a checker made with the same bits and pattern work together.",
