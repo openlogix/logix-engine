@@ -51,6 +51,11 @@ pub struct DevicePort {
     #[serde(skip)]
     #[schemars(skip)]
     pub location: Option<PortLocation>,
+    /// Its USB device's name for people, from the system's serial port
+    /// list, such as "USB Serial (1a86:7523)" (usb_ports). Not in results.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub device_name: String,
 }
 
 /// Where a serial port's USB device is plugged in, as the system's serial
@@ -143,39 +148,40 @@ pub fn usb_ports() -> Vec<(DeviceKey, DevicePort)> {
     ports
         .into_iter()
         .filter_map(|p| match p.port_type {
-            serialport::SerialPortType::UsbPort(u) => Some((
-                DeviceKey {
-                    vid: u.vid,
-                    pid: u.pid,
-                    serial_number: u.serial_number,
-                },
-                DevicePort {
-                    port: macos_callout(p.port_name),
-                    interface: control_interface(
-                        &cdc,
-                        u.vid,
-                        u.pid,
-                        u.location
-                            .as_ref()
-                            .map(|l| (l.bus_id().parse().ok(), l.port_chain())),
-                        u.interface,
-                    ),
-                    role: None,
-                    location: u.location.as_ref().map(|l| PortLocation {
-                        bus: l.bus_id().parse().ok(),
-                        ports: l.port_chain().to_vec(),
-                    }),
-                    description: port_description(
-                        None,
-                        &crate::devices::label(
-                            u.manufacturer.as_deref(),
-                            u.product.as_deref(),
-                            &format!("{:04x}", u.vid),
-                            &format!("{:04x}", u.pid),
+            serialport::SerialPortType::UsbPort(u) => {
+                let name = crate::devices::label(
+                    u.manufacturer.as_deref(),
+                    u.product.as_deref(),
+                    &format!("{:04x}", u.vid),
+                    &format!("{:04x}", u.pid),
+                );
+                Some((
+                    DeviceKey {
+                        vid: u.vid,
+                        pid: u.pid,
+                        serial_number: u.serial_number,
+                    },
+                    DevicePort {
+                        port: macos_callout(p.port_name),
+                        interface: control_interface(
+                            &cdc,
+                            u.vid,
+                            u.pid,
+                            u.location
+                                .as_ref()
+                                .map(|l| (l.bus_id().parse().ok(), l.port_chain())),
+                            u.interface,
                         ),
-                    ),
-                },
-            )),
+                        role: None,
+                        location: u.location.as_ref().map(|l| PortLocation {
+                            bus: l.bus_id().parse().ok(),
+                            ports: l.port_chain().to_vec(),
+                        }),
+                        description: port_description(None, &name),
+                        device_name: name,
+                    },
+                ))
+            }
             _ => None,
         })
         .collect()
@@ -358,6 +364,10 @@ pub struct OtherSerialPort {
     /// The USB interface it's on, when the system says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interface: Option<u8>,
+    /// Its USB device's name for people, as the system's serial port list
+    /// gives it, such as "USB Serial (1a86:7523)": what a menu of ports
+    /// shows for it.
+    pub device_name: String,
     /// The port for people, in a phrase: "A serial port of <the device>",
     /// such as "A serial port of USB Serial (1a86:7523)".
     pub description: String,
@@ -378,6 +388,7 @@ pub fn other_ports(
             pid: format!("{:04x}", k.pid),
             serial_number: k.serial_number.clone(),
             interface: p.interface,
+            device_name: p.device_name.clone(),
             description: p.description.clone(),
         })
         .collect();
@@ -1110,6 +1121,7 @@ mod tests {
             role: None,
             description: String::new(),
             location: None,
+            device_name: String::new(),
         }
     }
 
@@ -1351,6 +1363,7 @@ mod tests {
     fn ports_no_device_took_are_the_other_ports() {
         let mut adapter = port("/dev/ttyUSB3", Some(0));
         adapter.description = "A serial port of USB Serial (1a86:7523)".into();
+        adapter.device_name = "USB Serial (1a86:7523)".into();
         let ports = vec![
             (
                 key(0x0403, 0x6010, Some("A1")),
@@ -1367,6 +1380,7 @@ mod tests {
                 pid: "7523".into(),
                 serial_number: None,
                 interface: Some(0),
+                device_name: "USB Serial (1a86:7523)".into(),
                 description: "A serial port of USB Serial (1a86:7523)".into(),
             }]
         );

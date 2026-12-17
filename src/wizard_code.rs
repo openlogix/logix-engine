@@ -176,6 +176,12 @@ pub struct WizardCode {
     #[serde(skip)]
     #[schemars(skip)]
     pub made: String,
+    /// The block's code without its marks: the lines between the values
+    /// and the end line, so the module and its own comments (what it does
+    /// and how to use it), for a host to show. When its values can't be
+    /// read, the lines after the comments that open the block; empty
+    /// without an end line.
+    pub module_text: String,
 }
 
 /// Every Wizard's code in `text`, in order.
@@ -202,6 +208,7 @@ pub fn find(text: &str) -> Vec<WizardCode> {
             edited: false,
             problem: None,
             made: String::new(),
+            module_text: String::new(),
         };
         // The end line: the first one after the begin line, unless another
         // begin line comes first.
@@ -242,7 +249,17 @@ pub fn find(text: &str) -> Vec<WizardCode> {
             }
             Err(e) => block.problem = Some(format!("This Wizard code's values can't be read: {e}")),
         }
+        let code_start = if block.problem.is_some() {
+            // Values it can't read: every comment line that opens the block.
+            lines[i + 1..end]
+                .iter()
+                .position(|l| !l.trim_start().starts_with("//"))
+                .unwrap_or(end - i - 1)
+        } else {
+            code_start
+        };
         let code = &lines[i + 1 + code_start..end];
+        block.module_text = code.join("\n");
         let sum = END
             .captures(lines[end])
             .unwrap()
@@ -328,6 +345,24 @@ mod tests {
         assert_eq!((b.first_line, b.last_line), (2, 14));
         assert!(!b.edited);
         assert_eq!(b.problem, None);
+    }
+
+    #[test]
+    fn module_text_is_the_code_without_its_marks() {
+        let code = "// What it does.\nmodule m;\nendmodule";
+        let found = find(&format!("{}\n", block(code)));
+        assert_eq!(found[0].module_text, code);
+        // Values it can't read: the comments that open the block go too.
+        let broken =
+            format!("{BEGIN_LINE}\n// {{ not json\nmodule m;\nendmodule\n{END_LINE} ----\n");
+        let found = find(&broken);
+        assert!(found[0].problem.is_some());
+        assert_eq!(found[0].module_text, "module m;\nendmodule");
+        // No end line: nothing.
+        assert_eq!(
+            find(&format!("{BEGIN_LINE}\nmodule m;\n"))[0].module_text,
+            ""
+        );
     }
 
     #[test]

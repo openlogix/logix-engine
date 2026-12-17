@@ -420,13 +420,7 @@ pub async fn diagram_with(
             "The {} package has no {ELKJS} ({ELK_BUNDLE}), which draws diagrams.",
             crate::packages::CORE
         ))
-        .with_action(
-            crate::errors::ActionCode::DownloadPackages,
-            format!(
-                "Download the {} package again, which may be damaged.",
-                crate::packages::CORE
-            ),
-        ));
+        .with_damaged_package(crate::packages::CORE));
     }
 
     phases.start("Reading the design");

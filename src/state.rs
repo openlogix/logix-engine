@@ -159,10 +159,7 @@ impl EngineState {
         crate::catalog::load(&folder, &spec.version, false).map_err(|e| {
             crate::packages::mark_damaged(&folder);
             crate::errors::ToolError::setup(format!("Can't read the board catalog: {e}"))
-                .with_action(
-                    crate::errors::ActionCode::DownloadPackages,
-                    format!("Download the {CATALOG} package again, which may be damaged."),
-                )
+                .with_damaged_package(CATALOG)
         })
     }
 }

@@ -636,6 +636,11 @@ pub struct Output {
     /// it until people type a name of their own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub module_name: Option<String>,
+    /// The code without its marks (text without the begin line, the
+    /// values and the end line): the module and its own comments, for a
+    /// host to show.
+    #[serde(default)]
+    pub module_text: String,
 }
 
 /// One thing a Wizard worked out.
@@ -698,6 +703,7 @@ pub fn run(
                 results: Vec::new(),
                 warnings: Vec::new(),
                 module_name: None,
+                module_text: text.trim_end_matches(['\n', '\r']).to_string(),
             });
         }
         Source::Script { name, code } => (name, code),
@@ -736,6 +742,7 @@ pub fn run(
     })?;
     Ok(Output {
         text: crate::wizard_code::wrap(wizard, &parameters, &out.text),
+        module_text: out.text.trim_end_matches(['\n', '\r']).to_string(),
         ..out
     })
 }
@@ -1199,6 +1206,10 @@ pub(crate) mod tests {
         let order: Vec<&str> = pll.def.parameters.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, order);
         assert_eq!(b.parameters["output_mhz"], serde_json::json!(48));
+        // The code without its marks, the same as find_wizard_code reads.
+        assert!(out.module_text.contains("SB_PLL40_PAD"));
+        assert!(!out.module_text.contains("Open Logix Wizard"));
+        assert_eq!(b.module_text, out.module_text);
     }
 
     /// The PLL cell is for iCE40 FPGAs only: other boards don't get it,

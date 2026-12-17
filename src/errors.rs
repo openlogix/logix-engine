@@ -170,6 +170,17 @@ impl ToolError {
         self
     }
 
+    /// Marks the error as caused by a damaged package (`name`, such as
+    /// logix-core): the download_packages action, and data.package naming
+    /// it, so a host can name the package without reading the text.
+    pub fn with_damaged_package(self, name: &str) -> Self {
+        self.with_action(
+            ActionCode::DownloadPackages,
+            format!("Download the {name} package again, which may be damaged."),
+        )
+        .with_data("package", name)
+    }
+
     pub fn with_details(mut self, details: impl Into<String>) -> Self {
         self.details = crate::text::to_multiline_text(&details.into());
         self
@@ -254,5 +265,13 @@ mod tests {
     fn details_are_normalized_to_multiline_text() {
         let err = ToolError::engine("x").with_details("a\r\nb\x1b[31mc\x1b[0m\n");
         assert_eq!(err.details, "a\nbc");
+    }
+
+    #[test]
+    fn a_damaged_package_is_named_in_data() {
+        let v =
+            serde_json::to_value(ToolError::setup("x").with_damaged_package("logix-core")).unwrap();
+        assert_eq!(v["action"]["code"], "download_packages");
+        assert_eq!(v["data"]["package"], "logix-core");
     }
 }
