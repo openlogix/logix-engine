@@ -1885,6 +1885,93 @@ async fn a_debug_build_of_a_case_statement_has_no_warnings() {
     );
 }
 
+/// An ECP5 PLL as ecppll and the PLL Wizard write it: its loop filter's
+/// settings are attributes, which nextpnr-ecp5 reads.
+const DEBUG_PLL: &str = r#"module main(input CLK, output LED0);
+  wire fast;
+  wire lock;
+  (* FREQUENCY_PIN_CLKI="25" *)
+  (* FREQUENCY_PIN_CLKOP="46.875" *)
+  (* ICP_CURRENT="12" *) (* LPF_RESISTOR="8" *) (* MFG_ENABLE_FILTEROPAMP="1" *) (* MFG_GMCREF_SEL="2" *)
+  EHXPLLL #(
+    .CLKI_DIV(8), .CLKOP_ENABLE("ENABLED"), .CLKOP_DIV(13), .CLKOP_CPHASE(6),
+    .CLKOP_FPHASE(0), .FEEDBK_PATH("CLKOP"), .CLKFB_DIV(15)
+  ) pll_i (.RST(1'b0), .STDBY(1'b0), .CLKI(CLK), .CLKOP(fast), .CLKFB(fast),
+           .PHASESEL0(1'b0), .PHASESEL1(1'b0), .PHASEDIR(1'b1), .PHASESTEP(1'b1),
+           .PHASELOADREG(1'b1), .PLLWAKESYNC(1'b0), .ENCLKOP(1'b0), .LOCK(lock));
+  reg [23:0] cnt = 0;
+  always @(posedge fast) cnt <= cnt + 1;
+  assign LED0 = lock & cnt[23];
+endmodule
+"#;
+
+/// The attributes of the netlist's one EHXPLLL.
+fn pll_attributes(netlist: &Path) -> serde_json::Map<String, Value> {
+    let json: Value = serde_json::from_str(&std::fs::read_to_string(netlist).unwrap()).unwrap();
+    let plls: Vec<&Value> = json["modules"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|m| m["cells"].as_object().into_iter().flat_map(|c| c.values()))
+        .filter(|c| c["type"] == "EHXPLLL")
+        .collect();
+    assert_eq!(plls.len(), 1, "one EHXPLLL in {}", netlist.display());
+    plls[0]["attributes"].as_object().unwrap().clone()
+}
+
+/// A debug build keeps the design's attributes: an ECP5 PLL without its loop
+/// filter's settings doesn't lock (found on an iCESugar-Pro, 2026-12-16), and
+/// `src` makes later warnings name the user's files.
+#[tokio::test]
+async fn a_debug_build_keeps_the_designs_attributes() {
+    let state = engine().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = dunce::canonicalize(tmp.path()).unwrap();
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/designs/blinky-ecp5");
+    std::fs::copy(from.join("main.lpf"), src.join("main.lpf")).unwrap();
+    std::fs::write(src.join("main.v"), DEBUG_PLL).unwrap();
+    std::fs::write(
+        src.join("debug.toml"),
+        "clock = \"CLK\"\nuplink = { kind = \"uart\", resource = \"uart\", baud = 115200 }\n\n[[watch]]\nnet = \"main.cnt\"\n",
+    )
+    .unwrap();
+    let request = |folder: &str, debug: bool| {
+        let mut v = json!({
+            "board": "icesugar-pro",
+            "constraint_file": "main.lpf",
+            "build_folder": src.join(folder),
+        });
+        if debug {
+            v["debug_file"] = json!("debug.toml");
+        }
+        v
+    };
+    build_it(&state, &src, request("_build", false))
+        .await
+        .unwrap_or_else(|e| panic!("the build failed: {e:?}"));
+    let out = build_it(&state, &src, request("_build_debug", true))
+        .await
+        .unwrap_or_else(|e| panic!("the debug build failed: {e:?}"));
+    assert!(out.debug.is_some());
+
+    let plain = pll_attributes(&src.join("_build/hardware.json"));
+    let debug = pll_attributes(&src.join("_build_debug/hardware.json"));
+    for name in [
+        "ICP_CURRENT",
+        "LPF_RESISTOR",
+        "MFG_ENABLE_FILTEROPAMP",
+        "MFG_GMCREF_SEL",
+        "FREQUENCY_PIN_CLKI",
+        "FREQUENCY_PIN_CLKOP",
+    ] {
+        assert!(plain.contains_key(name), "{name} in {plain:?}");
+        assert_eq!(debug.get(name), plain.get(name), "{name} in {debug:?}");
+    }
+    let design =
+        std::fs::read_to_string(src.join("_build_debug/debug_src/design_debug.il")).unwrap();
+    assert!(design.contains("attribute \\src \"main.v:"), "{design}");
+}
+
 /// A design whose logic runs on an internal clock, half the board's.
 const HALF_CLOCK: &str = r#"module main(input CLK, output LED0, output LED1);
   reg half = 0;
