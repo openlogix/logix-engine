@@ -83,6 +83,8 @@
           "parameter integer SCK_HZ  // required",
           "localparam integer HALF = (CLOCK_HZ + 2 * SCK_HZ - 1) / (2 * SCK_HZ);",
           "localparam integer WAKE = (CLOCK_HZ + 19999) / 20000;",
+          "localparam integer SETTLE = (CLOCK_HZ + 9) / 10;",
+          "timer != SETTLE[WW-1:0]",
           "if (count != LAST[W-1:0]) begin",
           "timer != WAKE[WW-1:0]",
           "// - CLOCK_HZ, the clock in Hz, has no default: the instantiation sets it.",

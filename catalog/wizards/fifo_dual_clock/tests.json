@@ -6,11 +6,11 @@
       "parameters": {},
       "expect": {
         "results": {"bits": 128},
-        "file": "async_fifo.v",
+        "file": "fifo_dual_clock.v",
         "contains": [
           "if (write_reset) begin",
           "if (read_reset) begin",
-          "wire async_fifo_write_reset = 1'b0;",
+          "wire fifo_dual_clock_write_reset = 1'b0;",
           "reg [4:0] write_gray = 5'd0;",
           "// The write side's copy of read_gray, through two flip-flops on write_clk.",
           "// - A write while full is ignored, and so is a read while empty.",
@@ -19,12 +19,12 @@
           "// In Gray code, that's the top two bits inverted and the others equal.",
           "input  wire       write_clk,         // The write side's clock",
           "full <= write_gray_next == {~read_gray_w1[4:3], read_gray_w1[2:0]};",
-          ".read_clk   (async_fifo_read_clk)",
+          ".read_clk   (fifo_dual_clock_read_clk)",
           "wire put = write && !full && !write_reset;",
           "wire take = read && read_valid && !read_reset;",
           "// While full, write is ignored, even when a read makes room in that cycle."
         ],
-        "module_name": "async_fifo_8x16"
+        "module_name": "fifo_dual_clock_8x16"
       }
     },
     {
@@ -32,8 +32,11 @@
       "board": "icesugar-pro",
       "parameters": {"depth": 4, "width": 12},
       "expect": {
-        "contains": ["{~read_gray_w1[2:1], read_gray_w1[0]}", ".read_clk   (async_fifo_read_clk)"],
-        "module_name": "async_fifo_12x4"
+        "contains": [
+          "{~read_gray_w1[2:1], read_gray_w1[0]}",
+          ".read_clk   (fifo_dual_clock_read_clk)"
+        ],
+        "module_name": "fifo_dual_clock_12x4"
       }
     },
     {
@@ -55,10 +58,10 @@
       "board": "icesugar-1-5",
       "parameters": {"width_mode": "optional", "depth_mode": "required"},
       "expect": {
-        "file": "async_fifo.sv",
-        "module_name": "async_fifo",
+        "file": "fifo_dual_clock.sv",
+        "module_name": "fifo_dual_clock",
         "contains": [
-          "module async_fifo #(",
+          "module fifo_dual_clock #(",
           "parameter integer WIDTH = 8,  // 1 or more",
           "parameter integer DEPTH,  // required, a power of 2, 4 or more",
           "localparam integer PW = AW + 1  // a position's width",
@@ -76,8 +79,8 @@
       "parameters": {"depth_mode": "optional", "depth": 64},
       "expect": {
         "results": {"bits": 512},
-        "file": "async_fifo.sv",
-        "module_name": "async_fifo",
+        "file": "fifo_dual_clock.sv",
+        "module_name": "fifo_dual_clock",
         "contains": [
           "parameter integer DEPTH = 64,  // a power of 2, 4 or more",
           "reg [7:0] mem[0:DEPTH-1];"
