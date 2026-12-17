@@ -9311,7 +9311,7 @@
   },
   {
     "name": "list_nets",
-    "description": "Lists the nets of a design that a debug file can watch or drive: each named net of the top module after the design is read and flattened, with its path as debug files name it (from the top module, such as top.u_counter.count), its width in bits, its kind (input, output or inout for the top module's ports, internal otherwise), whether a debug file can watch it and drive it, and why_not, the reason when it can't do both (a port of the top module can be watched but not driven; a net wired to a cell port only the FPGA's pin may take, such as the iCE40 UltraPlus RGB LED driver's outputs, can be neither, and so can one word of an array, such as top.mem[3], which debug files can't name yet). With constraint_file, a one-bit port also gets its pin, and clock_mhz when that pin is the board's clock. It also gives board_pins, every pin of the board's FPGA, for a host's pin menus: those on a header or PMOD first, with their position, then those no resource names, then the others; each with the resources on it and the design's port on it (with constraint_file). A test point takes any free pin, one on a header or PMOD being the easiest to reach. For a host's debug settings it also gives clock_candidates (the one-bit nets a debug file's clock may name, in the order to offer them: the top module's inputs first, then nets named like a clock, then the others; each with clock, its name as debug files write it, and clock_mhz on a board clock), clock_name on each one-bit net, uarts (the board's UART resources and their pins, the first being the debugger's default), default_baud and suggested_bauds. It only reads and elaborates the design (no synthesis), so it is quick. The board is needed for its FPGA's cell library.",
+    "description": "Lists the nets of a design that a debug file can watch or drive: each named net of the top module after the design is read and flattened, with its path as debug files name it (from the top module, such as top.u_counter.count), its width in bits, its kind (input, output or inout for the top module's ports, internal otherwise), whether a debug file can watch it and drive it, and why_not, the reason when it can't do both (a port of the top module can be watched but not driven; a net wired to a cell port only the FPGA's pin may take, such as the iCE40 UltraPlus RGB LED driver's outputs, can be neither, and so can one word of an array, such as top.mem[3], which debug files can't name yet). With constraint_file, a one-bit port also gets its pin, and clock_mhz when that pin is the board's clock. It also gives board_pins, every pin of the board's FPGA, for a host's pin menus: those on a header or PMOD first, with their position, then those no resource names, then the others; each with the resources on it and the design's port on it (with constraint_file). A test point takes any free pin, one on a header or PMOD being the easiest to reach. For a host's debug settings it also gives clock_candidates (the one-bit nets a debug file's clock may name, in the order to offer them: the clocks of the most register bits first, so the first is the design's main clock, then the top module's inputs, then nets named like a clock, then the others; each with clock, its name as debug files write it, registers, the register bits it clocks, and clock_mhz on a board clock), clock_name on each one-bit net, clocks on each net (the clocks of the registers its value comes from; more than one is a mix of clock domains) and reading_clocks on each net it can drive (the clocks of the registers that read it): the debugger reads and drives nets on its own clock, so a net to watch or drive should be on that clock alone, or none, uarts (the board's UART resources and their pins, the first being the debugger's default), default_baud and suggested_bauds. It only reads and elaborates the design (no synthesis), so it is quick. The board is needed for its FPGA's cell library.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "ListNetsInput",
@@ -9424,7 +9424,7 @@
           }
         },
         "clock_candidates": {
-          "description": "The nets a debug file's clock may name (every one-bit net: a PLL's\noutput is an internal net), in the order to offer them: the top\nmodule's inputs first, then those whose name (its last part) starts\nwith clk or clock, or has it after a dot or an underscore, then the\nothers, each group in nets' order. The first is the one to suggest\nwhen the debug file has no clock.",
+          "description": "The nets a debug file's clock may name (every one-bit net it can\nwatch: a PLL's output is an internal net; a net only an FPGA pin's\ncell may take, such as an iCE40 PLL's input pin, isn't one), in the\norder to offer them: the clocks of the most register bits first\n(registers), then the top module's inputs, then those whose name\n(its last part) starts with clk or clock, or has it after a dot or\nan underscore, then the others, each group in nets' order. The first\nis the one to suggest when the debug file has no clock: the design's\nmain clock.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/ClockCandidate"
@@ -9511,6 +9511,20 @@
                 "string",
                 "null"
               ]
+            },
+            "clocks": {
+              "description": "The clocks of the registers its value comes from: a register's own\nclock, or for a combinational net the clocks of the registers before\nit; more than one is a mix of clock domains. Each clock is named as\na debug file's clock names it, by the clock's source: the net it\nenters on or is made on (a top-level input, or a PLL's output), as\nit is named closest to the top module, through buffers and plain\nassigns. Omitted when it has none, such as a top-level input or a\nconstant. The debugger samples a watched net on its own clock, so a\nnet to watch should have that clock alone, or none.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "reading_clocks": {
+              "description": "For a net it can drive: the clocks of the registers that read it,\ndirectly or through logic, named as in clocks; omitted when none\ndoes. The debugger sets a driven net on its own clock, so a net to\ndrive should be read on that clock alone.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -9595,11 +9609,17 @@
                 "number",
                 "null"
               ]
+            },
+            "registers": {
+              "description": "How many register bits the design clocks with it (with the nets\nthat carry the same clock), 0 for a net that clocks none.",
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": [
             "net",
-            "clock"
+            "clock",
+            "registers"
           ]
         },
         "Uart": {
@@ -10613,7 +10633,7 @@
           "type": "object",
           "properties": {
             "code": {
-              "description": "What the problem is, stable for hosts: file_refused, no_nets,\nclock_missing, clock_not_in_design, clock_not_one_bit,\nclock_not_on_pin, clock_driven, clock_mhz_missing,\nuplink_missing, no_uart, uart_not_on_board, uart_pins_missing,\nuart_pins_same, uart_pin_not_on_board, uart_in_use, baud_invalid,\nbaud_unreachable, clock_mhz_invalid, top_named_pin, net_outside_top,\nnet_not_in_design, net_cannot_watch, net_cannot_drive,\npin_without_port, drive_pin, list_member_not_one_bit,\ntest_point_width, test_point_no_pin, test_point_pin_in_use,\ntest_point_pin_uplink, test_point_pin_taken,\ntest_point_pin_not_on_board or too_many_bits. More may come.",
+              "description": "What the problem is, stable for hosts: file_refused, no_nets,\nclock_missing, clock_not_in_design, clock_not_one_bit,\nclock_not_on_pin, clock_driven, clock_mhz_missing, clock_unreachable,\nuplink_missing, no_uart, uart_not_on_board, uart_pins_missing,\nuart_pins_same, uart_pin_not_on_board, uart_in_use, baud_invalid,\nbaud_unreachable, clock_mhz_invalid, top_named_pin, net_outside_top,\nnet_not_in_design, net_cannot_watch, net_cannot_drive,\nnet_on_other_clock, net_on_mixed_clocks, pin_without_port,\ndrive_pin, list_member_not_one_bit,\ntest_point_width, test_point_no_pin, test_point_pin_in_use,\ntest_point_pin_uplink, test_point_pin_taken,\ntest_point_pin_not_on_board or too_many_bits. More may come.",
               "type": "string"
             },
             "place": {

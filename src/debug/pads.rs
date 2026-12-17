@@ -25,6 +25,11 @@ const PAD_PORTS: &[(&str, &[&str])] = &[
     ("SB_RGB_DRV", &["RGB0", "RGB1", "RGB2"]),
     // A hard wire to SB_RGB_DRV's RGBPU, not to a pin, but as fixed.
     ("SB_LED_DRV_CUR", &["LEDPU"]),
+    // A PLL whose input is its own pin: the clock that enters there can
+    // drive only the PLL ("clock input ... can only drive PLL").
+    ("SB_PLL40_PAD", &["PACKAGEPIN"]),
+    ("SB_PLL40_2_PAD", &["PACKAGEPIN"]),
+    ("SB_PLL40_2F_PAD", &["PACKAGEPIN"]),
     // ECP5.
     ("TRELLIS_IO", &["B"]),
     // Gowin and Xilinx.
@@ -65,6 +70,18 @@ pub(crate) fn unreachable(module: &Value, bits: &Value, top: &str) -> Option<Str
                     .unwrap_or_default();
                 return Some(format!(
                     "It is wired to {kind}'s {port}, the RGB LED driver's output, which only its pin may take: watch or drive the driver's input, {input}{by}, instead."
+                ));
+            }
+            // A PLL's input pin: its outputs are the design's clocks.
+            if kind.starts_with("SB_PLL40") {
+                let out = ["PLLOUTGLOBAL", "PLLOUTGLOBALA", "PLLOUTCORE", "PLLOUTCOREA"]
+                    .iter()
+                    .map(|o| &cell["connections"][*o])
+                    .filter(|bits| bits.as_array().is_some_and(|b| !b.is_empty()))
+                    .find_map(|bits| net_named(module, bits).map(|n| format!("{top}.{n}")));
+                let by = out.map(|n| format!(" ({n})")).unwrap_or_default();
+                return Some(format!(
+                    "It is wired to {kind}'s {port}, the PLL's input pin, which only the PLL may take: use the PLL's output{by} instead."
                 ));
             }
             return Some(format!(
@@ -175,5 +192,27 @@ mod tests {
         let why = unreachable(&m, &json!([9]), "main").unwrap();
         assert!(why.contains("SB_IO's PACKAGE_PIN"), "{why}");
         assert_eq!(unreachable(&m, &json!([10]), "main"), None);
+    }
+
+    #[test]
+    fn a_plls_input_pin_is_unreachable_and_names_its_output() {
+        // iCESugar v1.5's pll example: clk enters on the PLL's own pin.
+        let m = json!({
+            "cells": {
+                "pll": {"type": "SB_PLL40_PAD", "connections": {
+                    "PACKAGEPIN": [101], "PLLOUTCORE": [99], "PLLOUTGLOBAL": [], "LOCK": [102]
+                }},
+                "$buf$1": {"type": "$_BUF_", "connections": {"A": [2], "Y": [101]}}
+            },
+            "netnames": {
+                "clk": {"hide_name": 0, "bits": [2]},
+                "pll_i.clk_in": {"hide_name": 0, "bits": [101]},
+                "pll_i.clk_out": {"hide_name": 0, "bits": [99]}
+            }
+        });
+        let why = unreachable(&m, &json!([101]), "main").unwrap();
+        assert!(why.contains("the PLL's input pin"), "{why}");
+        assert!(why.contains("(main.pll_i.clk_out)"), "{why}");
+        assert_eq!(unreachable(&m, &json!([99]), "main"), None);
     }
 }

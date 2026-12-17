@@ -111,17 +111,44 @@ pub struct CheckDebugFileOutput {
     pub problems: Option<Vec<Problem>>,
 }
 
+/// A watched or driven net on another clock than the debugger's: the
+/// debugger samples a watched net and sets a driven one on its own clock,
+/// so one of another clock domain is read or set across domains.
+fn domain_problem(n: &Net, clock: Option<&Net>, part: &str, place: &str) -> Option<Problem> {
+    let root = clock?.clock_root.as_deref()?;
+    let (clocks, what) = if place == "drive" {
+        (&n.reading_clocks, "is read on")
+    } else {
+        (&n.clocks, "comes from registers on")
+    };
+    match clocks.as_slice() {
+        [] => None,
+        [one] if one == root => None,
+        [one] => Some(Problem::new(
+            "net_on_other_clock",
+            place,
+            format!("{part} {what} the clock {one}, not the debugger's clock ({root}): choose a net on {root}, or make {one} the debugger's clock."),
+        ).net(part)),
+        many => Some(Problem::new(
+            "net_on_mixed_clocks",
+            place,
+            format!("{part} {what} several clocks, {}: the debugger can only {} a net on its own clock ({root}). Choose a net on {root} alone.", many.join(" and "), if place == "drive" { "drive" } else { "watch" }),
+        ).net(part)),
+    }
+}
+
 /// A problem of the debug file, against the design and the board.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 pub struct Problem {
     /// What the problem is, stable for hosts: file_refused, no_nets,
     /// clock_missing, clock_not_in_design, clock_not_one_bit,
-    /// clock_not_on_pin, clock_driven, clock_mhz_missing,
+    /// clock_not_on_pin, clock_driven, clock_mhz_missing, clock_unreachable,
     /// uplink_missing, no_uart, uart_not_on_board, uart_pins_missing,
     /// uart_pins_same, uart_pin_not_on_board, uart_in_use, baud_invalid,
     /// baud_unreachable, clock_mhz_invalid, top_named_pin, net_outside_top,
     /// net_not_in_design, net_cannot_watch, net_cannot_drive,
-    /// pin_without_port, drive_pin, list_member_not_one_bit,
+    /// net_on_other_clock, net_on_mixed_clocks, pin_without_port,
+    /// drive_pin, list_member_not_one_bit,
     /// test_point_width, test_point_no_pin, test_point_pin_in_use,
     /// test_point_pin_uplink, test_point_pin_taken,
     /// test_point_pin_not_on_board or too_many_bits. More may come.
@@ -497,6 +524,19 @@ pub(crate) fn problems(text: &str, top: &str, design: &Design, constraints: bool
                     )
                     .net(clock),
                 ),
+                Some(n) if !n.can_watch => out.push(
+                    Problem::new(
+                        "clock_unreachable",
+                        "clock",
+                        format!(
+                            "The clock {clock} can't clock the debugger. {}",
+                            n.why_not.clone().unwrap_or_default()
+                        )
+                        .trim_end()
+                        .to_string(),
+                    )
+                    .net(clock),
+                ),
                 Some(n) => {
                     clock_net = Some(n);
                     let port = path.strip_prefix(&format!("{top}.")).unwrap_or(&path);
@@ -715,6 +755,11 @@ pub(crate) fn problems(text: &str, top: &str, design: &Design, constraints: bool
                             .trim_end()
                             .to_string(),
                     ));
+                }
+                if *place != "test_point"
+                    && let Some(problem) = domain_problem(n, clock_net, part, place)
+                {
+                    out.push(problem.at(at));
                 }
                 if *is_list && n.width != 1 {
                     out.push(problem("list_member_not_one_bit", format!("The list {net} names {part}, which is {} bits. A net list combines one-bit nets: list its bits' nets, or name the whole bus as one net.", n.width)));
@@ -1144,6 +1189,16 @@ mod tests {
                 pin: None,
                 clock_mhz: None,
                 clock_name: None,
+                clocks: Vec::new(),
+                reading_clocks: Vec::new(),
+                clock_root: (width == 1).then(|| {
+                    if kind == "input" {
+                        path.trim_start_matches("top.").to_string()
+                    } else {
+                        path.to_string()
+                    }
+                }),
+                registers: 0,
             }
         }
 
@@ -1246,6 +1301,86 @@ mod tests {
         fn an_empty_clock_and_no_nets_are_problems() {
             let c = codes("clock = \"\"\nuplink = { kind = \"uart\" }\n");
             assert_eq!(c, ["no_nets", "clock_missing"]);
+        }
+
+        #[test]
+        fn a_clock_only_a_pins_cell_may_take_is_a_problem() {
+            let mut d = design();
+            let clk = d.nets.iter_mut().find(|n| n.path == "top.clk").unwrap();
+            clk.can_watch = false;
+            clk.can_drive = false;
+            clk.why_not = Some("It is wired to SB_PLL40_PAD's PACKAGEPIN, the PLL's input pin, which only the PLL may take: use the PLL's output (top.u_pll.clk_out) instead.".into());
+            let p = problems(GOOD, "top", &d, true);
+            assert_eq!(p.len(), 1);
+            assert_eq!(
+                (p[0].code.as_str(), p[0].place.as_str()),
+                ("clock_unreachable", "clock")
+            );
+            assert!(p[0].message.starts_with(
+                "The clock clk can't clock the debugger. It is wired to SB_PLL40_PAD"
+            ));
+        }
+
+        #[test]
+        fn nets_on_another_clock_or_a_mix_are_problems() {
+            let mut d = design();
+            let set = |d: &mut Design, path: &str, clocks: &[&str], reading: &[&str]| {
+                let n = d.nets.iter_mut().find(|n| n.path == path).unwrap();
+                n.clocks = clocks.iter().map(|c| c.to_string()).collect();
+                n.reading_clocks = reading.iter().map(|c| c.to_string()).collect();
+            };
+            set(&mut d, "top.count", &["clk"], &["clk"]);
+            set(
+                &mut d,
+                "top.a",
+                &["top.u_pll.clk_out"],
+                &["top.u_pll.clk_out"],
+            );
+            set(
+                &mut d,
+                "top.b",
+                &["clk", "top.u_pll.clk_out"],
+                &["clk", "top.u_pll.clk_out"],
+            );
+            let text = with(
+                "[[watch]]\nnet = \"top.count\"\n[[watch]]\nnet = \"top.a\"\n[[watch]]\nname = \"ab\"\nnet = [\"top.b\", \"top.btn\"]\n\
+                 [[drive]]\nnet = \"top.count\"\n[[drive]]\nnet = \"top.b\"\n[[test_point]]\nnet = \"top.a\"\npin = \"1\"\n",
+            );
+            let p = problems(&text, "top", &d, true);
+            let got: Vec<(&str, &str, Option<usize>)> = p
+                .iter()
+                .map(|p| (p.code.as_str(), p.place.as_str(), p.index))
+                .collect();
+            assert_eq!(
+                got,
+                [
+                    ("net_on_other_clock", "watch", Some(1)),
+                    ("net_on_mixed_clocks", "watch", Some(2)),
+                    ("net_on_mixed_clocks", "drive", Some(1)),
+                ]
+            );
+            assert_eq!(
+                p[0].message,
+                "top.a comes from registers on the clock top.u_pll.clk_out, not the debugger's clock (clk): choose a net on clk, or make top.u_pll.clk_out the debugger's clock."
+            );
+            assert!(
+                p[1].message
+                    .contains("several clocks, clk and top.u_pll.clk_out")
+            );
+            // On the PLL's clock, top.a is fine and top.count isn't.
+            let pll = text.replace("\"clk\"", "\"top.u_pll.clk_out\"\nclock_mhz = 48");
+            let p = problems(&pll, "top", &d, true);
+            let got: Vec<(&str, Option<usize>)> =
+                p.iter().map(|p| (p.code.as_str(), p.index)).collect();
+            assert_eq!(
+                got,
+                [
+                    ("net_on_other_clock", Some(0)),
+                    ("net_on_mixed_clocks", Some(2)),
+                    ("net_on_other_clock", Some(0)),
+                    ("net_on_mixed_clocks", Some(1)),
+                ]
+            );
         }
 
         #[test]
