@@ -615,8 +615,8 @@ function run(params, context) {
   L.push("endmodule");
 
   var out = fifoCode(name, s, L, portList(s.exW), "write_clk", context, params);
-  // A name that says its size, such as async_fifo_8x16 (width x depth),
+  // A name that says its size, such as fifo_dual_clock_8x16 (width x depth),
   // when both are fixed.
-  out.module_name = s.byParam ? "async_fifo" : "async_fifo_" + w + "x" + depth;
+  out.module_name = s.byParam ? "fifo_dual_clock" : "fifo_dual_clock_" + w + "x" + depth;
   return out;
 }

@@ -1,11 +1,11 @@
 {
   "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
-  "name": "Two-Clock FIFO Wizard",
+  "name": "FIFO Dual-Clock Wizard",
   "description": "A FIFO between two clock domains: words written on one clock come out on the other, in order.",
   "group": "memory",
   "api": 1,
   "context": 1,
-  "version": 3,
+  "version": 1,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": [],
   "script": "wizard.js",
@@ -14,8 +14,8 @@
       "id": "module_name",
       "label": "Module name",
       "type": "net",
-      "default": "async_fifo",
-      "help": "The module's name, and its file's (async_fifo.v, or async_fifo.sv with a parameter)."
+      "default": "fifo_dual_clock",
+      "help": "The module's name, and its file's (fifo_dual_clock.v, or fifo_dual_clock.sv with a parameter)."
     },
     {
       "id": "width_mode",
