@@ -1849,7 +1849,13 @@ fn out_of_room(err: &ToolError) -> Option<String> {
     let text = format!("{}\n{}", err.message, err.details);
     if let Some(at) = text.find("no BELs remaining to implement cell type '") {
         let rest = &text[at + "no BELs remaining to implement cell type '".len()..];
-        return Some(rest.split('\'').next().unwrap_or_default().to_string());
+        let cell = rest.split('\'').next().unwrap_or_default();
+        // A yosys cell type ($_TBUF_ and the like) is one synthesis left
+        // unmapped: the FPGA has none at all, so it isn't a lack of room.
+        if cell.starts_with('$') {
+            return None;
+        }
+        return Some(cell.to_string());
     }
     if let Some(at) = text.find("Failed to expand region") {
         let line = text[at..].lines().next().unwrap_or_default();
@@ -2162,6 +2168,11 @@ mod tests {
             "",
         );
         assert_eq!(out_of_room(&ram).as_deref(), Some("ICESTORM_RAM"));
+        let unmapped = design(
+            "The design has errors. Unable to place cell 'x', no BELs remaining to implement cell type '$_TBUF_'",
+            "",
+        );
+        assert_eq!(out_of_room(&unmapped), None);
         let cells = design(
             "The design has errors.",
             "ERROR: Failed to expand region (0, 0) |_> (33, 33) of 8259 ICESTORM_LCs\n",

@@ -8,6 +8,7 @@ Small designs for the engine's tests and for trying the tools by hand. They aren
 | `blinky-ecp5` | The same blinky for the iCESugar-Pro, an ECP5 board (`main.v`, `main.lpf`) |
 | `blinky-gowin` | The same blinky for the Sipeed Tang Nano 9K, a Gowin board (`main.v`, `main.cst`) |
 | `blinky-xilinx` | The same blinky for the Digilent Arty A7-35T, a Xilinx board (`main.v`, `main.xdc`) |
+| `tristate-xilinx` | Open-drain lines driven by tristate buffers inside a submodule, as an I2C controller drives them, for the Arty A7-35T (`main.v`, `main.xdc`): Xilinx builds must flatten the design so the buffers reach the pins' I/O buffers |
 | `counter` | A 4-bit counter (`counter.v`) with a passing testbench (`counter_tb.v`) and a failing one (`counter_fail_tb.v`) |
 | `syntax-error` | A module with a syntax error on line 3 (`main.v`) |
 | `area-test` | Logix IDE's Alhambra II area test (`main.v`, `bram.v`, `pinout.pcf`), which fills every RAM block: a debug build of it doesn't fit, for the test of that error |
