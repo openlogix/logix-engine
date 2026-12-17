@@ -284,8 +284,8 @@ function run(params, context) {
   // has STEP as a localparam that follows from them, and a required one
   // has an example value in the instantiation. A parameter's module is
   // SystemVerilog (a required parameter has no default): its file is .sv.
-  var m = { c: params.clock_mhz_mode || "fixed", f: params.frequency_mode || "fixed" };
-  var sym = m.c !== "fixed" || m.f !== "fixed";
+  var m = { c: params.clock_mhz_mode || "hard_coded", f: params.frequency_mode || "hard_coded" };
+  var sym = m.c !== "hard_coded" || m.f !== "hard_coded";
   var cs = clocks(context);
   var hz = m.c === "required" ? (cs.length ? Math.round(cs[0].mhz * 1e6) : 12e6) : params.clock_mhz * 1e6;
   var want = m.f === "required" ? EXAMPLE_FREQUENCY_HZ : params.frequency;
@@ -328,8 +328,8 @@ function run(params, context) {
       " samples a period: a filter after it has little room to smooth them into a sine.");
   }
   // In the code: the clock and the frequency, numbers or their parameters.
-  var C = m.c === "fixed" ? String(hz) : "CLOCK_HZ";
-  var Fq = m.f === "fixed" ? String(want) : "FREQUENCY_HZ";
+  var C = m.c === "hard_coded" ? String(hz) : "CLOCK_HZ";
+  var Fq = m.f === "hard_coded" ? String(want) : "FREQUENCY_HZ";
   // The description's points on the parameters, none when there are none.
   var pp = [];
   if (m.c === "optional") pp.push("CLOCK_HZ, clk's frequency, is " + hz + " unless the instantiation sets it.");
@@ -374,7 +374,7 @@ function run(params, context) {
     L.push("module " + name + " (");
   }
   var portList = [
-    ["input", "wire", 1, "clk", m.c === "fixed" ? fmt(params.clock_mhz, 6) + " MHz" : "CLOCK_HZ Hz"],
+    ["input", "wire", 1, "clk", m.c === "hard_coded" ? fmt(params.clock_mhz, 6) + " MHz" : "CLOCK_HZ Hz"],
     ["input", "wire", 1, "reset", "1: stop at the sine's start, sample the middle"],
     ["output", "wire", b, "sample",
       (signed ? "-" + (half - 1) + " to " + (half - 1) : "1 to " + (2 * half - 1)) + ", a new one each cycle"]
@@ -392,8 +392,8 @@ function run(params, context) {
     L.push("      (64'd2 * " + Fq + " * (64'd1 << " + p + ") + " + C + ") / (64'd2 * " + C + "));");
     L = L.concat(comment("  ", ["A frequency of half the clock or more stops the build."]));
     // C64: the clock in 64 bits, for the checks' comparisons.
-    var C64 = m.c === "fixed" ? C : "64'(CLOCK_HZ)";
-    if (m.f === "fixed") {
+    var C64 = m.c === "hard_coded" ? C : "64'(CLOCK_HZ)";
+    if (m.f === "hard_coded") {
       L.push("  if (64'd2 * " + Fq + " >= " + C64 + ") begin : g_frequency_check");
     } else {
       L.push("  if (FREQUENCY_HZ < 1 ||");
@@ -460,14 +460,14 @@ function run(params, context) {
   var out = {
     text: verible(L), file: name + (sym ? ".sv" : ".v"),
     instantiation: sym ? wiring(name, portList, null, null, overrides) : wiring(name, portList),
-    module_name: m.f === "fixed" ? "dds_" + freqName(want) : "dds",
+    module_name: m.f === "hard_coded" ? "dds_" + freqName(want) : "dds",
     results: (unknown ? [] : [
       { id: "frequency", label: "Frequency" + as, value: roundTo(got, 6), unit: "Hz" },
       { id: "error", label: "Error" + as, value: roundTo(err, 6), unit: "Hz" },
       { id: "ppm", label: "Relative error" + as, value: roundTo(ppm, 3), unit: "ppm" }
     ]).concat(m.c === "required" ? [] : [
       // The step follows from the clock alone.
-      { id: "resolution", label: "Frequency step" + (m.c === "fixed" ? "" : as), value: roundTo(hz / full, 9), unit: "Hz" }
+      { id: "resolution", label: "Frequency step" + (m.c === "hard_coded" ? "" : as), value: roundTo(hz / full, 9), unit: "Hz" }
     ]).concat(unknown ? [] : [
       { id: "step", label: "STEP" + as, value: step }
     ])

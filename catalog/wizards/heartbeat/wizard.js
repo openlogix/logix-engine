@@ -256,8 +256,8 @@ function run(params, context) {
   // DIVIDE, the cycles of a slice, as a localparam that follows from them.
   // A parameter's module is SystemVerilog (a required parameter has no
   // default): its file is .sv.
-  var m = { c: params.clock_mhz_mode || "fixed", r: params.rate_hz_mode || "fixed" };
-  var sym = m.c !== "fixed" || m.r !== "fixed";
+  var m = { c: params.clock_mhz_mode || "hard_coded", r: params.rate_hz_mode || "hard_coded" };
+  var sym = m.c !== "hard_coded" || m.r !== "hard_coded";
   var cs = clocks(context);
   var clockHz = m.c === "required" ? (cs.length ? Math.round(cs[0].mhz * 1e6) : 12e6) : params.clock_mhz * 1e6;
   var wanted = m.r === "required" ? EXAMPLE_RATE_HZ : params.rate_hz;
@@ -297,8 +297,8 @@ function run(params, context) {
   var rate = fmt(actual, 3);
   var what = beat ? "beat" : "blink";
   // In the code: the clock and the rate, numbers or their parameters.
-  var C = m.c === "fixed" ? String(clockHz) : "CLOCK_HZ";
-  var R = m.r === "fixed" ? String(wanted) : "RATE_HZ";
+  var C = m.c === "hard_coded" ? String(clockHz) : "CLOCK_HZ";
+  var R = m.r === "hard_coded" ? String(wanted) : "RATE_HZ";
   // The description's points on the parameters, none when there are none.
   var pp = [];
   if (m.c === "optional") pp.push("CLOCK_HZ, clk's frequency, is " + clockHz + " unless the instantiation sets it.");
@@ -308,8 +308,8 @@ function run(params, context) {
   // What it does, then what reset does, in short lines (docs/wizards.md).
   var first = sym ?
     "Heartbeat LED: " + (beat ? "beats " : "blinks ") +
-      (m.r === "fixed" ? (wanted === 1 ? "about once" : "about " + wanted + " times") : "RATE_HZ times") +
-      " a second" + (m.c === "fixed" ? " on a " + mhz + " MHz clock." : ".") :
+      (m.r === "hard_coded" ? (wanted === 1 ? "about once" : "about " + wanted + " times") : "RATE_HZ times") +
+      " a second" + (m.c === "hard_coded" ? " on a " + mhz + " MHz clock." : ".") :
     "Heartbeat LED: " + (beat ? "beats " : "blinks ") +
       (rate === "1" ? "once" : rate + " times") + " a second on a " + mhz + " MHz clock.";
   var L = describe(first, pp.concat([
@@ -338,7 +338,7 @@ function run(params, context) {
     L.push("module " + name + " (");
   }
   var p = [
-    ["input", "wire", 1, "clk", m.c === "fixed" ? mhz + " MHz" : "CLOCK_HZ Hz"],
+    ["input", "wire", 1, "clk", m.c === "hard_coded" ? mhz + " MHz" : "CLOCK_HZ Hz"],
     ["input", "wire", 1, "reset", "1: stop, back to its start"],
     ["output", "wire", 1, "led", "The LED, lit when " + (low ? "0" : "1")]
   ];
@@ -354,7 +354,7 @@ function run(params, context) {
     L.push("  localparam integer DIVIDE =");
     L.push("      32'((64'd2 * " + C + " + 64'd16 * " + R + ") / (64'd32 * " + R + "));");
     L = L.concat(comment("  ", ["A rate the clock can't make (DIVIDE below 1) stops the build."]));
-    L.push("  if (" + (m.r === "fixed" ? "" : "RATE_HZ < 1 || ") + "64'd2 * " + C + " < 64'd16 * " + R +
+    L.push("  if (" + (m.r === "hard_coded" ? "" : "RATE_HZ < 1 || ") + "64'd2 * " + C + " < 64'd16 * " + R +
       ") begin : g_rate_check");
     L.push("    $error(\"The clock is too slow for this rate.\");");
     L.push("  end");
@@ -428,7 +428,7 @@ function run(params, context) {
   // The name says the fixed values only: a parameter rate is left out.
   var parts = ["heartbeat"];
   if (beat) parts.push("beat");
-  if (m.r === "fixed") parts.push((rate + "hz").replace(".", "_"));
+  if (m.r === "hard_coded") parts.push((rate + "hz").replace(".", "_"));
   if (low) parts.push("low");
   var as = sym ? ", as instantiated" : "";
   return {

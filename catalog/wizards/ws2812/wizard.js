@@ -241,10 +241,10 @@ function rangeOf(w) { return isNum(w) ? range(w) : "[" + w + "-1:0] "; }
 function zeroOf(w) { return isNum(w) ? dec(0, w) : "'0"; }
 
 function param(mode, name, value, example, what, note) {
-  mode = mode || "fixed";
+  mode = mode || "hard_coded";
   return {
     mode: mode, name: name, value: value, example: example, what: what,
-    note: note, fixed: mode === "fixed"
+    note: note, fixed: mode === "hard_coded"
   };
 }
 

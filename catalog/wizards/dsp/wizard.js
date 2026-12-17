@@ -253,8 +253,8 @@ function run(params, context) {
   if (bad) return { error: bad };
   // WIDTH_A and WIDTH_B, as parameters, set the sizes where the module is
   // instantiated; a required one shows 16 there.
-  var aMode = params.width_a_mode || "fixed", bMode = params.width_b_mode || "fixed";
-  var aParam = aMode !== "fixed", bParam = bMode !== "fixed", byParam = aParam || bParam;
+  var aMode = params.width_a_mode || "hard_coded", bMode = params.width_b_mode || "hard_coded";
+  var aParam = aMode !== "hard_coded", bParam = bMode !== "hard_coded", byParam = aParam || bParam;
   var exA = aMode === "required" ? 16 : params.width_a;
   var exB = bMode === "required" ? 16 : params.width_b;
   var exP = exA + exB;
@@ -283,7 +283,7 @@ function run(params, context) {
   [["WIDTH_A", "A's bits", aMode, exA], ["WIDTH_B", "B's bits", bMode, exB]].forEach(function (x) {
     if (x[2] === "optional") points.push(x[0] + ", " + x[1] + ", is " + x[3] + " unless the instantiation sets it.");
     if (x[2] === "required") points.push(x[0] + ", " + x[1] + ", has no default: the instantiation sets it.");
-    if (x[2] !== "fixed") points.push(x[0] + " must be 2 to " + most + ".");
+    if (x[2] !== "hard_coded") points.push(x[0] + " must be 2 to " + most + ".");
   });
   var L = describe("Multiplier: P = A * B, " + (signed ? "signed" : "unsigned") + ", " + wa + " by " + wb +
     " bits.", points.concat([

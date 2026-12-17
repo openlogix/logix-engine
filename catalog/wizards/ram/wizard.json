@@ -23,12 +23,12 @@
       "type": "choice",
       "mode_for": "width",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: WIDTH, a parameter with this default. Required param: WIDTH, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: WIDTH, a parameter with this default. Required param: WIDTH, which each instantiation sets."
     },
     {
       "id": "width",
@@ -38,7 +38,7 @@
       "min": 1,
       "max": 128,
       "default": 8,
-      "shown_when": {"width_mode": ["fixed", "optional"]},
+      "shown_when": {"width_mode": ["hard_coded", "optional"]},
       "help": "The bits in each word."
     },
     {
@@ -47,12 +47,12 @@
       "type": "choice",
       "mode_for": "depth",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: DEPTH, a parameter with this default. Required param: DEPTH, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: DEPTH, a parameter with this default. Required param: DEPTH, which each instantiation sets."
     },
     {
       "id": "depth",
@@ -62,7 +62,7 @@
       "min": 2,
       "max": 16777216,
       "default": 256,
-      "shown_when": {"depth_mode": ["fixed", "optional"]},
+      "shown_when": {"depth_mode": ["hard_coded", "optional"]},
       "help": "How many words it holds."
     },
     {

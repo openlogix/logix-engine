@@ -39,12 +39,12 @@
       "type": "choice",
       "mode_for": "count_bits",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: COUNT_BITS, a parameter with this default. Required param: COUNT_BITS, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: COUNT_BITS, a parameter with this default. Required param: COUNT_BITS, which each instantiation sets."
     },
     {
       "id": "count_bits",
@@ -53,8 +53,8 @@
       "min": 0,
       "max": 32,
       "default": 8,
-      "help": "The width of a step counter, going up and down with the knob; 0 for none (fixed only).",
-      "shown_when": {"count_bits_mode": ["fixed", "optional"]}
+      "help": "The width of a step counter, going up and down with the knob; 0 for none (hard-coded only).",
+      "shown_when": {"count_bits_mode": ["hard_coded", "optional"]}
     },
     {
       "id": "reverse",

@@ -357,7 +357,7 @@ function defaults(context) {
 // parameter, then its FIFO, such as uart_115200 or uart_tx_9600_fifo16.
 function suggestedName(params) {
   var name = "uart" + (params.parts === "tx" ? "_tx" : params.parts === "rx" ? "_rx" : "");
-  if ((params.baud_mode || "fixed") === "fixed") name += "_" + String(params.baud).replace(".", "_");
+  if ((params.baud_mode || "hard_coded") === "hard_coded") name += "_" + String(params.baud).replace(".", "_");
   if (params.fifo !== "none") name += "_fifo" + params.fifo.replace("depth", "");
   return name;
 }
@@ -375,16 +375,16 @@ var EXAMPLE_BAUD = 115200;
 function uartRates(params, context) {
   var c = clocks(context);
   var s = {
-    cMode: params.clock_mode || "fixed",
-    bMode: params.baud_mode || "fixed",
+    cMode: params.clock_mode || "hard_coded",
+    bMode: params.baud_mode || "hard_coded",
     mhz: params.clock_mhz !== undefined ? params.clock_mhz : c.length ? c[0].mhz : 12,
     baud: params.baud !== undefined ? params.baud : EXAMPLE_BAUD
   };
-  s.byParam = s.cMode !== "fixed" || s.bMode !== "fixed";
+  s.byParam = s.cMode !== "hard_coded" || s.bMode !== "hard_coded";
   s.hz = Math.round(s.mhz * 1e6);
   // In the module's Verilog: the clock in Hz and the baud rate.
-  s.clock = s.cMode === "fixed" ? String(s.hz) : "CLOCK_HZ";
-  s.rate = s.bMode === "fixed" ? String(s.baud) : "BAUD";
+  s.clock = s.cMode === "hard_coded" ? String(s.hz) : "CLOCK_HZ";
+  s.rate = s.bMode === "hard_coded" ? String(s.baud) : "BAUD";
   return s;
 }
 
@@ -518,7 +518,7 @@ function run(params, context) {
   }
   var L = describe("UART: " + what + " at " + s.rate + " baud, 8N1.", points);
 
-  var p = [["input", "wire", 1, "clk", s.cMode !== "fixed" ? "CLOCK_HZ Hz" : fmt(s.mhz, 6) + " MHz"],
+  var p = [["input", "wire", 1, "clk", s.cMode !== "hard_coded" ? "CLOCK_HZ Hz" : fmt(s.mhz, 6) + " MHz"],
     ["input", "wire", 1, "reset", "1: stop, drop what it holds"]];
   if (hasTx) {
     p.push(["input", "wire", 8, "tx_data", "The byte to send"]);

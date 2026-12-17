@@ -239,11 +239,11 @@ function run(params, context) {
   var per = { four: 4, two: 2, one: 1 }[params.steps_per_detent];
   // COUNT_BITS, as a parameter, sets the count's width where the module is
   // instantiated; a required one shows 8 there.
-  var mode = params.count_bits_mode || "fixed";
-  var byParam = mode !== "fixed";
+  var mode = params.count_bits_mode || "hard_coded";
+  var byParam = mode !== "hard_coded";
   var exCb = mode === "required" ? 8 : params.count_bits;
   if (byParam && !(exCb >= 1 && exCb <= 32)) {
-    return { error: "As a parameter, the count needs 1 to 32 bits. Choose a number in that range, or make it fixed." };
+    return { error: "As a parameter, the count needs 1 to 32 bits. Choose a number in that range, or make it hard-coded." };
   }
   var cb = byParam ? "COUNT_BITS" : exCb;
   var one = byParam ? "COUNT_BITS'(1)" : dec(1, cb);

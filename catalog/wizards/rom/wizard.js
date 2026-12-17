@@ -354,14 +354,14 @@ function zeroOf(w) { return isNum(w) ? dec(0, w) : "'0"; }
 // the address's width, follows from DEPTH. `exW` and `exD` are the sizes
 // the instantiation and the results use.
 function memorySize(params) {
-  var wMode = params.width_mode || "fixed", dMode = params.depth_mode || "fixed";
-  var w = wMode === "fixed" ? params.width : "WIDTH";
-  var depth = dMode === "fixed" ? params.depth : "DEPTH";
+  var wMode = params.width_mode || "hard_coded", dMode = params.depth_mode || "hard_coded";
+  var w = wMode === "hard_coded" ? params.width : "WIDTH";
+  var depth = dMode === "hard_coded" ? params.depth : "DEPTH";
   return {
     w: w, depth: depth, aw: isNum(depth) ? bitsFor(depth - 1) : "AW", zero: zeroOf(w),
     wMode: wMode, dMode: dMode,
     wDefault: params.width, dDefault: params.depth,
-    byParam: wMode !== "fixed" || dMode !== "fixed",
+    byParam: wMode !== "hard_coded" || dMode !== "hard_coded",
     exW: params.width === undefined ? EXAMPLE_WIDTH : params.width,
     exD: params.depth === undefined ? EXAMPLE_DEPTH : params.depth
   };
@@ -404,11 +404,11 @@ function memoryStart(name, s, first, points) {
     return L;
   }
   var items = [];
-  if (s.wMode !== "fixed") {
+  if (s.wMode !== "hard_coded") {
     items.push(s.wMode === "optional" ? ["parameter integer WIDTH = " + s.wDefault, "1 or more"] :
       ["parameter integer WIDTH", "required, 1 or more"]);
   }
-  if (s.dMode !== "fixed") {
+  if (s.dMode !== "hard_coded") {
     items.push(s.dMode === "optional" ? ["parameter integer DEPTH = " + s.dDefault, "2 or more"] :
       ["parameter integer DEPTH", "required, 2 or more"]);
     items.push(["localparam integer AW = $clog2(DEPTH)", "the address's width"]);

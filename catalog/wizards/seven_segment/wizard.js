@@ -240,10 +240,10 @@ function rangeOf(w) { return isNum(w) ? range(w) : "[" + w + "-1:0] "; }
 function zeroOf(w) { return isNum(w) ? dec(0, w) : "'0"; }
 
 function param(mode, name, value, example, what, note) {
-  mode = mode || "fixed";
+  mode = mode || "hard_coded";
   return {
     mode: mode, name: name, value: value, example: example, what: what,
-    note: note, fixed: mode === "fixed"
+    note: note, fixed: mode === "hard_coded"
   };
 }
 
@@ -358,10 +358,10 @@ function run(params, context) {
   var d = defaults(context);
   var exMhz = mhz !== undefined ? mhz : d.clock_mhz || 12;
   var exRefresh = refresh !== undefined ? refresh : 250;
-  var clockP = param(many ? params.clock_mhz_mode : "fixed", "CLOCK_HZ",
+  var clockP = param(many ? params.clock_mhz_mode : "hard_coded", "CLOCK_HZ",
     mhz === undefined ? undefined : Math.round(mhz * 1e6), Math.round(exMhz * 1e6),
     "the clock in Hz", "the clock in Hz");
-  var refreshP = param(many ? params.refresh_hz_mode : "fixed", "REFRESH_HZ",
+  var refreshP = param(many ? params.refresh_hz_mode : "hard_coded", "REFRESH_HZ",
     refresh === undefined ? undefined : Math.round(refresh), Math.round(exRefresh),
     "the refresh rate", "the refresh rate in Hz, 1 or more");
   var list = [clockP, refreshP];

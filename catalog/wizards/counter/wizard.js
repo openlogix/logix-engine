@@ -408,9 +408,9 @@ function run(params, context) {
 // their modes: n and lo are their values (undefined when required),
 // exN and exLo the instantiation's.
 function counterValues(params, bounce) {
-  var mMode = params.modulus_mode || "fixed";
-  var lMode = bounce ? params.lowest_mode || "fixed" : "fixed";
-  var s = { mMode: mMode, lMode: lMode, mParam: mMode !== "fixed", lParam: lMode !== "fixed" };
+  var mMode = params.modulus_mode || "hard_coded";
+  var lMode = bounce ? params.lowest_mode || "hard_coded" : "hard_coded";
+  var s = { mMode: mMode, lMode: lMode, mParam: mMode !== "hard_coded", lParam: lMode !== "hard_coded" };
   var n = mMode === "required" ? undefined : params.modulus;
   var lo = !bounce ? 0 : lMode === "required" ? undefined : params.lowest;
   if (n !== undefined) {

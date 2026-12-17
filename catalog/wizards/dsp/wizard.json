@@ -23,12 +23,12 @@
       "type": "choice",
       "mode_for": "width_a",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: WIDTH_A, a parameter with this default. Required param: WIDTH_A, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: WIDTH_A, a parameter with this default. Required param: WIDTH_A, which each instantiation sets."
     },
     {
       "id": "width_a",
@@ -38,7 +38,7 @@
       "max": 18,
       "default": 16,
       "help": "Bits of the first number. The DSP blocks take up to 18 (16 on iCE40).",
-      "shown_when": {"width_a_mode": ["fixed", "optional"]}
+      "shown_when": {"width_a_mode": ["hard_coded", "optional"]}
     },
     {
       "id": "width_b_mode",
@@ -46,12 +46,12 @@
       "type": "choice",
       "mode_for": "width_b",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: WIDTH_B, a parameter with this default. Required param: WIDTH_B, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: WIDTH_B, a parameter with this default. Required param: WIDTH_B, which each instantiation sets."
     },
     {
       "id": "width_b",
@@ -61,7 +61,7 @@
       "max": 18,
       "default": 16,
       "help": "Bits of the second number.",
-      "shown_when": {"width_b_mode": ["fixed", "optional"]}
+      "shown_when": {"width_b_mode": ["hard_coded", "optional"]}
     },
     {
       "id": "numbers",
