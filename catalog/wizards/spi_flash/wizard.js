@@ -384,7 +384,11 @@ function run(params, context) {
   }
   // Release from power-down takes a few µs; 50 µs covers every flash.
   var wake = Math.ceil(50e-6 * clockHz);
-  var cw = bitsFor(half - 1), ww = bitsFor(wake);
+  // Before waking the flash, the module waits 100 ms: right after the
+  // FPGA starts, the board's programmer may still hold the flash's lines
+  // (the iCESugar's iCELink does), and the wake-up would be lost.
+  var settle = Math.ceil(0.1 * clockHz);
+  var cw = bitsFor(half - 1), ww = bitsFor(settle);
   // count's and timer's widths, zeros and ones, a half period's last cycle
   // and the wake-up's end, as numbers or from HALF and WAKE.
   var cRange = byParam ? "[W-1:0] " : range(cw);
@@ -395,6 +399,7 @@ function run(params, context) {
   var wZero = byParam ? "{WW{1'b0}}" : dec(0, ww);
   var wOne = byParam ? "1'b1" : dec(1, ww);
   var wEnd = byParam ? "WAKE[WW-1:0]" : dec(wake, ww);
+  var sEnd = byParam ? "SETTLE[WW-1:0]" : dec(settle, ww);
   var points = [];
   if (s.cMode === "optional") points.push("CLOCK_HZ, the clock in Hz, is " + s.hz + " unless the instantiation sets it.");
   if (s.cMode === "required") points.push("CLOCK_HZ, the clock in Hz, has no default: the instantiation sets it.");
@@ -412,7 +417,8 @@ function run(params, context) {
     "An erase sets a " + (erase === 0x20 ? "4 KB sector" : "64 KB block") + " to 1s.",
     "The FPGA's own bitstream comes first in the flash."
   ].concat(end ? ["The memory from " + hex(end) + " on is free."] : []).concat([
-    "After power-up or reset, it wakes the flash, then sets ready to 1.",
+    "After power-up or reset, it waits 100 ms and wakes the flash.",
+    "Then it sets ready to 1.",
     "To start an op, wait for ready, then set start to 1 for a cycle.",
     "op, address and length are taken then: they may change afterwards.",
     "start while ready is 0 is ignored.",
@@ -451,7 +457,7 @@ function run(params, context) {
   L.push(");");
   L = L.concat(comment("  ", [
     "The stages, between transfers.",
-    "START sends clocks with cs_n high.",
+    "START waits 100 ms, then sends clocks with cs_n high.",
     "WAKE_UP and WAKING wake the flash.",
     "IDLE waits for start.",
     "COMMAND sends a program or an erase.",
@@ -475,13 +481,15 @@ function run(params, context) {
     L = L.concat(comment("  ", [
       "HALF is the clock cycles per half period of SCK: the clock over twice SCK, rounded up, so SCK is never faster.",
       "W is count's width in bits, enough for 0 to HALF - 1, and at least 1.",
-      "WAKE is the clock cycles in 50 us, rounded up; WW is timer's width."
+      "WAKE is the clock cycles in 50 us, and SETTLE in 100 ms, rounded up.",
+      "WW is timer's width, enough for SETTLE."
     ]));
     L.push("  localparam integer HALF = (" + s.clock + " + 2 * " + s.rate + " - 1) / (2 * " + s.rate + ");");
     L.push("  localparam W = HALF > 1 ? $clog2(HALF) : 1;");
     L.push("  localparam integer LAST = HALF - 1;");
     L.push("  localparam integer WAKE = (" + s.clock + " + 19999) / 20000;");
-    L.push("  localparam WW = $clog2(WAKE + 1);");
+    L.push("  localparam integer SETTLE = (" + s.clock + " + 9) / 10;");
+    L.push("  localparam WW = $clog2(SETTLE + 1);");
   }
   L.push("  reg " + cRange + "count = " + cZero + ";  // Cycles of the half period");
   L.push("  reg [4:0] edges = 5'd0;  // SCK edges left in the byte");
@@ -511,7 +519,7 @@ function run(params, context) {
   L.push("  reg writing = 1'b0;  // 1 while data bytes come from wr_data, in a program");
   L.push("  reg to_user = 1'b0;  // Bytes read go to rd_data");
   L.push("  reg busy_bit = 1'b0;  // The status register's WIP bit, 1 while busy");
-  L.push("  reg " + wRange + "timer = " + wZero + ";  // The 50 us wake-up");
+  L.push("  reg " + wRange + "timer = " + wZero + ";  // The 100 ms wait, then the 50 us wake-up");
   L.push("  wire shifting = edges != 5'd0;  // 1 while a byte goes out and in");
   var assigns = [["cs_n", "!selected"], ["mosi", "tx[7]"]];
   if (f.wp) assigns.push(["wp_n", "1'b1"]);
@@ -626,10 +634,14 @@ function run(params, context) {
   L.push("      end else begin");
   L.push("        // Between transfers: what comes next.");
   L.push("        case (stage)");
-  L.push("          START: begin  // Clocks with cs_n high, for the FPGA's startup");
-  L.push("            phase <= GAP;");
-  L.push("            edges <= 5'd16;");
-  L.push("            stage <= WAKE_UP;");
+  L.push("          START: begin  // The wait, then clocks with cs_n high");
+  L.push("            if (timer != " + sEnd + ") timer <= timer + " + wOne + ";");
+  L.push("            else begin");
+  L.push("              timer <= " + wZero + ";");
+  L.push("              phase <= GAP;");
+  L.push("              edges <= 5'd16;");
+  L.push("              stage <= WAKE_UP;");
+  L.push("            end");
   L.push("          end");
   L.push("          WAKE_UP: begin  // Release from power-down");
   L.push("            header <= 24'd0;");
