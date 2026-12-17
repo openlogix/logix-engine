@@ -4,6 +4,7 @@
 pub mod build;
 pub mod check;
 pub mod config;
+pub mod edit;
 pub mod lock;
 pub(crate) mod pads;
 pub mod panel;

@@ -181,7 +181,7 @@ pub fn definition<T: EngineTool>() -> Tool {
 /// download_packages and check_updates get the packages themselves (they
 /// may use the network even with automatic download off). A test checks
 /// that no tool naming a board is here.
-const NO_PACKAGES: [&str; 16] = [
+const NO_PACKAGES: [&str; 17] = [
     get_engine_info::GetEngineInfo::NAME,
     clean_build::CleanBuild::NAME,
     clean_logs::CleanLogs::NAME,
@@ -196,6 +196,7 @@ const NO_PACKAGES: [&str; 16] = [
     crate::debug::session::DebugSetPort::NAME,
     crate::debug::session::DebugClose::NAME,
     crate::debug::panel::DebugPanel::NAME,
+    crate::debug::edit::EditDebugFile::NAME,
     download_packages::DownloadPackages::NAME,
     check_updates::CheckUpdates::NAME,
 ];
@@ -239,6 +240,7 @@ pub fn all_definitions() -> Vec<Tool> {
         definition::<crate::debug::session::DebugClose>(),
         definition::<crate::debug::session::DebugState>(),
         definition::<crate::debug::check::CheckDebugFile>(),
+        definition::<crate::debug::edit::EditDebugFile>(),
         definition::<crate::debug::panel::DebugPanel>(),
     ]
 }
@@ -668,8 +670,18 @@ pub async fn call(
         ),
         crate::debug::check::CheckDebugFile::NAME => to_call_result(
             display,
-            parse_input::<crate::debug::check::CheckDebugFile>(arguments)
-                .and_then(crate::debug::check::check),
+            with_commands(
+                match parse_input::<crate::debug::check::CheckDebugFile>(arguments) {
+                    Ok(input) => crate::debug::check::run(state, input, call).await,
+                    Err(e) => Err(e),
+                },
+                call,
+            ),
+        ),
+        crate::debug::edit::EditDebugFile::NAME => to_call_result(
+            display,
+            parse_input::<crate::debug::edit::EditDebugFile>(arguments)
+                .and_then(crate::debug::edit::run),
         ),
         DebugClose::NAME => to_call_result(
             display,

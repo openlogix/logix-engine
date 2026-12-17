@@ -38,7 +38,12 @@ impl EngineTool for ListNets {
         host's pin menus: those on a header or PMOD first, with their position, then those \
         no resource names, then the others; each with the resources on it and the design's \
         port on it (with constraint_file). A test point takes any free pin, one on a header \
-        or PMOD being the easiest to reach. It only reads and elaborates the design (no \
+        or PMOD being the easiest to reach. For a host's debug settings it also gives \
+        clock_candidates (the one-bit nets a debug file's clock may name, in the order to \
+        offer them: the top module's inputs first, then nets named like a clock, then the \
+        others; each with clock, its name as debug files write it, and clock_mhz on a board \
+        clock), clock_name on each one-bit net, uarts (the board's UART resources and their \
+        pins, the first being the debugger's default), default_baud and suggested_bauds. It only reads and elaborates the design (no \
         synthesis), so it is quick. The board is needed for its FPGA's cell library.";
     const READ_ONLY: bool = true;
     type Input = ListNetsInput;
@@ -80,6 +85,59 @@ pub struct ListNetsOutput {
     /// header and position, then those no resource names, in natural order,
     /// then the other resources' pins in the board's order.
     pub board_pins: Vec<BoardPin>,
+    /// The nets a debug file's clock may name (every one-bit net: a PLL's
+    /// output is an internal net), in the order to offer them: the top
+    /// module's inputs first, then those whose name (its last part) starts
+    /// with clk or clock, or has it after a dot or an underscore, then the
+    /// others, each group in nets' order. The first is the one to suggest
+    /// when the debug file has no clock.
+    pub clock_candidates: Vec<ClockCandidate>,
+    /// The board's UART resources, in the board's order. With neither
+    /// resource nor pins in uplink, the debugger takes the first.
+    pub uarts: Vec<Uart>,
+    /// The debugger's baud when uplink gives none: 115200.
+    pub default_baud: u32,
+    /// The baud rates to suggest, up to 1 Mbaud. Any other may be given;
+    /// the debug build checks that the clock can make it.
+    pub suggested_bauds: Vec<u32>,
+}
+
+/// The debugger's baud when uplink gives none.
+pub const DEFAULT_BAUD: u32 = 115_200;
+
+/// The baud rates to suggest.
+pub const SUGGESTED_BAUDS: [u32; 9] = [
+    9600, 19200, 38400, 57600, 115_200, 230_400, 460_800, 921_600, 1_000_000,
+];
+
+/// A net a debug file's clock may name.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct ClockCandidate {
+    /// The net's path, as in nets.
+    pub net: String,
+    /// The clock as a debug file names it: an input of the top module by
+    /// its port name (sys_clk), any other net by its path (top.u_pll.clk_out).
+    pub clock: String,
+    /// The board's clock frequency in MHz, when the net is a port on the
+    /// board's clock pin: the debug file then needs no clock_mhz.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clock_mhz: Option<f64>,
+}
+
+/// One of the board's UART resources.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Uart {
+    /// The resource's name, as uplink's resource names it.
+    pub resource: String,
+    /// Its TX pin (the FPGA sends on it), when the catalog gives one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tx: Option<String>,
+    /// Its RX pin (the FPGA receives on it), when the catalog gives one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rx: Option<String>,
+    /// Its pins' I/O standard, when the catalog gives one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub io_standard: Option<String>,
 }
 
 /// One of the board's FPGA pins, for a host's pin menus (a test point's,
@@ -135,6 +193,21 @@ pub struct Net {
     /// pin in the catalog.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock_mhz: Option<f64>,
+    /// For a one-bit net, how a debug file's clock names it: an input of
+    /// the top module by its port name, any other net by its path.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clock_name: Option<String>,
+}
+
+/// What list_nets learns of a design, for list_nets and check_debug_file.
+pub(crate) struct Design {
+    pub nets: Vec<Net>,
+    pub board_pins: Vec<BoardPin>,
+    pub uarts: Vec<Uart>,
+    /// Port to pin, from the constraint file.
+    pub pins: BTreeMap<String, String>,
+    /// The board's name, for messages.
+    pub board_name: String,
 }
 
 pub async fn run(
@@ -142,6 +215,65 @@ pub async fn run(
     input: ListNetsInput,
     call: &Call,
 ) -> Result<ListNetsOutput, ToolError> {
+    let d = design(state, &input, call).await?;
+    Ok(ListNetsOutput {
+        clock_candidates: clock_candidates(&d.nets),
+        nets: d.nets,
+        board_pins: d.board_pins,
+        uarts: d.uarts,
+        default_baud: DEFAULT_BAUD,
+        suggested_bauds: SUGGESTED_BAUDS.to_vec(),
+    })
+}
+
+/// The board's UART resources, in its order.
+fn uarts(resources: &serde_json::Value) -> Vec<Uart> {
+    resources
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, r)| r["type"] == "uart")
+        .map(|(name, r)| {
+            let pin = |f: &str| r[f].as_str().map(str::to_string);
+            Uart {
+                resource: name.clone(),
+                tx: pin("tx"),
+                rx: pin("rx"),
+                io_standard: pin("io_standard"),
+            }
+        })
+        .collect()
+}
+
+/// Whether a net's name (its path's last part) looks like a clock's.
+fn clock_like(path: &str) -> bool {
+    let last = path.rsplit('.').next().unwrap_or(path).to_ascii_lowercase();
+    ["clk", "clock"].iter().any(|w| {
+        last.match_indices(w)
+            .any(|(i, _)| i == 0 || matches!(last.as_bytes()[i - 1], b'_' | b'.'))
+    })
+}
+
+/// The one-bit nets, in the order to offer them as the debugger's clock.
+pub(crate) fn clock_candidates(nets: &[Net]) -> Vec<ClockCandidate> {
+    let mut list: Vec<&Net> = nets.iter().filter(|n| n.width == 1).collect();
+    // A stable sort keeps nets' order within each group.
+    list.sort_by_key(|n| (n.kind != "input", !clock_like(&n.path)));
+    list.into_iter()
+        .map(|n| ClockCandidate {
+            net: n.path.clone(),
+            clock: n.clock_name.clone().unwrap_or_else(|| n.path.clone()),
+            clock_mhz: n.clock_mhz,
+        })
+        .collect()
+}
+
+/// Reads and elaborates the design: its nets, the board's pins and UARTs.
+pub(crate) async fn design(
+    state: &EngineState,
+    input: &ListNetsInput,
+    call: &Call,
+) -> Result<Design, ToolError> {
     engine_build::check_top_module(&input.top_module)?;
     engine_build::check_defines(&input.defines)?;
     let src = engine_build::check_source_folder(&input.source_folder)?;
@@ -245,7 +377,13 @@ pub async fn run(
         .await
         .map_err(|e| ToolError::engine(format!("list_nets failed: {e}")))??;
     let board_pins = board_pins(&resources, &pins, &package);
-    Ok(ListNetsOutput { nets, board_pins })
+    Ok(Design {
+        nets,
+        board_pins,
+        uarts: uarts(&resources),
+        pins,
+        board_name: board.name.clone(),
+    })
 }
 
 /// The board's FPGA pins (board_pins): those of its resources, then the
@@ -398,6 +536,13 @@ fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
                     "Nothing in the design reads it, so driving it would change nothing: debug files can watch it.".to_string()
                 })
             });
+            let clock_name = (width == 1).then(|| {
+                if kind == "input" {
+                    name.clone()
+                } else {
+                    format!("{top}.{name}")
+                }
+            });
             Net {
                 path: format!("{top}.{name}"),
                 width,
@@ -407,6 +552,7 @@ fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
                 why_not,
                 pin: None,
                 clock_mhz: None,
+                clock_name,
             }
         })
         .collect();
@@ -735,5 +881,64 @@ mod tests {
         assert_eq!(get("top.tx").clock_mhz, None);
         assert_eq!(get("top.leds").pin, None);
         assert_eq!(get("top.free").pin, None);
+    }
+
+    #[test]
+    fn clock_candidates_follow_the_ides_order() {
+        let j = json!({"modules": {"top": {
+            "ports": {
+                "btn": {"direction": "input", "bits": [2]},
+                "sys_clk": {"direction": "input", "bits": [3]},
+                "led": {"direction": "output", "bits": [4]}
+            },
+            "netnames": {
+                "btn": {"hide_name": 0, "bits": [2]},
+                "sys_clk": {"hide_name": 0, "bits": [3]},
+                "led": {"hide_name": 0, "bits": [4]},
+                "u_pll.clk_out": {"hide_name": 0, "bits": [5]},
+                "aclock": {"hide_name": 0, "bits": [6]},
+                "count": {"hide_name": 0, "bits": [7, 8]},
+                "busy": {"hide_name": 0, "bits": [9]}
+            }
+        }}});
+        let mut n = nets(&j, "top");
+        let pins: BTreeMap<String, String> = [("sys_clk".to_string(), "35".to_string())].into();
+        place(&mut n, "top", &pins, &[("35".to_string(), 12.0)].into());
+        let c = clock_candidates(&n);
+        let order: Vec<(&str, &str)> = c
+            .iter()
+            .map(|c| (c.net.as_str(), c.clock.as_str()))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                ("top.sys_clk", "sys_clk"),
+                ("top.btn", "btn"),
+                ("top.u_pll.clk_out", "top.u_pll.clk_out"),
+                ("top.aclock", "top.aclock"),
+                ("top.busy", "top.busy"),
+                ("top.led", "top.led"),
+            ]
+        );
+        assert_eq!(c[0].clock_mhz, Some(12.0));
+        let count = n.iter().find(|x| x.path == "top.count").unwrap();
+        assert_eq!(count.clock_name, None);
+        assert!(clock_like("top.u.sys_clk") && clock_like("CLOCK") && !clock_like("top.aclock"));
+    }
+
+    #[test]
+    fn uarts_in_the_boards_order() {
+        let r = json!({
+            "sys_clk": {"type": "clock", "pin": "35", "mhz": 12.0},
+            "uart": {"type": "uart", "tx": "6", "rx": "4", "io_standard": "LVCMOS33"},
+            "uart2": {"type": "uart", "tx": "9"}
+        });
+        let u = uarts(&r);
+        assert_eq!(u.len(), 2);
+        assert_eq!(u[0].resource, "uart");
+        assert_eq!(u[0].tx.as_deref(), Some("6"));
+        assert_eq!(u[0].rx.as_deref(), Some("4"));
+        assert_eq!(u[0].io_standard.as_deref(), Some("LVCMOS33"));
+        assert_eq!(u[1].rx, None);
     }
 }

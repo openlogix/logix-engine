@@ -72,7 +72,9 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     with the board's device (for an uplink on header pins it guesses a USB serial \
     adapter's port, port_guessed: set_debug_port changes it); read_debug and write_debug \
     read and drive the nets, open_debug_panel shows them to the person at the screen, \
-    debug_state lists open sessions, check_debug_file checks a debug file, and close_debug \
+    debug_state lists open sessions, edit_debug_file writes or edits a debug file's \
+    text, check_debug_file checks it (with the design's fields, against the design), \
+    and close_debug \
     ends the session, as https://www.openlogix.org/logix-engine/tool-api/#debugging-a-design-on-the-board \
     says, with the debug file's format in https://www.openlogix.org/logix-engine/debugger/. \
     Before debugging, read the guide for AI agents (what to watch first, how to narrow a bug \
