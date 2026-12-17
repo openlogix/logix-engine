@@ -54,8 +54,7 @@
           "    for (i = 0; i < DEPTH; i = i + 1) mem[i] = '0;",
           "rom #(\n    .WIDTH(8),\n    .DEPTH(256)\n) rom_i ("
         ],
-        "module_name": "rom",
-        "results": {"bits": 2048}
+        "module_name": "rom"
       }
     },
     {

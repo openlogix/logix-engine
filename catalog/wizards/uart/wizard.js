@@ -428,8 +428,11 @@ function run(params, context) {
   if (bad) return { error: bad };
   if (!(clockHz > 0) || !(baud > 0)) return { error: "The clock and the baud rate must be more than 0." };
 
+  // A clock or baud rate without a default has no value here (the
+  // instantiation's is only an example), so nothing is said of the rate.
+  var unknown = s.cMode === "required" || s.bMode === "required";
   var cycles = Math.round(clockHz / baud);
-  if (cycles < 8) {
+  if (cycles < 8 && !unknown) {
     return { error: "A " + fmt(s.mhz, 6) + " MHz clock can't make " + baud +
       " baud. The clock must be at least 8 times the baud rate." };
   }
@@ -438,7 +441,7 @@ function run(params, context) {
   var errorPct = Math.round((real - baud) / baud * 10000) / 100 || 0;
   var tooFar = Math.abs(errorPct) > 2;
   var warnings = [];
-  if (tooFar) {
+  if (tooFar && !unknown) {
     warnings.push("The baud rate" + (byParam ? ", as instantiated," : "") + " is " +
       fmt(Math.abs(errorPct), 2) + "% off " + baud +
       ", and more than 2% may lose bytes. Choose a baud rate that divides the clock better.");
@@ -696,7 +699,7 @@ function run(params, context) {
   var r = {
     text: verible(L), file: name + (byParam ? ".sv" : ".v"),
     instantiation: wiring(name, p, null, null, overrides),
-    results: [
+    results: unknown ? [] : [
       { id: "cycles", label: "Clock cycles per bit" + as, value: cycles },
       { id: "baud", label: "Baud rate" + as, value: Number(fmt(real, 1)), unit: "baud", emphasize: tooFar },
       { id: "error", label: "Error" + as, value: errorPct, unit: "%", emphasize: tooFar }

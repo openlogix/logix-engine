@@ -72,7 +72,6 @@
       "expect": {
         "file": "reset_gen.sv",
         "module_name": "reset_gen",
-        "results": {"cycles": 16},
         "contains": [
           "    parameter integer PERIOD  // required, cycles, 1 to 100000000",
           "    $error(\"PERIOD must be 1 to 100000000.\");",

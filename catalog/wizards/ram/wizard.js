@@ -454,8 +454,11 @@ function memoryCode(name, s, L, p, context, params, clock) {
   var overrides = [];
   if (s.wMode === "required") overrides.push(["WIDTH", s.exW]);
   if (s.dMode === "required") overrides.push(["DEPTH", s.exD]);
-  var r = memoryResults(context, params, s.exW * s.exD);
-  if (s.byParam) r.results[0].label = "Memory, as instantiated";
+  // A size without a default has no value here (the instantiation's is only
+  // an example), so the results and warnings that count it are left out.
+  var unknown = s.wMode === "required" || s.dMode === "required";
+  var r = unknown ? { results: [], warnings: [] } : memoryResults(context, params, s.exW * s.exD);
+  if (s.byParam && !unknown) r.results[0].label = "Memory, as instantiated";
   return {
     text: verible(L), file: name + (s.byParam ? ".sv" : ".v"),
     instantiation: wiring(name, shown, clock, null, overrides),

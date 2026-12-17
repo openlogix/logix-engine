@@ -289,7 +289,10 @@ function run(params, context) {
   var overrides = [];
   if (s.mMode === "required") overrides.push(["MODULUS", s.exN]);
   if (lParam && s.lMode === "required") overrides.push(["LOWEST", s.exLo]);
-  var results = [{ id: "bits", label: mParam ? "Bits, as instantiated" : "Bits", value: mParam ? exW : w }];
+  // A modulus without a default has no value here (the instantiation's is
+  // only an example), so its bits are left out.
+  var results = s.mMode === "required" ? [] :
+    [{ id: "bits", label: mParam ? "Bits, as instantiated" : "Bits", value: mParam ? exW : w }];
   if (bounce) {
     bounceBody(L, params, s, w);
     return {

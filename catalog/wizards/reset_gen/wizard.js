@@ -309,7 +309,9 @@ function run(params, context) {
   return {
     text: verible(L), file: name + (byParam ? ".sv" : ".v"),
     instantiation: wiring(name, p, null, null, mode === "required" ? [["PERIOD", n]] : null),
-    results: [{ id: "cycles", label: byParam ? "Reset, as instantiated" : "Reset", value: n, unit: "cycles" }],
+    // A period without a default has no value here (the instantiation's is
+    // only an example), so it isn't given as a result.
+    results: mode === "required" ? [] : [{ id: "cycles", label: byParam ? "Reset, as instantiated" : "Reset", value: n, unit: "cycles" }],
     // A name that says its period, such as reset_gen_16.
     module_name: byParam ? "reset_gen" : "reset_gen_" + n
   };

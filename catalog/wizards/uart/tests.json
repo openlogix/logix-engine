@@ -116,8 +116,7 @@
           "    .CLOCK_HZ(12000000),",
           "    .BAUD(115200)"
         ],
-        "lacks": ["uart_115200", "clk,  // 12 MHz"],
-        "results": {"cycles": 104, "baud": 115384.6, "error": 0.16}
+        "lacks": ["uart_115200", "clk,  // 12 MHz"]
       }
     },
     {

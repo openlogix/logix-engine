@@ -310,7 +310,10 @@ function run(params, context) {
   var quarter = Math.max(4, Math.ceil(clockHz / (4 * asked) - 1e-9));
   var real = clockHz / (4 * quarter);
   var warnings = [];
-  if (asked > clockHz / 16) {
+  // A clock or SCL without a default has no value here (the instantiation's
+  // is only an example), so nothing is said of SCL.
+  var unknown = s.cMode === "required" || s.sMode === "required";
+  if (asked > clockHz / 16 && !unknown) {
     warnings.push("SCL can be at most a 16th of the clock, " + fmtHz(clockHz / 16) +
       (byParam ? ", as instantiated." : "."));
   }
@@ -488,7 +491,7 @@ function run(params, context) {
   var r = {
     text: verible(L), file: name + (byParam ? ".sv" : ".v"),
     instantiation: wiring(name, p, null, null, overrides),
-    results: [
+    results: unknown ? [] : [
       { id: "scl_hz", label: "SCL, at most" + as, value: Number(fmt(real, 1)), unit: "Hz" },
       { id: "quarter", label: "Clock cycles per quarter period" + as, value: quarter }
     ],

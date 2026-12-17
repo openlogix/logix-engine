@@ -435,7 +435,9 @@ function run(params, context) {
     text: verible(L), file: name + (sym ? ".sv" : ".v"),
     instantiation: wiring(name, p, null, null, overrides),
     module_name: parts.join("_"),
-    results: [
+    // A clock or rate without a default has no value here (the
+    // instantiation's is only an example), so the results are left out.
+    results: m.c === "required" || m.r === "required" ? [] : [
       { id: "rate", label: "Rate" + as, value: Math.round(actual * 1000) / 1000, unit: "Hz", emphasize: error > 1 },
       { id: "error", label: "Error" + as, value: Math.round(error * 100) / 100, unit: "%", emphasize: error > 1 }
     ]

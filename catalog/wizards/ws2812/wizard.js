@@ -510,10 +510,13 @@ function run(params, context) {
     // The name suggested says its LEDs: ws2812_8leds, or ws2812 with
     // the LEDs as a parameter.
     module_name: byLeds ? "ws2812" : "ws2812_" + n + (n === 1 ? "led" : "leds"),
-    results: [
-      { id: "refresh", label: "Frames per second" + as, value: Math.round(fps * 10) / 10 },
+    // A clock or LED count without a default has no value here (the
+    // instantiation's is only an example), so what follows from it is left out.
+    results: (clockP.mode === "required" || ledsP.mode === "required" ? [] : [
+      { id: "refresh", label: "Frames per second" + as, value: Math.round(fps * 10) / 10 }
+    ]).concat(clockP.mode === "required" ? [] : [
       { id: "bit_cycles", label: "Clock cycles per bit" + (byClock ? as : ""), value: period },
       { id: "bit_us", label: "Bit time" + (byClock ? as : ""), value: Math.round(period / exMhz * 1000) / 1000, unit: "us" }
-    ]
+    ])
   };
 }

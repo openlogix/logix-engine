@@ -103,7 +103,6 @@
       "expect": {
         "file": "multiplier.sv",
         "module_name": "multiplier_signed",
-        "results": {"product_bits": 32},
         "contains": [
           "    parameter integer WIDTH_A,  // required, 2 to 18",
           "    parameter integer WIDTH_B  // required, 2 to 18",

@@ -71,7 +71,6 @@
       "expect": {
         "file": "seven_segment.sv",
         "module_name": "seven_segment_4digit",
-        "results": {"refresh": 250, "cycles": 12000},
         "contains": [
           "module seven_segment #(\n    parameter integer REFRESH_HZ  // required, the refresh rate in Hz, 1 or more\n) (",
           "// Seven-segment display: 4 digits of hex (0 to F), from a 12 MHz clock.",
@@ -134,7 +133,6 @@
       "parameters": {"clock_mhz_mode": "required", "refresh_hz_mode": "required", "digits": 8},
       "expect": {
         "file": "seven_segment.sv",
-        "results": {"refresh": 250, "cycles": 6000},
         "contains": [
           "localparam [63:0] CYCLES =\n      (2 * 64'(CLOCK_HZ) + REFRESH_HZ * 8) / (2 * REFRESH_HZ * 8);",
           "seven_segment #(\n    .CLOCK_HZ(12000000),\n    .REFRESH_HZ(250)\n) seven_segment_i ("
@@ -147,7 +145,6 @@
       "parameters": {"clock_mhz_mode": "required", "refresh_hz": 62.5},
       "expect": {
         "file": "seven_segment.sv",
-        "results": {"refresh": 62.5, "cycles": 48000},
         "contains": [
           "(2000 * 64'(CLOCK_HZ) + 62500 * 4) / (2 * 62500 * 4);",
           "// - So the display is drawn about 62.5 times a second."

@@ -380,7 +380,10 @@ function run(params, context) {
   if (divide > 4294967296) return { error: "The refresh rate is too low for the clock. Choose a higher rate or a slower clock." };
   var actual = clockHz / (divide * n);
   var warnings = [];
-  if (n > 1 && actual < 60) {
+  // A clock or refresh rate without a default has no value here (the
+  // instantiation's is only an example), so nothing is said of the rate.
+  var unknown = clockP.mode === "required" || refreshP.mode === "required";
+  if (n > 1 && actual < 60 && !unknown) {
     warnings.push("At " + fmt(actual, 1) + " Hz the display may flicker. Choose 60 Hz or more.");
   }
   var segLow = params.segments_active === "low";
@@ -527,7 +530,7 @@ function run(params, context) {
     text: verible(L), file: name + (byParam ? ".sv" : ".v"),
     instantiation: wiring(name, ports_, null, null, paramOverrides(list)),
     module_name: "seven_segment_" + n + "digit",
-    results: n === 1 ? [] : [
+    results: n === 1 || unknown ? [] : [
       { id: "refresh", label: "Refresh rate" + as, value: Math.round(actual * 10) / 10, unit: "Hz", emphasize: actual < 60 },
       { id: "cycles", label: "Clock cycles per digit" + as, value: divide }
     ]

@@ -49,7 +49,6 @@
       "expect": {
         "file": "i2c.sv",
         "module_name": "i2c",
-        "results": {"scl_hz": 100000, "quarter": 30},
         "contains": [
           "    parameter integer CLOCK_HZ,  // required, clk's frequency in Hz",
           "    parameter integer SCL_HZ  // required, SCL's top frequency in Hz",

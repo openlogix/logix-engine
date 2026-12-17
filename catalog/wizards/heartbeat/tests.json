@@ -76,7 +76,6 @@
       "expect": {
         "file": "heartbeat.sv",
         "module_name": "heartbeat_beat_low",
-        "results": {"rate": 1, "error": 0},
         "contains": [
           "    parameter integer CLOCK_HZ,  // required, clk's frequency in Hz",
           "    parameter integer RATE_HZ  // required, beats a second",

@@ -54,7 +54,6 @@
       "expect": {
         "file": "debounce.sv",
         "module_name": "debounce",
-        "results": {"cycles": 120000},
         "contains": [
           "module debounce #(\n    parameter integer TIME_US  // required, the debounce time in microseconds\n) (",
           "// - TIME_US, the debounce time, has no default: the instantiation sets it.",
@@ -105,7 +104,6 @@
       "parameters": {"clock_mhz_mode": "required", "time_ms": 0.1234},
       "expect": {
         "file": "debounce.sv",
-        "results": {"cycles": 3085},
         "contains": [
           "parameter integer CLOCK_HZ  // required, the clock in Hz",
           "localparam [63:0] CYCLES = (64'(CLOCK_HZ) * 123400 + 500000000) / 1000000000;",
@@ -156,7 +154,6 @@
       "expect": {
         "file": "debounce.sv",
         "module_name": "debounce",
-        "results": {"cycles": 120000},
         "contains": [
           "localparam [63:0] CYCLES = (64'(CLOCK_HZ) * TIME_US + 500000) / 1000000;",
           "debounce #(\n    .CLOCK_HZ(12000000),\n    .INPUTS(4),\n    .TIME_US(10000)\n) debounce_i ("
