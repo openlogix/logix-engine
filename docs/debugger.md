@@ -507,7 +507,7 @@ change, and keeps the normal build untouched (R3).
 ```
  1. pre-pass (yosys): read user sources -> hierarchy, proc, flatten
                       -> expose read nets, expose -cut override nets
-                      -> write_verilog  _build/debug/design_debug.v
+                      -> write_rtlil    _build/debug/design_debug.il
  2. generate:         _build/debug/debug_top.v  (user top + debugger + muxes)
                       _build/debug/debug.pcf    (user constraints + UART pins;
                                                   debug.lpf on ECP5,
@@ -1011,7 +1011,16 @@ see the cost to-do under To do before porting.
   flip-flop. On Xilinx it is reported against `SLICE_LUTX` and
   `SLICE_FFX`, with each `LUT1`-`LUT6`, `INV` and `SRL*` cell one LUT, a
   `RAM64M` or `RAM32M` four, and each `FD*` cell one flip-flop.
-- **Generated files:** `<build folder>/debug_src/` holds `design_debug.v`,
+- **The design keeps its attributes:** the pre-pass hands the design to
+  synthesis as RTLIL, yosys's own format (`design_debug.il`), never as
+  Verilog written and parsed again, so synthesis sees the same design as in
+  a build without the debugger, every attribute included: an ECP5 PLL's
+  loop filter settings (`ICP_CURRENT`, `LPF_RESISTOR` and the like, which
+  nextpnr-ecp5 reads; without them the PLL never locks, found on an
+  iCESugar-Pro, 2026-12-16), and `src`, so later warnings name the user's
+  own files and lines. Until then it wrote Verilog with `-noattr`, which
+  dropped them.
+- **Generated files:** `<build folder>/debug_src/` holds `design_debug.il`,
   `debug_top.v` (top module `logix_debug_top`, UART ports
   `logix_debug_tx`/`logix_debug_rx`), `debug.pcf` (`debug.lpf` on ECP5,
   `debug.cst` on Gowin, `debug.xdc` on Xilinx)

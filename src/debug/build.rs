@@ -4,7 +4,11 @@
 //! 1. A yosys pre-pass on the user's sources flattens the design and
 //!    exposes the debug file's nets as ports of the top module (`expose`,
 //!    and `expose -cut` for nets the debugger drives), writing
-//!    debug_src/design_debug.v.
+//!    debug_src/design_debug.il. It's RTLIL, yosys's own format, read back
+//!    as it was written: every attribute stays (such as an ECP5 PLL's loop
+//!    filter settings, and `src`, so later warnings name the user's files),
+//!    with no Verilog written and parsed again in between, so synthesis
+//!    sees the same design as in a build without the debugger.
 //! 2. The engine writes debug_src/debug_top.v (the design, the debugger and
 //!    the override muxes), debug_src/debug.<ext> (the user's constraints
 //!    plus the UART pins, in the family's format) and
@@ -34,6 +38,11 @@ use super::protocol::{self, DebugMap, MapDrive, MapTestPoint, MapWatch};
 /// The debugger's Verilog, written into each debug build.
 const DEBUGGER_V: &str = include_str!("hdl/logix_debugger.v");
 
+/// The pre-pass's design, in RTLIL: every attribute kept, and nothing
+/// written and parsed again between the pre-pass and synthesis (`-selected`
+/// leaves out the black boxes of the family's cells, which synthesis reads
+/// itself).
+const DESIGN_FILE: &str = "design_debug.il";
 /// The folder in the build folder for the generated sources.
 const GEN_FOLDER: &str = "debug_src";
 /// The generated top module, and the debugger's UART ports.
@@ -296,9 +305,9 @@ pub async fn run(
 
     // 2. The layout, the build ID and the generated files.
     let mut map = layout(&input, &config, &design, &link, &test_point_pins)?;
-    let design_v = read(&gen_dir.join("design_debug.v"), "the pre-pass output")?;
+    let design_il = read(&gen_dir.join(DESIGN_FILE), "the pre-pass output")?;
     let mut hasher = Sha256::new();
-    hasher.update(design_v.as_bytes());
+    hasher.update(design_il.as_bytes());
     // The debugger's own Verilog too: a board with an older debugger must
     // not pass as this build.
     hasher.update(DEBUGGER_V.as_bytes());
@@ -375,7 +384,7 @@ pub async fn run(
         top_module: TOP.into(),
         source_folder: gen_dir.to_string_lossy().to_string(),
         source_files: vec![
-            "design_debug.v".into(),
+            DESIGN_FILE.into(),
             "debug_top.v".into(),
             "logix_debugger.v".into(),
         ],
@@ -1232,8 +1241,8 @@ async fn prepass(
     }
     let _ = write!(
         script,
-        "opt_clean; write_verilog -noattr -noparallelcase {v}; select {top}; write_json -selected {post}",
-        v = q(&gen_dir.join("design_debug.v")),
+        "opt_clean; write_rtlil -selected {il}; select {top}; write_json -selected {post}",
+        il = q(&gen_dir.join(DESIGN_FILE)),
         top = input.top_module,
         post = q(&gen_dir.join("post.json"))
     );
