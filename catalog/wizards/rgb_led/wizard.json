@@ -73,12 +73,12 @@
     },
     {
       "id": "active",
-      "label": "Lit at",
+      "label": "Colors",
       "type": "choice",
       "default": "low",
       "choices": [
-        {"value": "high", "label": "1 (active high)", "help": "A color is lit when its pin is 1."},
-        {"value": "low", "label": "0 (active low)", "help": "A color is lit when its pin is 0."}
+        {"value": "high", "label": "Active high", "help": "A color is lit when its pin is 1."},
+        {"value": "low", "label": "Active low", "help": "A color is lit when its pin is 0."}
       ]
     }
   ],

@@ -83,22 +83,22 @@
     },
     {
       "id": "segments_active",
-      "label": "Segments on",
+      "label": "Segments",
       "type": "choice",
       "default": "low",
       "choices": [
-        {"value": "high", "label": "1 (active high)", "help": "A segment lights when its pin is 1."},
-        {"value": "low", "label": "0 (active low)", "help": "A segment lights when its pin is 0."}
+        {"value": "high", "label": "Active high", "help": "A segment lights when its pin is 1."},
+        {"value": "low", "label": "Active low", "help": "A segment lights when its pin is 0."}
       ]
     },
     {
       "id": "digits_active",
-      "label": "Digits on",
+      "label": "Digits",
       "type": "choice",
       "default": "low",
       "choices": [
-        {"value": "high", "label": "1 (active high)", "help": "A digit is on when its pin is 1."},
-        {"value": "low", "label": "0 (active low)", "help": "A digit is on when its pin is 0."}
+        {"value": "high", "label": "Active high", "help": "A digit is on when its pin is 1."},
+        {"value": "low", "label": "Active low", "help": "A digit is on when its pin is 0."}
       ]
     }
   ],

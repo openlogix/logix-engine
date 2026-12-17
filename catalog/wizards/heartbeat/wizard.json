@@ -77,12 +77,12 @@
     },
     {
       "id": "active",
-      "label": "LED lights on",
+      "label": "LED",
       "type": "choice",
       "default": "high",
       "choices": [
-        {"value": "high", "label": "1 (active high)", "help": "The LED lights when its pin is 1."},
-        {"value": "low", "label": "0 (active low)", "help": "The LED lights when its pin is 0."}
+        {"value": "high", "label": "Active high", "help": "The LED lights when its pin is 1."},
+        {"value": "low", "label": "Active low", "help": "The LED lights when its pin is 0."}
       ],
       "help": "Set from the board's LEDs."
     }
