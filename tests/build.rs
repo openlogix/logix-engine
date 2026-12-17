@@ -436,6 +436,25 @@ async fn builds_a_gowin_design() {
     assert!(!src.join("_build/hardware.fs").exists());
 }
 
+/// A Xilinx build whose tristate buffers are in a submodule, as an I2C
+/// controller's open-drain lines are: synthesis flattens the design, so they
+/// merge into the pins' I/O buffers (without it nextpnr-xilinx had "no BELs
+/// remaining to implement cell type '$_TBUF_'").
+#[tokio::test]
+async fn builds_a_xilinx_tristate_in_a_submodule() {
+    let state = engine().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = dunce::canonicalize(tmp.path()).unwrap();
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/designs/tristate-xilinx");
+    for f in ["main.v", "main.xdc"] {
+        std::fs::copy(from.join(f), src.join(f)).unwrap();
+    }
+    let input = json!({"board": "arty-a7-35t", "constraint_file": "main.xdc"});
+    let out = build_it(&state, &src, input).await;
+    assert!(out.is_ok(), "{out:?}");
+    assert!(src.join("_build/hardware.bit").exists());
+}
+
 /// A Xilinx build with the standard commands, for the Arty A7-35T: yosys from
 /// oss-cad-suite, the rest from openxc7.
 #[tokio::test]
@@ -468,7 +487,7 @@ async fn builds_a_xilinx_design() {
         out.commands[0]
             .args
             .iter()
-            .any(|a| a.contains("; synth_xilinx -arch xc7 -top main; write_json "))
+            .any(|a| a.contains("; synth_xilinx -flatten -arch xc7 -top main; write_json "))
     );
     // nextpnr gets the top module first.
     assert_eq!(out.commands[1].args[1..3], ["--top", "main"]);

@@ -97,8 +97,12 @@ fn synth_command(fpga: &FpgaDefinition, top: &str, json: &Path) -> String {
             };
             format!("synth_gowin -top {top}{family}; write_json \"{json}\"")
         }
+        // -flatten, as the other families' synth commands do by default:
+        // synth_xilinx keeps the hierarchy otherwise, and a tristate buffer
+        // in a submodule (an I2C controller's open-drain lines) can't then
+        // merge into the pin's IOBUF, which nextpnr-xilinx can't place.
         Toolchain::Openxc7 => {
-            format!("synth_xilinx -arch xc7 -top {top}; write_json \"{json}\"")
+            format!("synth_xilinx -flatten -arch xc7 -top {top}; write_json \"{json}\"")
         }
     }
 }
