@@ -342,6 +342,11 @@ function run(params, context) {
   var name = params.module_name;
   var bad = badName("module name", name);
   if (bad) return { error: bad };
+  var outPressed = params.pressed !== false;
+  var onPress = params.on_press === true, onRelease = params.on_release === true;
+  if (!outPressed && !onPress && !onRelease) {
+    return { error: "The module needs at least one output. Choose Pressed state, Pressed event or Released event." };
+  }
   var given = params.inputs;
   if (given !== undefined && !(given >= 1 && given <= 32 && given === Math.floor(given))) {
     return { error: "The buttons must be 1 to 32." };
@@ -374,7 +379,7 @@ function run(params, context) {
   var cw = cyclesFixed ? bitsFor(cycles - 1) : "W";
   var n = inputsP.fixed ? given : "INPUTS";
   var low = params.active === "low";
-  var pulses = params.pulses;
+  var pulses = onPress || onRelease;
   var one = n === 1;
   var at = function (s) { return one ? s : s + "[i]"; };
   var pin = one ? "the pin" : "a pin";
@@ -393,8 +398,13 @@ function run(params, context) {
   }
   if (!inputsP.fixed) points.push("INPUTS under 1 stops the build.");
   points.push("The pins first go through two flip-flops, which adds 2 cycles.");
-  if (pulses) {
+  if (!outPressed) points.push("pressed is the state inside the module, not an output.");
+  if (onPress && onRelease) {
     points.push("on_press and on_release are 1 for one cycle when pressed changes.");
+  } else if (onPress) {
+    points.push("on_press is 1 for one cycle when pressed changes to 1.");
+  } else if (onRelease) {
+    points.push("on_release is 1 for one cycle when pressed changes to 0.");
   }
   points.push("While reset is 1, every button counts as released (pressed is 0).");
   points.push("That is as at power-up" + (pulses ? ", with no pulses." : "."));
@@ -404,19 +414,21 @@ function run(params, context) {
     var p = [
       ["input", "wire", 1, "clk", clockP.fixed ? fmt(mhz, 6) + " MHz" : "CLOCK_HZ Hz"],
       ["input", "wire", 1, "reset", "1: stop, all released"],
-      ["input", "wire", w, "buttons", (one ? "The pin, " : "The pins, ") + (low ? "0" : "1") + " while pressed"],
-      ["output", "reg", w, "pressed = " + zeroOf(w), "1 while pressed"]
+      ["input", "wire", w, "buttons", (one ? "The pin, " : "The pins, ") + (low ? "0" : "1") + " while pressed"]
     ];
-    if (pulses) {
-      p.push(["output", "reg", w, "on_press = " + zeroOf(w), "1 for a cycle when pressed"]);
-      p.push(["output", "reg", w, "on_release = " + zeroOf(w), "1 for a cycle when released"]);
-    }
+    if (outPressed) p.push(["output", "reg", w, "pressed = " + zeroOf(w), "1 while pressed"]);
+    if (onPress) p.push(["output", "reg", w, "on_press = " + zeroOf(w), "1 for a cycle when pressed"]);
+    if (onRelease) p.push(["output", "reg", w, "on_release = " + zeroOf(w), "1 for a cycle when released"]);
     return p;
   };
   var w = n;
   L = L.concat(paramHeader(name, list));
   L = L.concat(ports(portsFor(w)));
   L.push(");");
+  if (!outPressed) {
+    L = L.concat(comment("  ", ["pressed is 1 while " + (one ? "the button is" : "a button is") + " pressed."]));
+    L.push("  reg " + rangeOf(w) + "pressed = " + zeroOf(w) + ";");
+  }
   L = L.concat(comment("  ", [
     "sync0 and sync1 hold the pins, one cycle apart."
   ].concat(low ? ["They're inverted: 1 means pressed."] : []).concat([
@@ -466,11 +478,12 @@ function run(params, context) {
     B.push(ind + "always @(posedge clk) begin");
     if (pulses) {
       B = B.concat(comment(ind + "  ", [
-        "on_press and on_release are 0 unless set below.",
+        (onPress && onRelease ? "on_press and on_release are" : (onPress ? "on_press is" : "on_release is")) +
+          " 0 unless set below.",
         "In an always block, the last value given wins."
       ]));
-      B.push(ind + "  " + at("on_press") + " <= 1'b0;");
-      B.push(ind + "  " + at("on_release") + " <= 1'b0;");
+      if (onPress) B.push(ind + "  " + at("on_press") + " <= 1'b0;");
+      if (onRelease) B.push(ind + "  " + at("on_release") + " <= 1'b0;");
     }
     B = B.concat(comment(ind + "  ", ["Reset: back to the start, released."]));
     B.push(ind + "  if (reset) begin");
@@ -481,10 +494,8 @@ function run(params, context) {
     B.push(ind + "  end else if (count == " + (cyclesFixed ? dec(cycles - 1, cw) : "LAST[W-1:0]") + ") begin");
     B.push(ind + "    count <= " + z + ";");
     B.push(ind + "    " + at("pressed") + " <= " + at("sync1") + ";");
-    if (pulses) {
-      B.push(ind + "    " + at("on_press") + " <= " + at("sync1") + ";");
-      B.push(ind + "    " + at("on_release") + " <= !" + at("sync1") + ";");
-    }
+    if (onPress) B.push(ind + "    " + at("on_press") + " <= " + at("sync1") + ";");
+    if (onRelease) B.push(ind + "    " + at("on_release") + " <= !" + at("sync1") + ";");
     B.push(ind + "  end else begin");
     B.push(ind + "    count <= count + " + (cyclesFixed ? dec(1, cw) : "1'b1") + ";");
     B.push(ind + "  end");
