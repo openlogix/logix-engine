@@ -27,7 +27,8 @@
       "parameters": {
         "inputs": 1,
         "active": "low",
-        "pulses": true,
+        "on_press": true,
+        "on_release": true,
         "time_ms": 5,
         "module_name": "key"
       },
@@ -114,7 +115,7 @@
     {
       "name": "The buttons as an optional parameter",
       "board": "go-board",
-      "parameters": {"inputs_mode": "optional", "pulses": true},
+      "parameters": {"inputs_mode": "optional", "on_press": true, "on_release": true},
       "expect": {
         "file": "debounce.sv",
         "results": {"cycles": 250000},
@@ -172,6 +173,29 @@
       "parameters": {"time_ms_mode": "optional", "time_ms": 0.1234},
       "expect": {
         "error": "TIME_US takes the time in whole microseconds: give the time in at most 3 decimals of ms."
+      }
+    },
+    {
+      "name": "No output chosen",
+      "board": "icesugar-1-5",
+      "parameters": {"pressed": false, "on_press": false, "on_release": false},
+      "expect": {
+        "error": "The module needs at least one output. Choose Pressed state, Pressed event or Released event."
+      }
+    },
+    {
+      "name": "Only the released event: pressed stays inside",
+      "board": "icesugar-1-5",
+      "parameters": {"inputs": 1, "pressed": false, "on_release": true},
+      "expect": {
+        "file": "debounce.v",
+        "contains": [
+          "  // pressed is 1 while the button is pressed.\n  reg pressed = 1'd0;",
+          "on_release <= !sync1;",
+          "// - pressed is the state inside the module, not an output.",
+          "// - on_release is 1 for one cycle when pressed changes to 0."
+        ],
+        "lacks": ["output reg pressed", "on_press", ".pressed("]
       }
     }
   ]

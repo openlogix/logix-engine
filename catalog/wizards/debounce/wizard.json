@@ -1,11 +1,11 @@
 {
   "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
   "name": "Button Debounce Wizard",
-  "description": "Turns buttons' bouncing pins into a clean pressed state, with optional pulses when a button is pressed or released.",
+  "description": "Turns buttons' bouncing pins into a clean pressed state, pulses when a button is pressed or released, or both.",
   "group": "io",
   "api": 1,
   "context": 1,
-  "version": 3,
+  "version": 4,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -104,17 +104,32 @@
       "help": "How long a pin must keep its new level before the state changes. 5 to 20 ms suits most buttons."
     },
     {
-      "id": "pulses",
-      "label": "Pulses",
+      "id": "pressed",
+      "label": "Pressed state",
+      "type": "boolean",
+      "default": true,
+      "help": "Adds pressed, 1 while a button is pressed. At least one of the three outputs is needed."
+    },
+    {
+      "id": "on_press",
+      "label": "Pressed event",
       "type": "boolean",
       "default": false,
-      "help": "Adds on_press and on_release, each 1 for one clock cycle when a button is pressed or released."
+      "help": "Adds on_press, 1 for one clock cycle when a button is pressed. At least one of the three outputs is needed."
+    },
+    {
+      "id": "on_release",
+      "label": "Released event",
+      "type": "boolean",
+      "default": false,
+      "help": "Adds on_release, 1 for one clock cycle when a button is released. At least one of the three outputs is needed."
     }
   ],
   "summary": ["{time_ms}", "Buttons {inputs}", "Pressed {active}"],
   "ai_hints": [
-    "pressed is 1 while a button is pressed, whatever its pins' level; one bit per button.",
+    "pressed (optional) is 1 while a button is pressed, whatever its pins' level.",
     "on_press and on_release (optional) are 1 for one clock cycle: use them to count presses.",
+    "At least one of pressed, on_press and on_release is an output.",
     "With CLOCK_HZ, INPUTS or TIME_US as a parameter, one module serves several designs.",
     "Defaults come from the board's buttons (or switches): their count and level.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
