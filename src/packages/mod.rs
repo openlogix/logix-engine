@@ -282,6 +282,7 @@ fn download_error(name: &str, problem: impl std::fmt::Display) -> ToolError {
             ActionCode::DownloadPackages,
             format!("Download the {name} package, then retry. Check the network connection and the free disk space."),
         )
+        .with_data("package", name)
 }
 
 impl PackageManager {
@@ -688,10 +689,7 @@ impl PackageManager {
             ToolError::setup(format!(
                 "The {CORE} package has no readable {CORE_METADATA}."
             ))
-            .with_action(
-                ActionCode::DownloadPackages,
-                format!("Download the {CORE} package again, which may be damaged."),
-            )
+            .with_damaged_package(CORE)
         })?;
         let c = components.get(component).ok_or_else(|| {
             ToolError::engine(format!("The {CORE} package has no {component} component."))
@@ -1228,10 +1226,7 @@ pub fn cant_start(program: &Path, shown: &str, e: &std::io::Error) -> ToolError 
         return err;
     }
     mark_damaged(program);
-    err.with_action(
-        ActionCode::DownloadPackages,
-        format!("Download the {CORE} package again, which may be damaged."),
-    )
+    err.with_damaged_package(CORE)
 }
 
 /// Deletes leftovers of interrupted downloads of this package: unpack

@@ -3322,6 +3322,11 @@
             "string",
             "null"
           ]
+        },
+        "module_text": {
+          "description": "The code without its marks (text without the begin line, the\nvalues and the end line): the module and its own comments, for a\nhost to show.",
+          "type": "string",
+          "default": ""
         }
       },
       "required": [
@@ -3450,6 +3455,10 @@
                 "string",
                 "null"
               ]
+            },
+            "module_text": {
+              "description": "The block's code without its marks: the lines between the values\nand the end line, so the module and its own comments (what it does\nand how to use it), for a host to show. When its values can't be\nread, the lines after the comments that open the block; empty\nwithout an end line.",
+              "type": "string"
             }
           },
           "required": [
@@ -3460,7 +3469,8 @@
             "first_line",
             "last_line",
             "indent",
-            "edited"
+            "edited",
+            "module_text"
           ]
         }
       }
@@ -3688,6 +3698,10 @@
                 "string",
                 "null"
               ]
+            },
+            "module_text": {
+              "description": "The block's code without its marks: the lines between the values\nand the end line, so the module and its own comments (what it does\nand how to use it), for a host to show. When its values can't be\nread, the lines after the comments that open the block; empty\nwithout an end line.",
+              "type": "string"
             }
           },
           "required": [
@@ -3698,7 +3712,8 @@
             "first_line",
             "last_line",
             "indent",
-            "edited"
+            "edited",
+            "module_text"
           ]
         },
         "ModuleValue": {
@@ -3966,6 +3981,10 @@
                 "string",
                 "null"
               ]
+            },
+            "module_text": {
+              "description": "The block's code without its marks: the lines between the values\nand the end line, so the module and its own comments (what it does\nand how to use it), for a host to show. When its values can't be\nread, the lines after the comments that open the block; empty\nwithout an end line.",
+              "type": "string"
             }
           },
           "required": [
@@ -3976,7 +3995,8 @@
             "first_line",
             "last_line",
             "indent",
-            "edited"
+            "edited",
+            "module_text"
           ]
         }
       }
@@ -7832,6 +7852,10 @@
               "maximum": 255,
               "minimum": 0
             },
+            "device_name": {
+              "description": "Its USB device's name for people, as the system's serial port list\ngives it, such as \"USB Serial (1a86:7523)\": what a menu of ports\nshows for it.",
+              "type": "string"
+            },
             "description": {
               "description": "The port for people, in a phrase: \"A serial port of <the device>\",\nsuch as \"A serial port of USB Serial (1a86:7523)\".",
               "type": "string"
@@ -7842,6 +7866,7 @@
             "port",
             "vid",
             "pid",
+            "device_name",
             "description"
           ]
         }

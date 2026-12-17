@@ -828,6 +828,7 @@ mod tests {
             role: None,
             description: String::new(),
             location: None,
+            device_name: String::new(),
         };
         let ports = vec![
             (key.clone(), port("/dev/ttyUSB0", 0)),
@@ -895,6 +896,10 @@ mod tests {
             role: None,
             description: description.into(),
             location: None,
+            device_name: description
+                .strip_prefix("A serial port of ")
+                .unwrap_or_default()
+                .into(),
         };
         let ports = vec![
             (
@@ -927,6 +932,7 @@ mod tests {
                 pid: "7523".into(),
                 serial_number: None,
                 interface: Some(0),
+                device_name: "USB Serial (1a86:7523)".into(),
                 description: "A serial port of USB Serial (1a86:7523)".into(),
             }]
         );

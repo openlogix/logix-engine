@@ -235,6 +235,7 @@ async fn run_inner(
                     ActionCode::DownloadPackages,
                     "Check for updates to get a newer package, then retry.",
                 )
+                .with_data("package", crate::packages::CORE)
         })?
         .join("wdi-simple.exe");
 
