@@ -14,6 +14,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::debug::build::{cells_sim, constraint_pins, pin_labels, read_json};
+use crate::debug::clocks::Clocks;
 use crate::debug::pads::unreachable;
 use crate::errors::{Category, ToolError};
 use crate::state::EngineState;
@@ -40,9 +41,14 @@ impl EngineTool for ListNets {
         port on it (with constraint_file). A test point takes any free pin, one on a header \
         or PMOD being the easiest to reach. For a host's debug settings it also gives \
         clock_candidates (the one-bit nets a debug file's clock may name, in the order to \
-        offer them: the top module's inputs first, then nets named like a clock, then the \
-        others; each with clock, its name as debug files write it, and clock_mhz on a board \
-        clock), clock_name on each one-bit net, uarts (the board's UART resources and their \
+        offer them: the clocks of the most register bits first, so the first is the design's \
+        main clock, then the top module's inputs, then nets named like a clock, then the \
+        others; each with clock, its name as debug files write it, registers, the register \
+        bits it clocks, and clock_mhz on a board clock), clock_name on each one-bit net, \
+        clocks on each net (the clocks of the registers its value comes from; more than one \
+        is a mix of clock domains) and reading_clocks on each net it can drive (the clocks of \
+        the registers that read it): the debugger reads and drives nets on its own clock, so \
+        a net to watch or drive should be on that clock alone, or none, uarts (the board's UART resources and their \
         pins, the first being the debugger's default), default_baud and suggested_bauds. It only reads and elaborates the design (no \
         synthesis), so it is quick. The board is needed for its FPGA's cell library.";
     const READ_ONLY: bool = true;
@@ -85,12 +91,15 @@ pub struct ListNetsOutput {
     /// header and position, then those no resource names, in natural order,
     /// then the other resources' pins in the board's order.
     pub board_pins: Vec<BoardPin>,
-    /// The nets a debug file's clock may name (every one-bit net: a PLL's
-    /// output is an internal net), in the order to offer them: the top
-    /// module's inputs first, then those whose name (its last part) starts
-    /// with clk or clock, or has it after a dot or an underscore, then the
-    /// others, each group in nets' order. The first is the one to suggest
-    /// when the debug file has no clock.
+    /// The nets a debug file's clock may name (every one-bit net it can
+    /// watch: a PLL's output is an internal net; a net only an FPGA pin's
+    /// cell may take, such as an iCE40 PLL's input pin, isn't one), in the
+    /// order to offer them: the clocks of the most register bits first
+    /// (registers), then the top module's inputs, then those whose name
+    /// (its last part) starts with clk or clock, or has it after a dot or
+    /// an underscore, then the others, each group in nets' order. The first
+    /// is the one to suggest when the debug file has no clock: the design's
+    /// main clock.
     pub clock_candidates: Vec<ClockCandidate>,
     /// The board's UART resources, in the board's order. With neither
     /// resource nor pins in uplink, the debugger takes the first.
@@ -122,6 +131,9 @@ pub struct ClockCandidate {
     /// board's clock pin: the debug file then needs no clock_mhz.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock_mhz: Option<f64>,
+    /// How many register bits the design clocks with it (with the nets
+    /// that carry the same clock), 0 for a net that clocks none.
+    pub registers: usize,
 }
 
 /// One of the board's UART resources.
@@ -197,6 +209,30 @@ pub struct Net {
     /// the top module by its port name, any other net by its path.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock_name: Option<String>,
+    /// The clocks of the registers its value comes from: a register's own
+    /// clock, or for a combinational net the clocks of the registers before
+    /// it; more than one is a mix of clock domains. Each clock is named as
+    /// a debug file's clock names it, by the clock's source: the net it
+    /// enters on or is made on (a top-level input, or a PLL's output), as
+    /// it is named closest to the top module, through buffers and plain
+    /// assigns. Omitted when it has none, such as a top-level input or a
+    /// constant. The debugger samples a watched net on its own clock, so a
+    /// net to watch should have that clock alone, or none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clocks: Vec<String>,
+    /// For a net it can drive: the clocks of the registers that read it,
+    /// directly or through logic, named as in clocks; omitted when none
+    /// does. The debugger sets a driven net on its own clock, so a net to
+    /// drive should be read on that clock alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reading_clocks: Vec<String>,
+    /// For a one-bit net, the clock it carries, named as in clocks: itself,
+    /// or the net it copies.
+    #[serde(skip)]
+    pub(crate) clock_root: Option<String>,
+    /// For a one-bit net, the register bits its clock (clock_root) clocks.
+    #[serde(skip)]
+    pub(crate) registers: usize,
 }
 
 /// What list_nets learns of a design, for list_nets and check_debug_file.
@@ -256,14 +292,24 @@ fn clock_like(path: &str) -> bool {
 
 /// The one-bit nets, in the order to offer them as the debugger's clock.
 pub(crate) fn clock_candidates(nets: &[Net]) -> Vec<ClockCandidate> {
-    let mut list: Vec<&Net> = nets.iter().filter(|n| n.width == 1).collect();
+    let mut list: Vec<&Net> = nets
+        .iter()
+        .filter(|n| n.width == 1 && n.can_watch)
+        .collect();
     // A stable sort keeps nets' order within each group.
-    list.sort_by_key(|n| (n.kind != "input", !clock_like(&n.path)));
+    list.sort_by_key(|n| {
+        (
+            std::cmp::Reverse(n.registers),
+            n.kind != "input",
+            !clock_like(&n.path),
+        )
+    });
     list.into_iter()
         .map(|n| ClockCandidate {
             net: n.path.clone(),
             clock: n.clock_name.clone().unwrap_or_else(|| n.path.clone()),
             clock_mhz: n.clock_mhz,
+            registers: n.registers,
         })
         .collect()
 }
@@ -501,6 +547,7 @@ fn place(
 /// The top module's named nets in yosys's JSON, named from the top module.
 fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
     let module = &json["modules"][top];
+    let domains = Clocks::new(module, top);
     let mut nets: Vec<Net> = module["netnames"]
         .as_object()
         .into_iter()
@@ -543,16 +590,25 @@ fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
                     format!("{top}.{name}")
                 }
             });
+            let can_drive = pad.is_none() && !port && !unread;
             Net {
                 path: format!("{top}.{name}"),
                 width,
                 kind,
                 can_watch: pad.is_none(),
-                can_drive: pad.is_none() && !port && !unread,
+                can_drive,
                 why_not,
                 pin: None,
                 clock_mhz: None,
                 clock_name,
+                clocks: domains.clocks(&n["bits"]),
+                reading_clocks: if can_drive {
+                    domains.reading_clocks(&n["bits"])
+                } else {
+                    Vec::new()
+                },
+                clock_root: domains.clock_of(&n["bits"]),
+                registers: domains.registers(&n["bits"]),
             }
         })
         .collect();
@@ -924,6 +980,54 @@ mod tests {
         let count = n.iter().find(|x| x.path == "top.count").unwrap();
         assert_eq!(count.clock_name, None);
         assert!(clock_like("top.u.sys_clk") && clock_like("CLOCK") && !clock_like("top.aclock"));
+    }
+
+    #[test]
+    fn the_clock_of_the_most_registers_comes_first_and_a_pll_pin_is_left_out() {
+        // clk enters on the PLL's pin; the PLL's output, copied to clk_pll,
+        // clocks a 2-bit count; btn is a register's input.
+        let j = json!({"modules": {"top": {
+            "ports": {
+                "clk": {"direction": "input", "bits": [2]},
+                "btn": {"direction": "input", "bits": [3]}
+            },
+            "cells": {
+                "pll": {"type": "SB_PLL40_PAD",
+                    "port_directions": {"PACKAGEPIN": "input", "PLLOUTCORE": "output"},
+                    "connections": {"PACKAGEPIN": [2], "PLLOUTCORE": [5]}},
+                "copy": {"type": "$_BUF_", "port_directions": {"A": "input", "Y": "output"},
+                    "connections": {"A": [5], "Y": [6]}},
+                "count": {"type": "$dff",
+                    "port_directions": {"CLK": "input", "D": "input", "Q": "output"},
+                    "connections": {"CLK": [6], "D": [3, 3], "Q": [7, 8]}}
+            },
+            "netnames": {
+                "clk": {"hide_name": 0, "bits": [2]},
+                "btn": {"hide_name": 0, "bits": [3]},
+                "u_pll.clk_out": {"hide_name": 0, "bits": [5]},
+                "clk_pll": {"hide_name": 0, "bits": [6]},
+                "count": {"hide_name": 0, "bits": [7, 8]}
+            }
+        }}});
+        let n = nets(&j, "top");
+        let c = clock_candidates(&n);
+        let order: Vec<(&str, usize)> = c.iter().map(|c| (c.net.as_str(), c.registers)).collect();
+        assert_eq!(
+            order,
+            [("top.clk_pll", 2), ("top.u_pll.clk_out", 2), ("top.btn", 0)]
+        );
+        let get = |p: &str| n.iter().find(|x| x.path == p).unwrap();
+        assert!(!get("top.clk").can_watch);
+        assert_eq!(get("top.count").clocks, ["top.clk_pll"]);
+        assert!(get("top.btn").clocks.is_empty());
+        assert_eq!(
+            get("top.clk_pll").clock_root.as_deref(),
+            Some("top.clk_pll")
+        );
+        assert_eq!(
+            get("top.u_pll.clk_out").clock_root.as_deref(),
+            Some("top.clk_pll")
+        );
     }
 
     #[test]

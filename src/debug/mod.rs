@@ -3,6 +3,7 @@
 
 pub mod build;
 pub mod check;
+pub(crate) mod clocks;
 pub mod config;
 pub mod edit;
 pub mod lock;

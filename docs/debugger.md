@@ -451,9 +451,20 @@ nets.
   time, so a reply byte starts at the next bit boundary, at most one bit
   late. See the cost to-do for the numbers.
 - **Clock domains:** version 1 has one clock, shared by the UART and the
-  debugger, and every watched and driven net must be on it. Nets from other
-  domains come later, with synchronizers: two flip-flops for single bits, a
-  handshake for buses (R11).
+  debugger, and every watched and driven net must be on it. `list_nets`
+  gives each net's clocks (2026-12-17): a register's own clock, a
+  combinational net's the clocks of the registers before it, and a net it
+  can drive also the clocks of the registers that read it; a clock is named
+  by its source, through buffers and plain assigns. `check_debug_file`, and
+  so the debug build, refuse a watched net from registers on another clock
+  (`net_on_other_clock`) or on several (`net_on_mixed_clocks`), and a driven
+  net read on them; a net with no clock (a top-level input, a constant) is
+  fine. Its clock menu, `clock_candidates`, puts first the clock of the
+  most register bits, the design's main clock, and leaves out a net only a
+  pin's cell may take, such as an iCE40 PLL's input pin
+  (`clock_unreachable` in a debug file). Nets from other domains come later,
+  with synchronizers: two flip-flops for single bits, a handshake for buses
+  (R11).
 
 ### Protocol (version 1)
 
