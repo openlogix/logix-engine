@@ -507,7 +507,9 @@ function run(params, context) {
   return {
     text: verible(L), file: name + (byParam ? ".sv" : ".v"),
     instantiation: wiring(name, portsFor(inputsP.example), null, null, paramOverrides(list)),
-    results: [{
+    // A clock or time without a default has no value here (the
+    // instantiation's is only an example), so the cycles are left out.
+    results: clockP.mode === "required" || timeP.mode === "required" ? [] : [{
       id: "cycles", label: cyclesFixed ? "Clock cycles" : "Clock cycles, as instantiated", value: exCycles
     }],
     module_name: timeP.fixed ? "debounce_" + timeName(ms) : "debounce"

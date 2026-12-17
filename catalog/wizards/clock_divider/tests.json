@@ -177,8 +177,7 @@
         "contains": [
           "    parameter integer CLOCK_HZ  // required, clk's frequency in Hz\n) (",
           "    .CLOCK_HZ(25000000)\n)"
-        ],
-        "results": {"divide": 25000}
+        ]
       }
     },
     {
@@ -213,7 +212,6 @@
       },
       "expect": {
         "module_name": "clock_divider",
-        "results": {"frequency": 1000, "divide": 12000},
         "contains": [
           "    parameter integer CLOCK_HZ,  // required, clk's frequency in Hz",
           "    .CLOCK_HZ(12000000),\n    .FREQUENCY_HZ(1000)\n)",

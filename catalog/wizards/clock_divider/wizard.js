@@ -337,7 +337,10 @@ function run(params, context) {
   var actual = byNumber ? null : clockHz / divide;
   var error = byNumber ? 0 : Math.abs(actual - wanted) / wanted * 100;
   var warnings = [];
-  if (!byNumber && error > 1) {
+  // A clock or frequency without a default has no value here (the
+  // instantiation's is only an example), so nothing is said of the frequency.
+  var unknown = m.c === "required" || m.f === "required";
+  if (!byNumber && !unknown && error > 1) {
     warnings.push((freqParam ? "As instantiated, the frequency is " : "The frequency is ") +
       freqText(actual) + ", " + fmt(error, 2) + "% from the " +
       freqText(wanted) + " asked for: the clock can't divide closer.");
@@ -528,7 +531,7 @@ function run(params, context) {
     results: [],
     module_name: suggestedName(params)
   };
-  if (!byNumber) {
+  if (!byNumber && !unknown) {
     var as = freqParam ? ", as instantiated" : "";
     r.results.push({ id: "frequency", label: "Frequency" + as, value: Math.round(actual * 1000) / 1000, unit: "Hz", emphasize: error > 1 });
     r.results.push({ id: "error", label: "Error" + as, value: Math.round(error * 10000) / 10000, unit: "%", emphasize: error > 1 });

@@ -312,7 +312,11 @@ function run(params, context) {
   var brightest = (dsteps - 1) / steps * 100;
   var error = Math.abs(actual - wanted) / wanted * 100;
   var warnings = [];
-  if (error > 5 && !dimmedSlow) {
+  // A clock, frequency or bits without a default has no value here (the
+  // instantiation's is only an example), so nothing is said of what
+  // follows from it.
+  var unknown = m.c === "required" || m.f === "required" || m.b === "required";
+  if (error > 5 && !dimmedSlow && !unknown) {
     warnings.push((sym ? "As instantiated, the frequency is " : "The frequency is ") +
       fmt(actual / 1000, 4) + " kHz, " + fmt(error, 2) +
       "% from the " + khzText + " kHz asked for. The clock can't divide closer.");
@@ -524,14 +528,14 @@ function run(params, context) {
     text: verible(L), file: name + (sym ? ".sv" : ".v"),
     instantiation: wiring(name, portList(bits), null, null, overrides),
     module_name: parts.join("_"),
-    results: [
+    results: (unknown ? [] : [
       // In Hz below 100 Hz, so a low frequency keeps its digits.
       actual < 100 ?
         { id: "frequency", label: "Frequency" + as, value: Math.round(actual * 1000) / 1000, unit: "Hz", emphasize: error > 5 } :
         { id: "frequency", label: "Frequency" + as, value: Math.round(actual / 1000 * 1000) / 1000, unit: "kHz", emphasize: error > 5 },
       { id: "error", label: "Error" + as, value: Math.round(error * 100) / 100, unit: "%", emphasize: error > 5 },
       { id: "divide", label: "Step" + as, value: divide, unit: divide === 1 ? "clock cycle" : "clock cycles" }
-    ].concat(k > 0 ? [{ id: "brightest", label: "Brightest" + (bp ? as : ""), value: Math.round(brightest * 10) / 10, unit: "%" }] : []),
+    ]).concat(k > 0 && m.b !== "required" ? [{ id: "brightest", label: "Brightest" + (bp ? as : ""), value: Math.round(brightest * 10) / 10, unit: "%" }] : []),
     warnings: warnings
   };
 }

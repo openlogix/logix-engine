@@ -43,7 +43,6 @@
       "expect": {
         "file": "dds.sv",
         "module_name": "dds",
-        "results": {"step": 357914},
         "contains": [
           "    parameter integer FREQUENCY_HZ  // required, the sine's frequency",
           "// - FREQUENCY_HZ, the sine's, has no default: the instantiation sets it.",

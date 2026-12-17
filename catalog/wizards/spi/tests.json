@@ -39,7 +39,6 @@
       "expect": {
         "file": "spi.sv",
         "module_name": "spi_mode0",
-        "results": {"sck_hz": 1000000, "half": 6},
         "contains": [
           "    parameter integer CLOCK_HZ,  // required, clk's frequency in Hz",
           "    parameter integer SCK_HZ,  // required, SCK's top frequency in Hz",

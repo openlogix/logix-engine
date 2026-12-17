@@ -336,7 +336,10 @@ function run(params, context) {
   var real = clockHz / (2 * half);
   var off = Math.abs(real - asked) / asked > 0.005;
   var warnings = [];
-  if (asked > clockHz / 2) {
+  // A clock or SCK without a default has no value here (the instantiation's
+  // is only an example), so nothing is said of SCK.
+  var unknown = s.cMode === "required" || s.sMode === "required";
+  if (asked > clockHz / 2 && !unknown) {
     warnings.push("SCK can be at most half the clock, " + fmt(real / 1e6, 6) + " MHz" +
       (byRate ? ", as instantiated." : "."));
   }
@@ -535,7 +538,7 @@ function run(params, context) {
   var r = {
     text: verible(L), file: name + (byParam ? ".sv" : ".v"),
     instantiation: wiring(name, portList(n), null, null, overrides),
-    results: [
+    results: unknown ? [] : [
       { id: "sck_hz", label: "SCK" + as, value: Number(fmt(real, 1)), unit: "Hz", emphasize: off },
       { id: "half", label: "Clock cycles per half period" + as, value: half }
     ],

@@ -375,7 +375,10 @@ function run(params, context) {
   var real = clockHz / (2 * half);
   var off = Math.abs(real - asked) / asked > 0.005;
   var warnings = [];
-  if (asked > clockHz / 2) {
+  // A clock or SCK without a default has no value here (the instantiation's
+  // is only an example), so nothing is said of SCK.
+  var unknown = s.cMode === "required" || s.sMode === "required";
+  if (asked > clockHz / 2 && !unknown) {
     warnings.push("SCK can be at most half the clock, so it gets " + fmt(real / 1e6, 6) + " MHz" +
       (byParam ? ", as instantiated." : "."));
   }
@@ -720,7 +723,7 @@ function run(params, context) {
   var overrides = [];
   if (s.cMode === "required") overrides.push(["CLOCK_HZ", s.hz]);
   if (s.sMode === "required") overrides.push(["SCK_HZ", asked]);
-  var results = [
+  var results = unknown ? [] : [
     { id: "sck_hz", label: "SCK" + inst, value: Number(fmt(real, 1)), unit: "Hz", emphasize: off },
     { id: "half", label: "Clock cycles per half period" + inst, value: half }
   ];

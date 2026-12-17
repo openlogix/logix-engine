@@ -558,9 +558,12 @@ function run(params, context) {
     instantiation: wiring(name, p, null, null, paramOverrides([clockP])),
     // The name suggested says its size: lcd_16x2.
     module_name: "lcd_" + cols + "x" + rows,
-    results: [
-      { id: "refresh", label: "Screens per second" + (byClock ? ", as instantiated" : ""), value: Math.round(fps) },
+    // A clock without a default has no value here (the instantiation's is
+    // only an example), so the screens per second are left out.
+    results: (clockP.mode === "required" ? [] : [
+      { id: "refresh", label: "Screens per second" + (byClock ? ", as instantiated" : ""), value: Math.round(fps) }
+    ]).concat([
       { id: "characters", label: "Characters", value: n }
-    ]
+    ])
   };
 }

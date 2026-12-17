@@ -105,8 +105,7 @@
           "    $error(\"WIDTH must be 1 or more.\");"
         ],
         "lacks": ["32", "[0:255]"],
-        "module_name": "ram",
-        "results": {"bits": 2048}
+        "module_name": "ram"
       }
     },
     {
@@ -151,7 +150,6 @@
       "expect": {
         "file": "ram.sv",
         "module_name": "ram",
-        "results": {"bits": 2048},
         "contains": [
           "    parameter integer WIDTH  // required, 1 or more",
           "  reg [WIDTH-1:0] mem[0:255];",

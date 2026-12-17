@@ -108,7 +108,6 @@
       "expect": {
         "file": "pwm.sv",
         "module_name": "pwm",
-        "results": {"frequency": 0.997, "divide": 47},
         "contains": [
           "    parameter integer CLOCK_HZ,  // required, clk's frequency in Hz",
           "    parameter integer FREQUENCY_HZ,  // required, periods a second",
@@ -189,7 +188,6 @@
       "expect": {
         "file": "pwm.sv",
         "module_name": "pwm_1khz",
-        "results": {"brightest": 12.5, "divide": 6},
         "contains": [
           "  localparam [63:0] STEP_HZ = 1000 * (64'd1 << (BITS + 3));",
           "  localparam integer DIVIDE = NEAREST > 1 ? NEAREST : 1;",

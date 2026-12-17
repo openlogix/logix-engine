@@ -55,7 +55,6 @@
       "board": "icesugar-1-5",
       "parameters": {"width_mode": "optional", "depth_mode": "required"},
       "expect": {
-        "results": {"bits": 128},
         "file": "async_fifo.sv",
         "module_name": "async_fifo",
         "contains": [

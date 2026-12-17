@@ -320,7 +320,10 @@ function run(params, context) {
   got = step * hz / full;
   err = got - want;
   ppm = err / want * 1e6;
-  if (got > hz / 8) {
+  // A clock or frequency without a default has no value here (the
+  // instantiation's is only an example), so nothing is said of what it gives.
+  var unknown = m.c === "required" || m.f === "required";
+  if (got > hz / 8 && !unknown) {
     warnings.push((sym ? "As instantiated, it gives only " : "It gives only ") + fmt(hz / got, 3) +
       " samples a period: a filter after it has little room to smooth them into a sine.");
   }
@@ -458,13 +461,16 @@ function run(params, context) {
     text: verible(L), file: name + (sym ? ".sv" : ".v"),
     instantiation: sym ? wiring(name, portList, null, null, overrides) : wiring(name, portList),
     module_name: m.f === "fixed" ? "dds_" + freqName(want) : "dds",
-    results: [
+    results: (unknown ? [] : [
       { id: "frequency", label: "Frequency" + as, value: roundTo(got, 6), unit: "Hz" },
       { id: "error", label: "Error" + as, value: roundTo(err, 6), unit: "Hz" },
-      { id: "ppm", label: "Relative error" + as, value: roundTo(ppm, 3), unit: "ppm" },
-      { id: "resolution", label: "Frequency step" + as, value: roundTo(hz / full, 9), unit: "Hz" },
+      { id: "ppm", label: "Relative error" + as, value: roundTo(ppm, 3), unit: "ppm" }
+    ]).concat(m.c === "required" ? [] : [
+      // The step follows from the clock alone.
+      { id: "resolution", label: "Frequency step" + (m.c === "fixed" ? "" : as), value: roundTo(hz / full, 9), unit: "Hz" }
+    ]).concat(unknown ? [] : [
       { id: "step", label: "STEP" + as, value: step }
-    ]
+    ])
   };
   if (warnings.length) out.warnings = warnings;
   return out;

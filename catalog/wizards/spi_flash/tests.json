@@ -75,7 +75,7 @@
       "parameters": {"clock_mode": "required", "sck_mode": "required"},
       "expect": {
         "file": "spi_flash.sv",
-        "results": {"sck_hz": 6000000, "half": 1, "free_from": "0x20000"},
+        "results": {"free_from": "0x20000"},
         "emphasized": [],
         "contains": [
           "module spi_flash #(",

@@ -73,7 +73,6 @@
       "board": "icesugar-1-5",
       "parameters": {"width_mode": "required"},
       "expect": {
-        "results": {"bits": 128},
         "file": "fifo.sv",
         "module_name": "fifo",
         "contains": [

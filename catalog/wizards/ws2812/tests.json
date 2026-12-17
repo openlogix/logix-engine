@@ -72,7 +72,6 @@
       "parameters": {"clock_mhz_mode": "required"},
       "expect": {
         "file": "ws2812.sv",
-        "results": {"bit_cycles": 125},
         "contains": [
           "parameter integer CLOCK_HZ  // required, the clock in Hz",
           "ws2812 #(\n    .CLOCK_HZ(100000000)\n) ws2812_i ("
@@ -107,7 +106,6 @@
       "expect": {
         "file": "ws2812.sv",
         "module_name": "ws2812",
-        "results": {"bit_cycles": 15, "refresh": 1851.9},
         "contains": [
           "// WS2812: sends colors to a chain of LEDS WS2812 LEDs (NeoPixels).",
           "ws2812 #(\n    .CLOCK_HZ(12000000),\n    .LEDS(8)\n) ws2812_i ("

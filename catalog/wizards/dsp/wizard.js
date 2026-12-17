@@ -459,11 +459,14 @@ function run(params, context) {
     // The name suggested says its sizes: multiplier_16x16_signed. With a
     // parameter, it says none.
     module_name: "multiplier" + (byParam ? "" : "_" + wa + "x" + wb) + (signed ? "_signed" : ""),
-    results: [
-      { id: "product_bits", label: byParam ? "Product, as instantiated" : "Product", value: exP, unit: "bits" },
+    // A width without a default has no value here (the instantiation's is
+    // only an example), so the product's bits are left out.
+    results: (aMode === "required" || bMode === "required" ? [] : [
+      { id: "product_bits", label: byParam ? "Product, as instantiated" : "Product", value: exP, unit: "bits" }
+    ]).concat([
       { id: "latency", label: "Latency", value: 2, unit: "cycles" },
       { id: "cell", label: "Built in", value: cell || "logic", emphasize: !cell }
-    ]
+    ])
   };
   if (warnings.length) out.warnings = warnings;
   return out;
