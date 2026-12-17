@@ -365,9 +365,17 @@ pub fn load(catalog: &Path) -> Result<Wizards, ToolError> {
     wizards.sort_by(|a, b| {
         order(a)
             .cmp(&order(b))
+            .then_with(|| sort_name(&a.def.name).cmp(&sort_name(&b.def.name)))
             .then_with(|| a.def.name.cmp(&b.def.name))
     });
     Ok(Wizards { groups, wizards })
+}
+
+/// A Wizard's name as menus show it, without " Wizard", in lowercase: what
+/// Wizards are sorted by in their group, so "FIFO Dual-Clock Wizard" comes
+/// right after "FIFO Wizard" rather than before it.
+fn sort_name(name: &str) -> String {
+    name.strip_suffix(" Wizard").unwrap_or(name).to_lowercase()
 }
 
 /// The version of the Wizard context this engine gives
@@ -935,6 +943,26 @@ pub(crate) mod tests {
             code: code.into(),
         };
         w
+    }
+
+    #[test]
+    fn sorted_by_the_name_menus_show() {
+        let mut names = vec![
+            "FIFO Dual-Clock Wizard",
+            "RAM Wizard",
+            "FIFO Wizard",
+            "fast Wizard",
+        ];
+        names.sort_by_key(|n| sort_name(n));
+        assert_eq!(
+            names,
+            [
+                "fast Wizard",
+                "FIFO Wizard",
+                "FIFO Dual-Clock Wizard",
+                "RAM Wizard"
+            ]
+        );
     }
 
     #[test]
