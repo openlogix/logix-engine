@@ -9311,7 +9311,7 @@
   },
   {
     "name": "list_nets",
-    "description": "Lists the nets of a design that a debug file can watch or drive: each named net of the top module after the design is read and flattened, with its path as debug files name it (from the top module, such as top.u_counter.count), its width in bits, its kind (input, output or inout for the top module's ports, internal otherwise), whether a debug file can watch it and drive it, and why_not, the reason when it can't do both (a port of the top module can be watched but not driven; a net wired to a cell port only the FPGA's pin may take, such as the iCE40 UltraPlus RGB LED driver's outputs, can be neither, and so can one word of an array, such as top.mem[3], which debug files can't name yet). With constraint_file, a one-bit port also gets its pin, and clock_mhz when that pin is the board's clock. It also gives board_pins, every pin of the board's FPGA, for a host's pin menus: those on a header or PMOD first, with their position, then those no resource names, then the others; each with the resources on it and the design's port on it (with constraint_file). A test point takes any free pin, one on a header or PMOD being the easiest to reach. It only reads and elaborates the design (no synthesis), so it is quick. The board is needed for its FPGA's cell library.",
+    "description": "Lists the nets of a design that a debug file can watch or drive: each named net of the top module after the design is read and flattened, with its path as debug files name it (from the top module, such as top.u_counter.count), its width in bits, its kind (input, output or inout for the top module's ports, internal otherwise), whether a debug file can watch it and drive it, and why_not, the reason when it can't do both (a port of the top module can be watched but not driven; a net wired to a cell port only the FPGA's pin may take, such as the iCE40 UltraPlus RGB LED driver's outputs, can be neither, and so can one word of an array, such as top.mem[3], which debug files can't name yet). With constraint_file, a one-bit port also gets its pin, and clock_mhz when that pin is the board's clock. It also gives board_pins, every pin of the board's FPGA, for a host's pin menus: those on a header or PMOD first, with their position, then those no resource names, then the others; each with the resources on it and the design's port on it (with constraint_file). A test point takes any free pin, one on a header or PMOD being the easiest to reach. For a host's debug settings it also gives clock_candidates (the one-bit nets a debug file's clock may name, in the order to offer them: the top module's inputs first, then nets named like a clock, then the others; each with clock, its name as debug files write it, and clock_mhz on a board clock), clock_name on each one-bit net, uarts (the board's UART resources and their pins, the first being the debugger's default), default_baud and suggested_bauds. It only reads and elaborates the design (no synthesis), so it is quick. The board is needed for its FPGA's cell library.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "ListNetsInput",
@@ -9422,11 +9422,42 @@
           "items": {
             "$ref": "#/$defs/BoardPin"
           }
+        },
+        "clock_candidates": {
+          "description": "The nets a debug file's clock may name (every one-bit net: a PLL's\noutput is an internal net), in the order to offer them: the top\nmodule's inputs first, then those whose name (its last part) starts\nwith clk or clock, or has it after a dot or an underscore, then the\nothers, each group in nets' order. The first is the one to suggest\nwhen the debug file has no clock.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ClockCandidate"
+          }
+        },
+        "uarts": {
+          "description": "The board's UART resources, in the board's order. With neither\nresource nor pins in uplink, the debugger takes the first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Uart"
+          }
+        },
+        "default_baud": {
+          "description": "The debugger's baud when uplink gives none: 115200.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "suggested_bauds": {
+          "description": "The baud rates to suggest, up to 1 Mbaud. Any other may be given;\nthe debug build checks that the clock can make it.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
         }
       },
       "required": [
         "nets",
-        "board_pins"
+        "board_pins",
+        "clock_candidates",
+        "uarts",
+        "default_baud",
+        "suggested_bauds"
       ],
       "$defs": {
         "Net": {
@@ -9471,6 +9502,13 @@
               "description": "The board's clock frequency in MHz, when pin is the board's clock\npin in the catalog.",
               "type": [
                 "number",
+                "null"
+              ]
+            },
+            "clock_name": {
+              "description": "For a one-bit net, how a debug file's clock names it: an input of\nthe top module by its port name, any other net by its path.",
+              "type": [
+                "string",
                 "null"
               ]
             }
@@ -9537,6 +9575,65 @@
           "required": [
             "pin",
             "on"
+          ]
+        },
+        "ClockCandidate": {
+          "description": "A net a debug file's clock may name.",
+          "type": "object",
+          "properties": {
+            "net": {
+              "description": "The net's path, as in nets.",
+              "type": "string"
+            },
+            "clock": {
+              "description": "The clock as a debug file names it: an input of the top module by\nits port name (sys_clk), any other net by its path (top.u_pll.clk_out).",
+              "type": "string"
+            },
+            "clock_mhz": {
+              "description": "The board's clock frequency in MHz, when the net is a port on the\nboard's clock pin: the debug file then needs no clock_mhz.",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "net",
+            "clock"
+          ]
+        },
+        "Uart": {
+          "description": "One of the board's UART resources.",
+          "type": "object",
+          "properties": {
+            "resource": {
+              "description": "The resource's name, as uplink's resource names it.",
+              "type": "string"
+            },
+            "tx": {
+              "description": "Its TX pin (the FPGA sends on it), when the catalog gives one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "rx": {
+              "description": "Its RX pin (the FPGA receives on it), when the catalog gives one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "io_standard": {
+              "description": "Its pins' I/O standard, when the catalog gives one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "resource"
           ]
         }
       }
@@ -10353,7 +10450,7 @@
   },
   {
     "name": "check_debug_file",
-    "description": "Checks a debug file's text (debug.toml, schemas/logix-debug-v1.json) without a design or a board: problem says why a debug build would refuse it, as build with debug_file would. When it holds lines that aren't TOML, or settings the engine refuses (unknown keys, values of the wrong kind, entries without a net, a test point of a net list without pins, the reserved trigger, count and capture), cleaned is the text with them taken out (a line that isn't TOML whole, the rest kept), its comments and layout kept, removed says what was taken out, for people, and cleaned_problem what is still wrong (such as no clock). For hosts that edit the file, so they never hand a build one it can't read. Checks that need the design (do the nets exist, are they on the clock) come with the build.",
+    "description": "Checks a debug file's text (debug.toml, schemas/logix-debug-v1.json) without a design or a board: problem says why a debug build would refuse it, as build with debug_file would. When it holds lines that aren't TOML, or settings the engine refuses (unknown keys, values of the wrong kind, entries without a net, a test point of a net list without pins, the reserved trigger, count and capture), cleaned is the text with them taken out (a line that isn't TOML whole, the rest kept), its comments and layout kept, removed says what was taken out, for people, and cleaned_problem what is still wrong (such as no clock). For hosts that edit the file, so they never hand a build one it can't read. With the design inputs (board, top_module, source_folder, source_files and the optional board_variant, custom_boards_folder, defines and constraint_file, as for list_nets and build), it also reads the design as list_nets does and checks the file against it and the board, as a debug build would, and gives problems: every problem it finds, each with a stable code, the place in the file (clock, clock_mhz, uplink, watch, drive, test_point or file), the entry's index, net and pin where they apply, and a message for people; an empty list when the file is ready for a debug build. A host shows each problem by its field, so a person fixes them all at once. Without the design inputs, problems is omitted. A few problems only the debug build finds (such as a driven net that the design also sets from a constant it optimizes away) still come with the build.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "CheckDebugFileInput",
@@ -10362,12 +10459,106 @@
         "text": {
           "description": "The debug file's text.",
           "type": "string"
+        },
+        "board": {
+          "description": "The target board's ID, as for build. With it (and top_module,\nsource_folder and source_files), the file is checked against the\ndesign too, and problems is given.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "board_variant": {
+          "description": "The board variant, as for build.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VariantChoice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "custom_boards_folder": {
+          "description": "A folder of custom boards, as for build.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "top_module": {
+          "description": "The design's top module, as for build.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "source_folder": {
+          "description": "The absolute folder the source files are in, as for build.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "source_files": {
+          "description": "The design's Verilog files, relative to source_folder, as for build.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "default": null
+        },
+        "defines": {
+          "description": "Verilog defines, as for build.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "constraint_file": {
+          "description": "The design's constraint (pin) file, relative to source_folder, as\nfor build: which pins the design's ports are on.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "additionalProperties": false,
       "required": [
         "text"
-      ]
+      ],
+      "$defs": {
+        "VariantChoice": {
+          "description": "A board variant in a request: some or all of a selector's values, such\nas {\"memory\": \"ram\"}. The board's first variant with these values is\nused, so {} means its first variant, its default.",
+          "type": "object",
+          "properties": {
+            "connection": {
+              "description": "The connection, such as usb or ft232h. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "memory": {
+              "description": "The memory, flash or ram. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      }
     },
     "outputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -10401,11 +10592,667 @@
             "string",
             "null"
           ]
+        },
+        "problems": {
+          "description": "With the design inputs only: every problem a debug build would find\nin the file, checked against the design and the board (the cleaned\ncopy's, when the text itself can't be read); empty when the file is\nready for a debug build.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Problem"
+          }
         }
       },
       "required": [
         "removed"
-      ]
+      ],
+      "$defs": {
+        "Problem": {
+          "description": "A problem of the debug file, against the design and the board.",
+          "type": "object",
+          "properties": {
+            "code": {
+              "description": "What the problem is, stable for hosts: file_refused, no_nets,\nclock_missing, clock_not_in_design, clock_not_one_bit,\nclock_not_on_pin, clock_driven, clock_mhz_missing,\nuplink_missing, no_uart, uart_not_on_board, uart_pins_missing,\nuart_pins_same, uart_pin_not_on_board, uart_in_use, baud_invalid,\nbaud_unreachable, clock_mhz_invalid, top_named_pin, net_outside_top,\nnet_not_in_design, net_cannot_watch, net_cannot_drive,\npin_without_port, drive_pin, list_member_not_one_bit,\ntest_point_width, test_point_no_pin, test_point_pin_in_use,\ntest_point_pin_uplink, test_point_pin_taken,\ntest_point_pin_not_on_board or too_many_bits. More may come.",
+              "type": "string"
+            },
+            "place": {
+              "description": "Where it is in the file: file (the whole file), clock, clock_mhz,\nuplink (its UART, pins or baud), watch, drive or test_point.",
+              "type": "string"
+            },
+            "index": {
+              "description": "The entry's index in its list (watch, drive or test_point), from 0.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "net": {
+              "description": "The net it is about, by its path as the file names it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pin": {
+              "description": "The FPGA pin it is about.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "port": {
+              "description": "The design's port it is about, such as one on the debugger's UART\npins.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "message": {
+              "description": "What is wrong and what to do, for people, in one line.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "place",
+            "message"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_debug_file",
+    "description": "Reads and edits a debug file's text (debug.toml, schemas/logix-debug-v1.json), keeping its comments, layout and the settings the operations don't touch. Give the text (absent or empty for a new file, which starts with the #:schema line) and operations, applied in order, each an object with its op: set_clock (clock: a top-level port such as clk, or an internal net's path from the top module; empty removes it); set_clock_mhz (mhz, absent to remove it: needed for an internal clock or a clock pin the board doesn't describe); set_uplink (resource: the board's UART by its resource name, or tx and rx: FPGA pins, such as a USB serial adapter's; neither for the board's first UART; baud, absent for the default, 115200); set_watch and set_drive (nets: the paths to watch or drive: entries of other nets go, those already there keep their name, format, color and comments, new ones are added; entries naming a list of nets stay); set_test_points (test_points: [{net, pins}], one pin per bit, the most significant first, \"\" for a bit left off; the same rules); drop_net_lists (net_lists: [{section, nets}]: the entries naming exactly these lists go); set_layout (layout: the debug panel's saveDebugLayout payload, passed through as it is: watch and drive names in the panel's order, refresh_ms, window_s, formats and colors); set_panel (refresh_ms, window_s: the panel's read rate and chart span; absent ones are removed). It first takes out what check_debug_file's cleaned does (lines that aren't TOML, settings the engine refuses), said in removed; a text with nothing readable is refused, so a host never overwrites it unasked. It returns the new text, for the host to write, changed, problem (why a debug build would still refuse it, without the design, as check_debug_file says) and what the file says: clock, clock_mhz, uplink, the watched, driven and test point nets, the net lists, panel and has_nets. Without operations it only reads the file. It writes no files.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "EditDebugFileInput",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The debug file's text; absent or empty for a new file.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "operations": {
+          "description": "What to change, applied in order; none to only read the file.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Operation"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "Operation": {
+          "description": "One change to the debug file.",
+          "oneOf": [
+            {
+              "description": "Sets the debugger's clock: a port of the top module by its name\n(clk), or an internal net by its path from the top module\n(main.u_pll.clk_out). Empty removes it.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_clock"
+                },
+                "clock": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "clock"
+              ]
+            },
+            {
+              "description": "Sets the clock's frequency in MHz (above 0, at most 1000), written\nas an integer when it's whole; absent removes it, so a board clock\npin's frequency comes from the board.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_clock_mhz"
+                },
+                "mhz": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "default": null
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Sets the uplink, the debugger's UART to the computer: resource (the\nboard's UART by its resource name, from list_nets' uarts), or tx and\nrx (FPGA pins), or neither for the board's first UART; and baud\n(absent for the default, 115200). It replaces all four, keeping the\nuplink's other keys and comments.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_uplink"
+                },
+                "resource": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "tx": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "rx": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "baud": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "default": null,
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Sets the watched nets, by path. Entries of a net not given go, those\nof a net given keep their name, format, color and comments, and a\nnew net gets an entry at the end. Entries naming a list of nets stay\n(drop_net_lists takes them out).",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_watch"
+                },
+                "nets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "nets"
+              ]
+            },
+            {
+              "description": "Sets the driven nets, by path, as set_watch does the watched ones.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_drive"
+                },
+                "nets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "nets"
+              ]
+            },
+            {
+              "description": "Sets the test points, as set_watch does the watched nets: an entry\nkept keeps its name, io_standard and comments and gets its pins.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_test_points"
+                },
+                "test_points": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/TestPointPins"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "test_points"
+              ]
+            },
+            {
+              "description": "Takes out the entries naming exactly these lists of nets.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "drop_net_lists"
+                },
+                "net_lists": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/NetList"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "net_lists"
+              ]
+            },
+            {
+              "description": "Writes the debug panel's layout: its saveDebugLayout payload,\npassed through as it is.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_layout"
+                },
+                "layout": {
+                  "$ref": "#/$defs/Layout"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "layout"
+              ]
+            },
+            {
+              "description": "Sets [panel]: the panel's read rate and chart span. Absent ones are\nremoved, and [panel] goes when it's empty.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_panel"
+                },
+                "refresh_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "default": null,
+                  "minimum": 0
+                },
+                "window_s": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "default": null,
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op"
+              ]
+            }
+          ]
+        },
+        "TestPointPins": {
+          "description": "A test point: one net and its FPGA pins.",
+          "type": "object",
+          "properties": {
+            "net": {
+              "description": "The net's path, such as main.state.",
+              "type": "string"
+            },
+            "pins": {
+              "description": "Its pins, one per bit, the most significant first; \"\" for a bit\nleft off. Empty when the file gives none yet.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "net",
+            "pins"
+          ]
+        },
+        "NetList": {
+          "description": "An entry naming a list of nets (net = [\"main.a\", \"main.b\"]), which\nshows as one value.",
+          "type": "object",
+          "properties": {
+            "section": {
+              "description": "Its section: watch, drive or test_point.",
+              "$ref": "#/$defs/Section"
+            },
+            "nets": {
+              "description": "Its nets, in order.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "section",
+            "nets"
+          ]
+        },
+        "Section": {
+          "description": "The sections of a debug file that name nets.",
+          "type": "string",
+          "enum": [
+            "watch",
+            "drive",
+            "test_point"
+          ]
+        },
+        "Layout": {
+          "description": "The debug panel's layout, as its saveDebugLayout gives it.",
+          "type": "object",
+          "properties": {
+            "watch": {
+              "description": "The watch rows by name (an entry's name, else its net), in the\npanel's order. Entries not listed keep their order after them.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "drive": {
+              "description": "The drive rows by name, in the panel's order.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "refresh_ms": {
+              "description": "The read rate, in milliseconds between reads; absent leaves it.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "minimum": 0
+            },
+            "window_s": {
+              "description": "The chart's span, in seconds; absent leaves it.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "minimum": 0
+            },
+            "formats": {
+              "description": "The listed rows' formats by name. Given, a listed row not in it\nloses its format (the default); absent, formats stay.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "$ref": "#/$defs/ValueFormat"
+              },
+              "default": null
+            },
+            "colors": {
+              "description": "The listed rows' colors by name, as formats.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "$ref": "#/$defs/RowColor"
+              },
+              "default": null
+            }
+          }
+        },
+        "ValueFormat": {
+          "description": "How a watched value is shown.",
+          "type": "string",
+          "enum": [
+            "hex",
+            "dec",
+            "bin"
+          ]
+        },
+        "RowColor": {
+          "description": "A row's color in hosts such as the debug panel.",
+          "type": "string",
+          "enum": [
+            "default",
+            "green",
+            "blue",
+            "orange",
+            "purple",
+            "magenta",
+            "teal"
+          ]
+        }
+      }
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "EditDebugFileOutput",
+      "description": "What a debug file says, as a net picker shows it.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The new text, for the host to write; empty for a new file nothing\nwas written to.",
+          "type": "string"
+        },
+        "changed": {
+          "description": "Whether text differs from the text given.",
+          "type": "boolean"
+        },
+        "removed": {
+          "description": "What was taken out of the text given before the operations (lines\nthat aren't TOML, settings the engine refuses), for people, as\ncheck_debug_file's removed.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "problem": {
+          "description": "Why a debug build would refuse text, in one line, without the\ndesign (check_debug_file with the design says more); omitted when\nit's fine.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "clock": {
+          "description": "The clock; omitted when there's none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "clock_mhz": {
+          "description": "The clock's frequency in MHz; omitted when there's none.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "uplink": {
+          "description": "The uplink's UART and baud rate.",
+          "$ref": "#/$defs/UplinkChoice"
+        },
+        "watch": {
+          "description": "The watched nets, by path (entries of one net, in order).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "drive": {
+          "description": "The driven nets, by path (entries of one net, in order).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "test_points": {
+          "description": "The test points (entries of one net, in order).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TestPointPins"
+          }
+        },
+        "net_lists": {
+          "description": "The entries naming a list of nets.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NetList"
+          }
+        },
+        "panel": {
+          "description": "[panel]'s settings.",
+          "$ref": "#/$defs/PanelChoice"
+        },
+        "has_nets": {
+          "description": "Whether any entry names nets, net lists included.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text",
+        "changed",
+        "removed",
+        "uplink",
+        "watch",
+        "drive",
+        "test_points",
+        "net_lists",
+        "panel",
+        "has_nets"
+      ],
+      "$defs": {
+        "UplinkChoice": {
+          "description": "The uplink's settings; all omitted for the board's first UART at the\ndefault baud rate.",
+          "type": "object",
+          "properties": {
+            "resource": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tx": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "rx": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "baud": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        },
+        "TestPointPins": {
+          "description": "A test point: one net and its FPGA pins.",
+          "type": "object",
+          "properties": {
+            "net": {
+              "description": "The net's path, such as main.state.",
+              "type": "string"
+            },
+            "pins": {
+              "description": "Its pins, one per bit, the most significant first; \"\" for a bit\nleft off. Empty when the file gives none yet.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "net",
+            "pins"
+          ]
+        },
+        "NetList": {
+          "description": "An entry naming a list of nets (net = [\"main.a\", \"main.b\"]), which\nshows as one value.",
+          "type": "object",
+          "properties": {
+            "section": {
+              "description": "Its section: watch, drive or test_point.",
+              "$ref": "#/$defs/Section"
+            },
+            "nets": {
+              "description": "Its nets, in order.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "section",
+            "nets"
+          ]
+        },
+        "Section": {
+          "description": "The sections of a debug file that name nets.",
+          "type": "string",
+          "enum": [
+            "watch",
+            "drive",
+            "test_point"
+          ]
+        },
+        "PanelChoice": {
+          "description": "[panel]'s settings; omitted ones aren't in the file.",
+          "type": "object",
+          "properties": {
+            "refresh_ms": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "window_s": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        }
+      }
     },
     "annotations": {
       "readOnlyHint": true,
