@@ -31,13 +31,13 @@
       "label": "Clock as",
       "type": "choice",
       "mode_for": "clock_mhz",
-      "default": "fixed",
+      "default": "hard_coded",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
+      "help": "Hard-coded: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -47,7 +47,7 @@
       "min": 1,
       "max": 1000,
       "default": 12,
-      "shown_when": {"clock_mhz_mode": ["fixed", "optional"]},
+      "shown_when": {"clock_mhz_mode": ["hard_coded", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
     },
     {
@@ -55,13 +55,13 @@
       "label": "Refresh rate as",
       "type": "choice",
       "mode_for": "refresh_hz",
-      "default": "fixed",
+      "default": "hard_coded",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "help": "Fixed: built into the module. Optional param: REFRESH_HZ, a parameter with this default. Required param: REFRESH_HZ, which each instantiation sets."
+      "help": "Hard-coded: built into the module. Optional param: REFRESH_HZ, a parameter with this default. Required param: REFRESH_HZ, which each instantiation sets."
     },
     {
       "id": "refresh_hz",
@@ -71,7 +71,7 @@
       "min": 30,
       "max": 10000,
       "default": 250,
-      "shown_when": {"refresh_hz_mode": ["fixed", "optional"]},
+      "shown_when": {"refresh_hz_mode": ["hard_coded", "optional"]},
       "help": "How many times a second the whole display is drawn: from 60 it doesn't flicker."
     },
     {

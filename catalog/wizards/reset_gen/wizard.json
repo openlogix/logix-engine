@@ -23,12 +23,12 @@
       "type": "choice",
       "mode_for": "period",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: PERIOD, a parameter with this default. Required param: PERIOD, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: PERIOD, a parameter with this default. Required param: PERIOD, which each instantiation sets."
     },
     {
       "id": "period",
@@ -39,7 +39,7 @@
       "max": 100000000,
       "default": 16,
       "help": "The cycles of the clock the reset lasts when the FPGA starts.",
-      "shown_when": {"period_mode": ["fixed", "optional"]}
+      "shown_when": {"period_mode": ["hard_coded", "optional"]}
     }
   ],
   "ai_hints": [

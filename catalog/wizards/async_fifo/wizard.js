@@ -367,13 +367,13 @@ function oneOf(w) { return isNum(w) ? dec(1, w) : w + "'(1)"; }
 // and depth_mode: fixed, optional or required). `ex` holds the sizes the
 // instantiation and the results use.
 function fifoSizes(params) {
-  var wMode = params.width_mode || "fixed", dMode = params.depth_mode || "fixed";
+  var wMode = params.width_mode || "hard_coded", dMode = params.depth_mode || "hard_coded";
   return {
-    w: wMode === "fixed" ? params.width : "WIDTH",
-    d: dMode === "fixed" ? params.depth : "DEPTH",
+    w: wMode === "hard_coded" ? params.width : "WIDTH",
+    d: dMode === "hard_coded" ? params.depth : "DEPTH",
     wMode: wMode, dMode: dMode,
     wDefault: params.width, dDefault: params.depth,
-    byParam: wMode !== "fixed" || dMode !== "fixed",
+    byParam: wMode !== "hard_coded" || dMode !== "hard_coded",
     exW: params.width === undefined ? EXAMPLE_WIDTH : params.width,
     exD: params.depth === undefined ? EXAMPLE_DEPTH : params.depth
   };
@@ -398,12 +398,12 @@ function paramPoints(s, least, local) {
 function fifoHeader(name, s, least, locals) {
   if (!s.byParam) return ["module " + name + " ("];
   var items = [];
-  if (s.wMode !== "fixed") {
+  if (s.wMode !== "hard_coded") {
     items.push(s.wMode === "optional"
       ? ["parameter integer WIDTH = " + s.wDefault, "1 or more"]
       : ["parameter integer WIDTH", "required, 1 or more"]);
   }
-  if (s.dMode !== "fixed") {
+  if (s.dMode !== "hard_coded") {
     items.push(s.dMode === "optional"
       ? ["parameter integer DEPTH = " + s.dDefault, "a power of 2, " + least + " or more"]
       : ["parameter integer DEPTH", "required, a power of 2, " + least + " or more"]);

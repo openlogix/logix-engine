@@ -242,7 +242,7 @@ function defaults(context) {
 // modules): i2c and SCL's frequency, such as i2c_100khz, or i2c alone when
 // it's a parameter.
 function suggestedName(params) {
-  return (params.scl_mode || "fixed") !== "fixed" ? "i2c" : "i2c_" + freqName(params.scl_hz);
+  return (params.scl_mode || "hard_coded") !== "hard_coded" ? "i2c" : "i2c_" + freqName(params.scl_hz);
 }
 
 // The SCL frequency a required parameter's instantiation sets (the clock's
@@ -257,16 +257,16 @@ var EXAMPLE_SCL_HZ = 100000;
 function i2cRates(params, context) {
   var c = clocks(context);
   var s = {
-    cMode: params.clock_mode || "fixed",
-    sMode: params.scl_mode || "fixed",
+    cMode: params.clock_mode || "hard_coded",
+    sMode: params.scl_mode || "hard_coded",
     mhz: params.clock_mhz !== undefined ? params.clock_mhz : c.length ? c[0].mhz : 12,
     scl: params.scl_hz !== undefined ? params.scl_hz : EXAMPLE_SCL_HZ
   };
-  s.byParam = s.cMode !== "fixed" || s.sMode !== "fixed";
+  s.byParam = s.cMode !== "hard_coded" || s.sMode !== "hard_coded";
   s.hz = Math.round(s.mhz * 1e6);
   // In the module's Verilog: the clock and SCL in Hz.
-  s.clock = s.cMode === "fixed" ? String(s.hz) : "CLOCK_HZ";
-  s.rate = s.sMode === "fixed" ? String(Math.round(s.scl)) : "SCL_HZ";
+  s.clock = s.cMode === "hard_coded" ? String(s.hz) : "CLOCK_HZ";
+  s.rate = s.sMode === "hard_coded" ? String(Math.round(s.scl)) : "SCL_HZ";
   return s;
 }
 
@@ -326,7 +326,7 @@ function run(params, context) {
   var last = byParam ? "LAST[W-1:0]" : dec(quarter - 1, cw);
   // What it does, its commands, then its wiring, in short lines
   // (docs/wizards.md).
-  var first = byParam ? "I2C controller: SCL at up to " + (s.sMode === "fixed" ? fmtHz(asked) : "SCL_HZ") + "." :
+  var first = byParam ? "I2C controller: SCL at up to " + (s.sMode === "hard_coded" ? fmtHz(asked) : "SCL_HZ") + "." :
     "I2C controller: SCL at up to " + fmtHz(real) + " from a " + fmt(s.mhz, 6) +
     " MHz clock.";
   var points = [];
@@ -356,7 +356,7 @@ function run(params, context) {
   ]);
   var L = describe(first, points.concat(byParam ? [] : warnings.map(function (w) { return "Warning: " + w; })));
   var p = [
-    ["input", "wire", 1, "clk", s.cMode !== "fixed" ? "CLOCK_HZ Hz" : fmt(s.mhz, 6) + " MHz"],
+    ["input", "wire", 1, "clk", s.cMode !== "hard_coded" ? "CLOCK_HZ Hz" : fmt(s.mhz, 6) + " MHz"],
     ["input", "wire", 1, "reset", "1: stop, back to its start"],
     ["input", "wire", 1, "go", "1: start command, if ready"],
     ["input", "wire", 2, "command", "0 start, 1 write, 2 read, 3 stop"],

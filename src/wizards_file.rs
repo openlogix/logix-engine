@@ -744,7 +744,7 @@ mod tests {
             "{values:?}"
         );
         assert_eq!(summary, "DEPTH of WIDTH (8 bits)");
-        let (values, summary) = listed(&text(["fixed", "fixed"]));
+        let (values, summary) = listed(&text(["hard_coded", "hard_coded"]));
         assert!(
             !values.iter().any(|(id, _)| id.ends_with("_mode")),
             "{values:?}"

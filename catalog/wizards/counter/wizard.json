@@ -23,12 +23,12 @@
       "type": "choice",
       "mode_for": "modulus",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: MODULUS, a parameter with this default. Required param: MODULUS, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: MODULUS, a parameter with this default. Required param: MODULUS, which each instantiation sets."
     },
     {
       "id": "modulus",
@@ -37,7 +37,7 @@
       "min": 2,
       "max": 4294967296,
       "default": 256,
-      "shown_when": {"modulus_mode": ["fixed", "optional"]},
+      "shown_when": {"modulus_mode": ["hard_coded", "optional"]},
       "help": "How many values it counts through, 0 to this number less 1, before it wraps around: 10 for a decade counter."
     },
     {
@@ -62,13 +62,13 @@
       "type": "choice",
       "mode_for": "lowest",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
+      "default": "hard_coded",
       "shown_when": {"direction": ["bounce"]},
-      "help": "Fixed: built into the module. Optional param: LOWEST, a parameter with this default. Required param: LOWEST, which each instantiation sets."
+      "help": "Hard-coded: built into the module. Optional param: LOWEST, a parameter with this default. Required param: LOWEST, which each instantiation sets."
     },
     {
       "id": "lowest",
@@ -77,7 +77,7 @@
       "min": 0,
       "max": 4294967294,
       "default": 0,
-      "shown_when": {"direction": ["bounce"], "lowest_mode": ["fixed", "optional"]},
+      "shown_when": {"direction": ["bounce"], "lowest_mode": ["hard_coded", "optional"]},
       "help": "The value it turns at on its way down, below the top value. Reset sets the count to it."
     },
     {

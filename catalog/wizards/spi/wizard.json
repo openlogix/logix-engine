@@ -23,12 +23,12 @@
       "type": "choice",
       "mode_for": "clock_mhz",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -38,7 +38,7 @@
       "min": 1,
       "max": 1000,
       "default": 12,
-      "shown_when": {"clock_mode": ["fixed", "optional"]},
+      "shown_when": {"clock_mode": ["hard_coded", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock. As a parameter, CLOCK_HZ is in Hz."
     },
     {
@@ -47,12 +47,12 @@
       "type": "choice",
       "mode_for": "sck_hz",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: SCK_HZ, a parameter with this default. Required param: SCK_HZ, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: SCK_HZ, a parameter with this default. Required param: SCK_HZ, which each instantiation sets."
     },
     {
       "id": "sck_hz",
@@ -62,7 +62,7 @@
       "min": 1,
       "max": 500000000,
       "default": 1000000,
-      "shown_when": {"sck_mode": ["fixed", "optional"]},
+      "shown_when": {"sck_mode": ["hard_coded", "optional"]},
       "help": "SPI's clock, at most what the chip allows: the frequency made is never higher."
     },
     {
@@ -100,12 +100,12 @@
       "type": "choice",
       "mode_for": "bits",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: BITS, a parameter with this default. Required param: BITS, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: BITS, a parameter with this default. Required param: BITS, which each instantiation sets."
     },
     {
       "id": "bits",
@@ -115,7 +115,7 @@
       "max": 64,
       "default": 8,
       "help": "The bits sent and received in each transfer.",
-      "shown_when": {"bits_mode": ["fixed", "optional"]}
+      "shown_when": {"bits_mode": ["hard_coded", "optional"]}
     },
     {
       "id": "order",

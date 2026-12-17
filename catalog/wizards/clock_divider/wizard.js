@@ -258,9 +258,9 @@ function freqName(hz) {
 function modes(params) {
   var byNumber = params.divide_by === "number";
   return {
-    d: byNumber ? params.divisor_mode || "fixed" : "fixed",
-    c: byNumber ? "fixed" : params.clock_mhz_mode || "fixed",
-    f: byNumber ? "fixed" : params.frequency_hz_mode || "fixed"
+    d: byNumber ? params.divisor_mode || "hard_coded" : "hard_coded",
+    c: byNumber ? "hard_coded" : params.clock_mhz_mode || "hard_coded",
+    f: byNumber ? "hard_coded" : params.frequency_hz_mode || "hard_coded"
   };
 }
 
@@ -269,7 +269,7 @@ function modes(params) {
 // frequency is a parameter, otherwise the name with what it divides to, or by.
 function suggestedName(params) {
   var m = modes(params);
-  if (m.d !== "fixed" || m.f !== "fixed") return "clock_divider";
+  if (m.d !== "hard_coded" || m.f !== "hard_coded") return "clock_divider";
   if (params.divide_by === "number") return "clock_divider_div" + params.divisor;
   return "clock_divider_" + freqName(params.frequency_hz);
 }
@@ -290,8 +290,8 @@ function run(params, context) {
   // localparam that follows from them. sym: the code uses DIVISOR, that
   // localparam or the number's parameter. A parameter's module is
   // SystemVerilog (a required parameter has no default): its file is .sv.
-  var freqParam = m.c !== "fixed" || m.f !== "fixed";
-  var sym = m.d !== "fixed" || freqParam;
+  var freqParam = m.c !== "hard_coded" || m.f !== "hard_coded";
+  var sym = m.d !== "hard_coded" || freqParam;
   var cs = clocks(context);
   // Dividing by a number needs no frequencies: the code then says none.
   var clockHz = null, wanted = null, divide;
@@ -301,7 +301,7 @@ function run(params, context) {
       return { error: "The number must be a whole number, such as " + Math.round(divide) + "." };
     }
     if (divide < 2) return { error: "The number must be 2 or more." };
-    if (m.d !== "fixed" && divide > 2147483647) {
+    if (m.d !== "hard_coded" && divide > 2147483647) {
       return { error: "As a parameter, DIVISOR is 2147483647 at most. Use a smaller number." };
     }
   } else {
@@ -354,12 +354,12 @@ function run(params, context) {
   var port = enable ? "tick" : "clk_out";
   var n = sym ? "DIVISOR" : String(divide);
   // In the code, the clock and the frequency: numbers, or their parameters.
-  var C = m.c === "fixed" ? String(clockHz) : "CLOCK_HZ";
-  var Fq = m.f === "fixed" ? String(wanted) : "FREQUENCY_HZ";
+  var C = m.c === "hard_coded" ? String(clockHz) : "CLOCK_HZ";
+  var Fq = m.f === "hard_coded" ? String(wanted) : "FREQUENCY_HZ";
   // With a parameter, the frequency is the one asked for, give or take.
   var freq = byNumber ? "" : !freqParam ? freqText(actual) :
-    m.f === "fixed" ? "~" + freqText(wanted) : "FREQUENCY_HZ Hz";
-  var clockText = byNumber ? "" : (m.c === "fixed" ? fmt(params.clock_mhz, 6) + " MHz" : "CLOCK_HZ Hz") + " clock";
+    m.f === "hard_coded" ? "~" + freqText(wanted) : "FREQUENCY_HZ Hz";
+  var clockText = byNumber ? "" : (m.c === "hard_coded" ? fmt(params.clock_mhz, 6) + " MHz" : "CLOCK_HZ Hz") + " clock";
   var first = sym ? (enable ? "DIVISOR - 1" : "DIVISOR - DIVISOR / 2") :
     String(enable ? divide - 1 : divide - Math.floor(divide / 2));
   // The description's points on the parameters, none when there are none.
@@ -413,7 +413,7 @@ function run(params, context) {
     L.push("module " + name + " (");
   }
   var p = [
-    ["input", "wire", 1, "clk", byNumber ? "" : m.c === "fixed" ? fmt(params.clock_mhz, 6) + " MHz" : "CLOCK_HZ Hz"],
+    ["input", "wire", 1, "clk", byNumber ? "" : m.c === "hard_coded" ? fmt(params.clock_mhz, 6) + " MHz" : "CLOCK_HZ Hz"],
     ["input", "wire", 1, "reset", "1: stop, back to its start"],
     enable ? ["output", "reg", 1, "tick = 1'b0", "1 for a cycle every " + n + " cycles"] :
       ["output", "reg", 1, "clk_out = 1'b0", byNumber || sym ? "clk / " + n : freqText(actual)]
@@ -436,8 +436,8 @@ function run(params, context) {
     // A value the fixed form refuses stops the build.
     if (freqParam) {
       L = L.concat(comment("  ", ["A frequency above half the clock (DIVISOR below 2) stops the build."]));
-      L.push("  if (" + (m.f === "fixed" ? "" : "FREQUENCY_HZ < 1 || ") + "DIVISOR < 2) begin : g_divisor_check");
-      L.push("    $error(\"" + (m.f === "fixed" ? "The frequency must be at most" :
+      L.push("  if (" + (m.f === "hard_coded" ? "" : "FREQUENCY_HZ < 1 || ") + "DIVISOR < 2) begin : g_divisor_check");
+      L.push("    $error(\"" + (m.f === "hard_coded" ? "The frequency must be at most" :
         "FREQUENCY_HZ must be 1 to") + " half of " + C + ".\");");
     } else {
       L = L.concat(comment("  ", ["A DIVISOR below 2 stops the build."]));

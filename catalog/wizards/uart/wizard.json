@@ -23,12 +23,12 @@
       "type": "choice",
       "mode_for": "clock_mhz",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -39,7 +39,7 @@
       "max": 1000,
       "default": 12,
       "help": "The frequency of the clock the UART runs on, such as the board's clock. As a parameter, CLOCK_HZ is in Hz.",
-      "shown_when": {"clock_mode": ["fixed", "optional"]}
+      "shown_when": {"clock_mode": ["hard_coded", "optional"]}
     },
     {
       "id": "baud_mode",
@@ -47,12 +47,12 @@
       "type": "choice",
       "mode_for": "baud",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: BAUD, a parameter with this default. Required param: BAUD, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: BAUD, a parameter with this default. Required param: BAUD, which each instantiation sets."
     },
     {
       "id": "baud",
@@ -63,7 +63,7 @@
       "max": 12000000,
       "default": 115200,
       "help": "The bits per second, the same at both ends of the line. 115200 is the most common.",
-      "shown_when": {"baud_mode": ["fixed", "optional"]}
+      "shown_when": {"baud_mode": ["hard_coded", "optional"]}
     },
     {
       "id": "parts",

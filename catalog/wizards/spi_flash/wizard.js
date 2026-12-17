@@ -296,7 +296,7 @@ function defaults(context) {
 // flash pins, through a family's configuration cell on ECP5 and Xilinx, so
 // it's made for one board.
 function suggestedName(params) {
-  return (params.sck_mode || "fixed") !== "fixed" ? "spi_flash" : "spi_flash_" + freqName(params.sck_hz);
+  return (params.sck_mode || "hard_coded") !== "hard_coded" ? "spi_flash" : "spi_flash_" + freqName(params.sck_hz);
 }
 
 // The SCK frequency a required parameter's instantiation sets (the clock's
@@ -311,17 +311,17 @@ var EXAMPLE_SCK_HZ = 6000000;
 function flashRates(params, context) {
   var c = clocks(context);
   var s = {
-    cMode: params.clock_mode || "fixed",
-    sMode: params.sck_mode || "fixed",
+    cMode: params.clock_mode || "hard_coded",
+    sMode: params.sck_mode || "hard_coded",
     mhz: params.clock_mhz !== undefined ? params.clock_mhz : c.length ? c[0].mhz : 12,
     sck: params.sck_hz !== undefined ? params.sck_hz : EXAMPLE_SCK_HZ
   };
-  s.byParam = s.cMode !== "fixed" || s.sMode !== "fixed";
+  s.byParam = s.cMode !== "hard_coded" || s.sMode !== "hard_coded";
   s.hz = Math.round(s.mhz * 1e6);
   // In the module's Verilog: the clock and SCK in Hz.
-  s.clock = s.cMode === "fixed" ? String(s.hz) : "CLOCK_HZ";
+  s.clock = s.cMode === "hard_coded" ? String(s.hz) : "CLOCK_HZ";
   // A fixed SCK in whole Hz, rounded down, so SCK is never faster.
-  s.rate = s.sMode === "fixed" ? String(Math.floor(s.sck)) : "SCK_HZ";
+  s.rate = s.sMode === "hard_coded" ? String(Math.floor(s.sck)) : "SCK_HZ";
   return s;
 }
 
@@ -405,7 +405,7 @@ function run(params, context) {
     "It's the flash the FPGA loads its design from."
   ].concat(points).concat([
     byParam ? "SCK's half period is HALF clk cycles: SCK is at most " +
-      (s.sMode === "fixed" ? fmtHz(asked) : "SCK_HZ") + "." :
+      (s.sMode === "hard_coded" ? fmtHz(asked) : "SCK_HZ") + "." :
       "SCK runs at " + fmtHz(real) + " from a " + fmt(s.mhz, 6) + " MHz clock.",
     "A read gives bytes one by one.",
     "A program writes 1 to 256 bytes in one 256-byte page of erased memory.",
@@ -428,7 +428,7 @@ function run(params, context) {
     "It has no fast or quad reads, and can't write-protect the flash."
   ])));
   var p = [
-    ["input", "wire", 1, "clk", s.cMode !== "fixed" ? "CLOCK_HZ Hz" : fmt(s.mhz, 6) + " MHz"],
+    ["input", "wire", 1, "clk", s.cMode !== "hard_coded" ? "CLOCK_HZ Hz" : fmt(s.mhz, 6) + " MHz"],
     ["input", "wire", 1, "reset", "1: stop, start again"],
     ["input", "wire", 1, "start", "1: start op, if ready"],
     ["input", "wire", 2, "op", "0: read, 1: program, 2: erase"],

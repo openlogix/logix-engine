@@ -255,11 +255,11 @@ function run(params, context) {
   // that follows from them. A parameter's module is SystemVerilog (a
   // required parameter has no default): its file is .sv.
   var m = {
-    c: params.clock_mhz_mode || "fixed",
-    f: params.frequency_khz_mode || "fixed",
-    b: params.bits_mode || "fixed"
+    c: params.clock_mhz_mode || "hard_coded",
+    f: params.frequency_khz_mode || "hard_coded",
+    b: params.bits_mode || "hard_coded"
   };
-  var sym = m.c !== "fixed" || m.f !== "fixed" || m.b !== "fixed";
+  var sym = m.c !== "hard_coded" || m.f !== "hard_coded" || m.b !== "hard_coded";
   var cs = clocks(context);
   var clockHz = m.c === "required" ? (cs.length ? Math.round(cs[0].mhz * 1e6) : 12e6) : params.clock_mhz * 1e6;
   var wanted = m.f === "required" ? EXAMPLE_FREQUENCY_HZ : params.frequency_khz * 1000;
@@ -325,9 +325,9 @@ function run(params, context) {
   var one = n === 1;
   // In the code: the clock, the frequency and the bits, numbers or their
   // parameters; the period's steps and the largest duty.
-  var C = m.c === "fixed" ? String(clockHz) : "CLOCK_HZ";
-  var Fq = m.f === "fixed" ? String(wanted) : "FREQUENCY_HZ";
-  var bp = m.b !== "fixed";
+  var C = m.c === "hard_coded" ? String(clockHz) : "CLOCK_HZ";
+  var Fq = m.f === "hard_coded" ? String(wanted) : "FREQUENCY_HZ";
+  var bp = m.b !== "hard_coded";
   var cwText = bp ? (k ? "BITS + " + k : "BITS") : String(cw);
   var stepsText = bp ? (k ? "2**(BITS + " + k + ")" : "2**BITS") : String(steps);
   var maxText = bp ? "2**BITS - 1" : String(dsteps - 1);
@@ -350,7 +350,7 @@ function run(params, context) {
   // What it makes, its steps, how duty acts, then what reset and
   // power-up do, in short lines (docs/wizards.md).
   var L = describe("PWM: " + (one ? "a channel" : n + " channels") +
-    (!sym ? " at " + fmt(actual / 1000, 4) + " kHz" : m.f === "fixed" ? " at about " + khzText + " kHz" : "") +
+    (!sym ? " at " + fmt(actual / 1000, 4) + " kHz" : m.f === "hard_coded" ? " at about " + khzText + " kHz" : "") +
     ", with " + (bp ? "BITS" : bits) + "-bit resolution.",
   pp.concat(sym ? [
     "A step is DIVIDE cycles of clk" + (k > 0 ? ", 1 at least." : "."),
@@ -405,7 +405,7 @@ function run(params, context) {
   // parameter), or as instantiated (a number), for the instantiation.
   var portList = function (dutyWidth) {
     var list = [
-      ["input", "wire", 1, "clk", m.c === "fixed" ? mhzText + " MHz" : "CLOCK_HZ Hz"],
+      ["input", "wire", 1, "clk", m.c === "hard_coded" ? mhzText + " MHz" : "CLOCK_HZ Hz"],
       ["input", "wire", 1, "reset", "1: stop, back to its start, out at " + offIs]
     ];
     if (one) {
@@ -449,7 +449,7 @@ function run(params, context) {
       "A frequency the clock can't make" + (k > 0 ? " without dimming" : "") +
         " (" + (k > 0 ? "a step under 1 cycle" : "DIVIDE below 1") + ") stops the build."
     ]));
-    L.push("  if (" + (m.f === "fixed" ? "" : "FREQUENCY_HZ < 1 || ") + tooFast + ") begin : g_frequency_check");
+    L.push("  if (" + (m.f === "hard_coded" ? "" : "FREQUENCY_HZ < 1 || ") + tooFast + ") begin : g_frequency_check");
     L.push("    $error(\"The clock is too slow for this frequency and resolution.\");");
     L.push("  end");
     L = L.concat(comment("  ", [
@@ -521,7 +521,7 @@ function run(params, context) {
   var parts = ["pwm"];
   if (!one) parts.push(n + "ch");
   if (!bp) parts.push(bits + "bit");
-  if (m.f === "fixed") parts.push((fmt(params.frequency_khz, 3) + "khz").replace(".", "_"));
+  if (m.f === "hard_coded") parts.push((fmt(params.frequency_khz, 3) + "khz").replace(".", "_"));
   if (low) parts.push("low");
   var as = sym ? ", as instantiated" : "";
   return {

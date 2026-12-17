@@ -239,8 +239,8 @@ function run(params, context) {
   if (bad) return { error: bad };
   // BITS, as a parameter, sets the size where the module is instantiated;
   // a required one shows 8 there.
-  var mode = params.bits_mode || "fixed";
-  var byParam = mode !== "fixed";
+  var mode = params.bits_mode || "hard_coded";
+  var byParam = mode !== "hard_coded";
   var exW = mode === "required" ? 8 : params.bits;
   if (!(exW >= 2 && exW <= 1024 && exW === Math.floor(exW))) {
     return { error: "A shift register holds 2 to 1024 bits. Choose a number in that range." };

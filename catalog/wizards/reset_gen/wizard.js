@@ -241,8 +241,8 @@ function run(params, context) {
   if (bad) return { error: bad };
   // PERIOD, as a parameter, sets the reset's length where the module is
   // instantiated; a required one shows 16 there.
-  var mode = params.period_mode || "fixed";
-  var byParam = mode !== "fixed";
+  var mode = params.period_mode || "hard_coded";
+  var byParam = mode !== "hard_coded";
   var n = mode === "required" ? 16 : params.period;
   if (!(n >= 1 && n <= MAX_CLOCKS && n === Math.floor(n))) {
     return {

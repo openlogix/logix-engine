@@ -244,9 +244,9 @@ function defaults(context) {
 // first, such as spi_1mhz_mode0 or spi_mode3_16bit_lsb.
 function suggestedName(params) {
   var name = "spi";
-  if ((params.sck_mode || "fixed") === "fixed") name += "_" + freqName(params.sck_hz);
+  if ((params.sck_mode || "hard_coded") === "hard_coded") name += "_" + freqName(params.sck_hz);
   name += "_" + params.mode;
-  if ((params.bits_mode || "fixed") === "fixed" && params.bits !== 8) name += "_" + params.bits + "bit";
+  if ((params.bits_mode || "hard_coded") === "hard_coded" && params.bits !== 8) name += "_" + params.bits + "bit";
   if (params.order === "lsb_first") name += "_lsb";
   return name;
 }
@@ -271,21 +271,21 @@ function zeroOf(w) { return isNum(w) ? dec(0, w) : "'0"; }
 function spiValues(params, context) {
   var c = clocks(context);
   var s = {
-    cMode: params.clock_mode || "fixed",
-    sMode: params.sck_mode || "fixed",
-    bMode: params.bits_mode || "fixed",
+    cMode: params.clock_mode || "hard_coded",
+    sMode: params.sck_mode || "hard_coded",
+    bMode: params.bits_mode || "hard_coded",
     mhz: params.clock_mhz !== undefined ? params.clock_mhz : c.length ? c[0].mhz : 12,
     sck: params.sck_hz !== undefined ? params.sck_hz : EXAMPLE_SCK_HZ,
     n: params.bits !== undefined ? params.bits : EXAMPLE_BITS
   };
   // byRate: HALF follows from a parameter; byBits: the bits are BITS.
-  s.byRate = s.cMode !== "fixed" || s.sMode !== "fixed";
-  s.byBits = s.bMode !== "fixed";
+  s.byRate = s.cMode !== "hard_coded" || s.sMode !== "hard_coded";
+  s.byBits = s.bMode !== "hard_coded";
   s.byParam = s.byRate || s.byBits;
   s.hz = Math.round(s.mhz * 1e6);
   // In the module's Verilog: the clock and SCK in Hz.
-  s.clock = s.cMode === "fixed" ? String(s.hz) : "CLOCK_HZ";
-  s.rate = s.sMode === "fixed" ? String(Math.round(s.sck)) : "SCK_HZ";
+  s.clock = s.cMode === "hard_coded" ? String(s.hz) : "CLOCK_HZ";
+  s.rate = s.sMode === "hard_coded" ? String(Math.round(s.sck)) : "SCK_HZ";
   return s;
 }
 
@@ -370,7 +370,7 @@ function run(params, context) {
   if (byBits) points.push("A BITS below 2 stops the build.");
   if (byRate) {
     points.push("SCK's half period is HALF clk cycles: SCK is never faster than " +
-      (s.sMode === "fixed" ? fmtHz(asked) : "SCK_HZ") + ".");
+      (s.sMode === "hard_coded" ? fmtHz(asked) : "SCK_HZ") + ".");
   } else {
     points.push("SCK runs at " + fmtHz(real) + " from a " + fmt(s.mhz, 6) + " MHz clock.");
   }
@@ -394,7 +394,7 @@ function run(params, context) {
   // The ports, with the bits' width a number or BITS.
   var portList = function (w) {
     return [
-    ["input", "wire", 1, "clk", s.cMode !== "fixed" ? "CLOCK_HZ Hz" : fmt(s.mhz, 6) + " MHz"],
+    ["input", "wire", 1, "clk", s.cMode !== "hard_coded" ? "CLOCK_HZ Hz" : fmt(s.mhz, 6) + " MHz"],
     ["input", "wire", 1, "reset", "1: stop, back to its start"],
     ["input", "wire", 1, "start", "1: start a transfer, if ready"],
     ["input", "wire", w, "tx_data", "The bits to send"],

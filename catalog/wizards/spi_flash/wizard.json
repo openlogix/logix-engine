@@ -23,12 +23,12 @@
       "type": "choice",
       "mode_for": "clock_mhz",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: CLOCK_HZ, a parameter with this default. Required param: CLOCK_HZ, which each instantiation sets."
     },
     {
       "id": "clock_mhz",
@@ -39,7 +39,7 @@
       "max": 1000,
       "default": 12,
       "help": "The frequency of the clock the module runs on, such as the board's clock. As a parameter, CLOCK_HZ is in Hz.",
-      "shown_when": {"clock_mode": ["fixed", "optional"]}
+      "shown_when": {"clock_mode": ["hard_coded", "optional"]}
     },
     {
       "id": "sck_mode",
@@ -47,12 +47,12 @@
       "type": "choice",
       "mode_for": "sck_hz",
       "choices": [
-        {"value": "fixed", "label": "Fixed"},
+        {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"}
       ],
-      "default": "fixed",
-      "help": "Fixed: built into the module. Optional param: SCK_HZ, a parameter with this default. Required param: SCK_HZ, which each instantiation sets."
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: SCK_HZ, a parameter with this default. Required param: SCK_HZ, which each instantiation sets."
     },
     {
       "id": "sck_hz",
@@ -63,7 +63,7 @@
       "max": 50000000,
       "default": 6000000,
       "help": "The flash's clock: up to 20 MHz suits every SPI flash. The frequency made is never higher.",
-      "shown_when": {"sck_mode": ["fixed", "optional"]}
+      "shown_when": {"sck_mode": ["hard_coded", "optional"]}
     },
     {
       "id": "erase_size",
