@@ -29,10 +29,10 @@
       "usb_interface": 1,
       "io_standard": "LVCMOS33",
       "source": {"kind": "maker", "ref": "github.com/sipeed/TangNano-9K-example uart/src/top.cst"},
-      "user_notes": "The on-board BL702's second channel, USB interface 1, over the USB-C cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board). The BL702 follows the speed set through standard termios on macOS, not the IOSSIOSPEED call many serial libraries use there; with those it stays at 9600 whatever speed is asked. Logix Engine releases before 2026.12.13 had that problem, so designs at 9600 work with every release and every serial program.",
+      "user_notes": "The on-board BL702's second channel, USB interface 1, over the USB-C cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board). On macOS, some serial programs leave it at 9600 whatever speed they ask for; Logix Engine sets the speed it asks for since 2026.12.13.",
       "ai_hints": [
-        "Prefer 9600 baud for this UART, in the design and the host: it works everywhere.",
-        "On macOS, Logix Engine before 2026.12.13 leaves it at 9600: other speeds give garbage."
+        "On macOS the BL702 takes its speed through termios only, not IOSSIOSPEED.",
+        "With IOSSIOSPEED (Logix Engine before 2026.12.13) it stays at 9600: others give garbage."
       ]
     },
     "buttons": {
