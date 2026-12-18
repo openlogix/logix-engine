@@ -63,6 +63,7 @@
       "max": 65536,
       "default": 16,
       "help": "How many words it holds: a power of 2.",
+      "power_of_2": true,
       "shown_when": {"depth_mode": ["hard_coded", "optional"]}
     }
   ],

@@ -94,6 +94,11 @@ pub struct Parameter {
     /// unit, otherwise unit does.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unit_when: Vec<UnitWhen>,
+    /// A number that must be a power of 2, such as a FIFO's depth: hosts
+    /// may step through powers of 2, stopping at min and max. The script
+    /// still checks the value.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub power_of_2: bool,
 }
 
 /// One entry of a number's unit_when.
@@ -1074,6 +1079,28 @@ pub(crate) mod tests {
         with["ai_hints"] = serde_json::json!(["Use it so."]);
         let d: Definition = serde_json::from_value(with).unwrap();
         assert_eq!(d.ai_hints, ["Use it so."]);
+    }
+
+    /// get_wizards passes power_of_2 on: the FIFOs' depth has it, their
+    /// width hasn't, and a parameter without it leaves it out of the JSON.
+    #[test]
+    fn power_of_2_reaches_get_wizards() {
+        let (all, b, c) = icesugar_setup();
+        for id in ["fifo", "fifo_dual_clock"] {
+            let offer = offer(all.get(id).unwrap(), &c, &b);
+            let p = |pid: &str| {
+                offer
+                    .parameters
+                    .iter()
+                    .find(|p| p.id == pid)
+                    .unwrap()
+                    .clone()
+            };
+            assert!(p("depth").power_of_2, "{id}");
+            assert!(!p("width").power_of_2, "{id}");
+            let json = serde_json::to_value(p("width")).unwrap();
+            assert!(json.get("power_of_2").is_none(), "{json}");
+        }
     }
 
     fn icesugar() -> ResolvedBoard {

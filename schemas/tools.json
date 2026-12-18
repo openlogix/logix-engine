@@ -3142,6 +3142,10 @@
               "items": {
                 "$ref": "#/$defs/UnitWhen"
               }
+            },
+            "power_of_2": {
+              "description": "A number that must be a power of 2, such as a FIFO's depth: hosts\nmay step through powers of 2, stopping at min and max. The script\nstill checks the value.",
+              "type": "boolean"
             }
           },
           "required": [
