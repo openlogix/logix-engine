@@ -1,7 +1,7 @@
 {
   "tests": [
     {
-      "name": "iCESugar, the default: 16 bytes",
+      "name": "iCESugar, the default: 16 words",
       "board": "icesugar-1-5",
       "parameters": {},
       "expect": {

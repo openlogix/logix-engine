@@ -749,7 +749,7 @@ mod tests {
             !values.iter().any(|(id, _)| id.ends_with("_mode")),
             "{values:?}"
         );
-        assert_eq!(summary, "16 bytes of 8 bits");
+        assert_eq!(summary, "16 words of 8 bits");
     }
 
     /// The PLL Wizard's own code on the iCESugar, as run_wizard makes it:
