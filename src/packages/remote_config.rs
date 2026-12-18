@@ -34,7 +34,7 @@ pub const CONFIG_REPO: &str = "openlogix/logix-engine";
 /// logix-engine/<NNN>/` it reads. Raise it only when a new engine can't share
 /// the current folder (a package added or dropped, a file's format changed,
 /// or a package release older engines can't use).
-pub const CONFIG_VERSION: &str = "002";
+pub const CONFIG_VERSION: &str = "003";
 /// The product folder in `remote-config/`.
 const PRODUCT: &str = "logix-engine";
 /// Each version folder's channel lists: which channel each release is on.
@@ -938,7 +938,7 @@ mod tests {
         assert!(files > 0, "no config file in {}", folder.display());
         assert_eq!(
             default_url(),
-            "https://raw.githubusercontent.com/openlogix/logix-engine/main/remote-config/logix-engine/002/"
+            "https://raw.githubusercontent.com/openlogix/logix-engine/main/remote-config/logix-engine/003/"
         );
     }
 
@@ -1017,13 +1017,26 @@ mod tests {
             std::fs::write(f, text).unwrap();
         };
         let config = |release: &str| CONFIG.replace("2026-11-17", release);
+        // Folders around this engine's own config version, whatever it is:
+        // one below (an older prod), its own (prod) and one above (dev only).
+        let own_n: u32 = CONFIG_VERSION.parse().unwrap();
+        let (below, mine, above) = (
+            format!("{:03}", own_n - 1),
+            CONFIG_VERSION.to_string(),
+            format!("{:03}", own_n + 1),
+        );
         write(
             INDEX_FILE,
-            r#"{"$schema": "https://www.openlogix.org/schemas/logix-config-index-v1.json", "versions": ["001", "002", "003"]}"#,
+            &format!(
+                r#"{{"$schema": "https://www.openlogix.org/schemas/logix-config-index-v1.json", "versions": ["{below}", "{mine}", "{above}"]}}"#
+            ),
         );
-        write("001/prod-channel.jsonc", &config("2026-11-17"));
-        write("002/prod-channel.jsonc", &config("2026-12-01"));
-        write("003/dev-channel.jsonc", &config("2026-12-05"));
+        write(
+            &format!("{below}/prod-channel.jsonc"),
+            &config("2026-11-17"),
+        );
+        write(&format!("{mine}/prod-channel.jsonc"), &config("2026-12-01"));
+        write(&format!("{above}/dev-channel.jsonc"), &config("2026-12-05"));
         let own = ConfigSource {
             location: product.join(CONFIG_VERSION).display().to_string(),
             is_override: true,
@@ -1041,7 +1054,7 @@ mod tests {
         assert_eq!(latest("prod").await.as_deref(), Some("2026-12-01"));
         assert_eq!(latest("dev").await.as_deref(), Some("2026-12-05"));
         assert_eq!(latest("beta").await.as_deref(), Some("2026-12-01"));
-        // Without the index, its own folder (002).
+        // Without the index, its own folder.
         std::fs::remove_file(product.join(INDEX_FILE)).unwrap();
         assert_eq!(latest("prod").await.as_deref(), Some("2026-12-01"));
     }
