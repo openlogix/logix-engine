@@ -656,13 +656,14 @@ FT2232H has a second channel, an FT232H has only one) and its makers'
 documents; the rows marked as such are not checked against schematics or on
 the boards. The catalog has no field for a bridge without a `uart` resource.
 
-- **Catalog `uart`, tested with the debugger** (5): Alhambra II (FT2232H,
+- **Catalog `uart`, tested with the debugger** (6): Alhambra II (FT2232H,
   12 MHz), Arty A7-35T (FT2232H, 100 MHz), iCESugar v1.5 (iCELink, 12 MHz),
-  iCESugar Pro (iCELink, 25 MHz), Tang Nano 20K (BL616, 27 MHz). All at
-  1,000,000 baud, the Alhambra II and both iCESugars at 115200 too.
-- **Catalog `uart`, slow** (1): Tang Nano 9K (BL702): only 9600 baud on
-  macOS, until the engine set speeds through termios there (2026-12-13;
-  requirements.md, Open questions).
+  iCESugar Pro (iCELink, 25 MHz), Tang Nano 20K (BL616, 27 MHz), Tang Nano
+  9K (BL702, 27 MHz). All at 1,000,000 baud, the Alhambra II and both
+  iCESugars at 115200 too, but the Tang Nano 9K, tested at 115200 only
+  (2026-12-17, on macOS, where it ran at 9600 only until the engine set
+  speeds through termios there, 2026-12-13; requirements.md, Open
+  questions).
 - **A USB serial bridge to the FPGA, no catalog `uart` yet** (likely, from
   makers' documents): iCEBreaker, iCEstick, iCE40-HX8K breakout, Go Board,
   IceZUM Alhambra, EDU-CIAA-FPGA, Alchitry Cu, Au and Au+, Arty A7-100T,
@@ -797,8 +798,8 @@ Open as of 2026-11-25, to be gone over one at a time:
   - [x] **Apicula (Gowin GW1N, GW2A, GW5A).** Tested on the Tang Nano 20K
     (`examples/tang-nano-20k`, GW2AR-18, 2026-11-26): reads, holds,
     pulses, drives and releases as on iCE40, at 1,000,000 baud. The Tang
-    Nano 9K builds too, but its BL702's serial port worked only at 9600
-    baud, so it wasn't tested.
+    Nano 9K too (GW1NR-9, 2026-12-17), at 115200 baud, once the engine set
+    its BL702's speed through termios on macOS (2026-12-13).
   - [x] **openXC7 (Artix-7, Spartan-7, Zynq-7000).** Tested on the Arty
     A7-35T (`examples/arty-a7-35t`, 2026-11-26): reads, holds, pulses,
     drives and releases as on iCE40, at 1,000,000 baud, programmed to
