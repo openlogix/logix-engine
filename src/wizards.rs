@@ -89,9 +89,9 @@ pub struct Parameter {
     /// number's row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode_for: Option<String>,
-    /// A number's unit by other values, such as a FIFO's depth in bytes
-    /// when its width is 8: the first entry whose when holds gives the
-    /// unit, otherwise unit does.
+    /// A number's unit by other values, such as a count in bytes when
+    /// another value makes each item 8 bits: the first entry whose when
+    /// holds gives the unit, otherwise unit does.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unit_when: Vec<UnitWhen>,
     /// A number that must be a power of 2, such as a FIFO's depth: hosts

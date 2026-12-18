@@ -3137,7 +3137,7 @@
               ]
             },
             "unit_when": {
-              "description": "A number's unit by other values, such as a FIFO's depth in bytes\nwhen its width is 8: the first entry whose when holds gives the\nunit, otherwise unit does.",
+              "description": "A number's unit by other values, such as a count in bytes when\nanother value makes each item 8 bits: the first entry whose when\nholds gives the unit, otherwise unit does.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/UnitWhen"
