@@ -108,8 +108,8 @@ pub struct Parameter {
     pub suggestions: Option<Suggestions>,
     /// False for a number whose steps of 1 mean nothing, such as a
     /// frequency or a time: hosts show no arrows and the Up and Down keys
-    /// don't change it. Left out when true. A number with suggestions
-    /// has no arrows either.
+    /// don't change it. Left out when true, the arrows then step as usual,
+    /// with or without suggestions.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub arrows: bool,
 }

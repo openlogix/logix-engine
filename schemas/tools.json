@@ -3159,7 +3159,7 @@
               ]
             },
             "arrows": {
-              "description": "False for a number whose steps of 1 mean nothing, such as a\nfrequency or a time: hosts show no arrows and the Up and Down keys\ndon't change it. Left out when true. A number with suggestions\nhas no arrows either.",
+              "description": "False for a number whose steps of 1 mean nothing, such as a\nfrequency or a time: hosts show no arrows and the Up and Down keys\ndon't change it. Left out when true, the arrows then step as usual,\nwith or without suggestions.",
               "type": "boolean"
             }
           },
