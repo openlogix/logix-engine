@@ -99,6 +99,98 @@ pub struct Parameter {
     /// still checks the value.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub power_of_2: bool,
+    /// A number's usual values, offered in a menu next to its field (any
+    /// value can still be typed), such as a UART's standard baud rates. In
+    /// wizard.json a list (numbers, or objects with value and label), or
+    /// "board_clocks"; get_wizards always gives a list of objects, the
+    /// board's clocks filled in, each labeled with its resource's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggestions: Option<Suggestions>,
+    /// False for a number whose steps of 1 mean nothing, such as a
+    /// frequency or a time: hosts show no arrows and the Up and Down keys
+    /// don't change it. Left out when true, the arrows then step as usual,
+    /// with or without suggestions.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub arrows: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
+/// A number's suggestions: wizard.json's list, or "board_clocks".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Suggestions {
+    /// The values, in the order to show.
+    List(Vec<Suggestion>),
+    /// "board_clocks": the board's clocks, in MHz, in its order.
+    Named(String),
+}
+
+/// One suggested value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Suggestion {
+    /// The value, with what to show next to it, such as "1 MHz" for
+    /// 1000000 Hz, or a board clock's resource name.
+    Labeled {
+        value: f64,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        label: String,
+    },
+    /// The value alone.
+    Plain(f64),
+}
+
+impl Suggestion {
+    fn labeled(&self) -> Suggestion {
+        match self {
+            Suggestion::Plain(v) => Suggestion::Labeled {
+                value: *v,
+                label: String::new(),
+            },
+            s => s.clone(),
+        }
+    }
+}
+
+/// The board's clocks as suggestions, from the Wizard context: each
+/// clock resource's frequency, labeled with its name, in the board's
+/// order.
+fn board_clocks(context: &Value) -> Vec<Suggestion> {
+    let mut out = Vec::new();
+    if let Some(resources) = context["board"]["resources"].as_object() {
+        for (name, r) in resources {
+            if r["type"] == "clock"
+                && let Some(mhz) = r["mhz"].as_f64()
+            {
+                out.push(Suggestion::Labeled {
+                    value: mhz,
+                    label: name.clone(),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// get_wizards' suggestions: always a list of labeled values, the board's
+/// clocks filled in; an unknown name (a newer catalog) gives none.
+fn resolve_suggestions(p: &mut Parameter, context: &Value) {
+    p.suggestions = match p.suggestions.take() {
+        Some(Suggestions::List(l)) => Some(Suggestions::List(
+            l.iter().map(Suggestion::labeled).collect(),
+        )),
+        Some(Suggestions::Named(n)) if n == "board_clocks" => {
+            Some(Suggestions::List(board_clocks(context)))
+        }
+        _ => None,
+    };
 }
 
 /// One entry of a number's unit_when.
@@ -572,6 +664,9 @@ pub fn offer(wizard: &Wizard, context: &Value, board: &ResolvedBoard) -> Offer {
         .filter(|p| p.for_family(family))
         .cloned()
         .collect();
+    for p in &mut parameters {
+        resolve_suggestions(p, context);
+    }
     if let Some(reason) = declared_reason(wizard, board) {
         return Offer {
             reason: Some(reason),
@@ -1079,6 +1174,61 @@ pub(crate) mod tests {
         with["ai_hints"] = serde_json::json!(["Use it so."]);
         let d: Definition = serde_json::from_value(with).unwrap();
         assert_eq!(d.ai_hints, ["Use it so."]);
+    }
+
+    /// get_wizards gives suggestions as labeled values, fills in
+    /// board_clocks with the board's clocks, and passes arrows on (left
+    /// out when true).
+    #[test]
+    fn suggestions_and_arrows_reach_get_wizards() {
+        let (all, b, c) = icesugar_setup();
+        let mut w = all.get("uart").unwrap().clone();
+        fn add(w: &mut Wizard, id: &str, extra: Value) {
+            let p = w.def.parameters.iter_mut().find(|p| p.id == id).unwrap();
+            let mut v = serde_json::to_value(&*p).unwrap();
+            v.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            *p = serde_json::from_value(v).unwrap();
+        }
+        add(
+            &mut w,
+            "baud",
+            serde_json::json!({"suggestions": [9600, {"value": 115200, "label": "usual"}], "arrows": false}),
+        );
+        add(
+            &mut w,
+            "clock_mhz",
+            serde_json::json!({"suggestions": "board_clocks"}),
+        );
+        let offer = offer(&w, &c, &b);
+        let p = |pid: &str| {
+            let p = offer.parameters.iter().find(|p| p.id == pid).unwrap();
+            serde_json::to_value(p).unwrap()
+        };
+        assert_eq!(
+            p("baud")["suggestions"],
+            serde_json::json!([{"value": 9600.0}, {"value": 115200.0, "label": "usual"}])
+        );
+        assert_eq!(p("baud")["arrows"], serde_json::json!(false));
+        assert_eq!(
+            p("clock_mhz")["suggestions"],
+            serde_json::json!([{"value": 12.0, "label": "clk"}])
+        );
+        assert!(p("clock_mhz").get("arrows").is_none());
+        // A name this engine doesn't know (a newer catalog) gives none.
+        add(
+            &mut w,
+            "clock_mhz",
+            serde_json::json!({"suggestions": "later_kind"}),
+        );
+        let offer2 = super::offer(&w, &c, &b);
+        let clk = offer2
+            .parameters
+            .iter()
+            .find(|p| p.id == "clock_mhz")
+            .unwrap();
+        assert!(clk.suggestions.is_none());
     }
 
     /// get_wizards passes power_of_2 on: the FIFOs' depth has it, their

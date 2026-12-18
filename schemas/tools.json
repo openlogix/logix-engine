@@ -3146,6 +3146,21 @@
             "power_of_2": {
               "description": "A number that must be a power of 2, such as a FIFO's depth: hosts\nmay step through powers of 2, stopping at min and max. The script\nstill checks the value.",
               "type": "boolean"
+            },
+            "suggestions": {
+              "description": "A number's usual values, offered in a menu next to its field (any\nvalue can still be typed), such as a UART's standard baud rates. In\nwizard.json a list (numbers, or objects with value and label), or\n\"board_clocks\"; get_wizards always gives a list of objects, the\nboard's clocks filled in, each labeled with its resource's name.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Suggestions"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "arrows": {
+              "description": "False for a number whose steps of 1 mean nothing, such as a\nfrequency or a time: hosts show no arrows and the Up and Down keys\ndon't change it. Left out when true, the arrows then step as usual,\nwith or without suggestions.",
+              "type": "boolean"
             }
           },
           "required": [
@@ -3200,6 +3215,46 @@
           "required": [
             "when",
             "unit"
+          ]
+        },
+        "Suggestions": {
+          "description": "A number's suggestions: wizard.json's list, or \"board_clocks\".",
+          "anyOf": [
+            {
+              "description": "The values, in the order to show.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Suggestion"
+              }
+            },
+            {
+              "description": "\"board_clocks\": the board's clocks, in MHz, in its order.",
+              "type": "string"
+            }
+          ]
+        },
+        "Suggestion": {
+          "description": "One suggested value.",
+          "anyOf": [
+            {
+              "description": "The value, with what to show next to it, such as \"1 MHz\" for\n1000000 Hz, or a board clock's resource name.",
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "number"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value"
+              ]
+            },
+            {
+              "description": "The value alone.",
+              "type": "number"
+            }
           ]
         }
       }
