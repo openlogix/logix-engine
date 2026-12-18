@@ -645,8 +645,8 @@ only saves the user from typing it.
   most 2% error. 1,000,000 is the fastest tested (five boards, see Batches)
   and makes reads up to four times faster, but nothing needs it: a bridge
   that only does a slower rate works at that rate, only slower. A board's
-  `ai_hints` should say so when its bridge is limited (the Tang Nano 9K's
-  says 9600). Rates below 115200 are untested: at 9600 a full 128-byte
+  `ai_hints` should say so when its bridge is limited (no board's is
+  today). Rates below 115200 are untested: at 9600 a full 128-byte
   read reply takes about 135 ms, within the host's 1 s reply timeout.
 
 ### Catalog boards
