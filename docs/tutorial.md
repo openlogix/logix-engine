@@ -741,7 +741,7 @@ start time.
 - [Tool API](tool-api.md): every tool the agent used here, for writing your
   own frontend or agent.
 - [Logix IDE](https://www.openlogix.org/ide/): the same engine in an app,
-  the Arduino experience, for FPGAs.
+  FPGA design, made easy.
 - [Supported boards](https://www.openlogix.org/logix-catalog/boards/) and [supported FPGAs](https://www.openlogix.org/logix-catalog/fpgas/): what the engine
   works with, and how to add your own board.
 
