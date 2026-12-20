@@ -125,6 +125,23 @@ test("the diagram page opens a block's source with openSource, and saves images 
   expect(errors).toEqual([]);
 });
 
+test("in a host that opens sources, double-clicking a diagram block opens no source: only Go to source does", async ({ page }) => {
+  const dir = path.join(PAGES, "diagram");
+  const file = fs.readdirSync(dir).find((f) => f.endsWith(".html"))!;
+  await page.addInitScript(hostScript);
+  await page.goto("file://" + path.join(dir, file) + "?theme=light");
+  await expect(page.locator("svg.logix-diagram")).toBeVisible();
+  // A block that isn't a module, with a place in the source.
+  const block = page.locator("svg.logix-diagram g[data-block]:not(.cat-module)").first();
+  const b = (await block.boundingBox())!;
+  await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+  await page.waitForTimeout(200);
+  expect((await hostCalls(page)).some((c) => c[0] === "openSource")).toBe(false);
+  await page.locator("#helpBtn").click();
+  await expect(page.locator(".help")).not.toContainText("Double-click a block");
+  await expect(page.locator(".help")).toContainText("Go to source");
+});
+
 test("in Logix Viewer, with no openSource, the diagram offers no source: its places are in the hover boxes", async ({ page }) => {
   const dir = path.join(PAGES, "diagram");
   const file = fs.readdirSync(dir).find((f) => f.endsWith(".html"))!;
