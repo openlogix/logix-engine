@@ -439,10 +439,9 @@ async fn diagram_draws_only_levels_below_the_top() {
     let leaf = by_key("leaf");
     assert!(leaf.svg_file.is_none());
     assert!(
-        leaf.note
-            .as_deref()
-            .unwrap()
-            .contains("more than 1 levels below main"),
+        leaf.note.as_deref().unwrap().ends_with(
+            "Not drawn: it's more than 1 level below main, deeper than this diagram goes. To see it, make a diagram that starts at it."
+        ),
         "{leaf:?}"
     );
     // A diagram that starts at a module: it's the top.

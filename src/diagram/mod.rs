@@ -594,8 +594,13 @@ async fn draw_all(
         let key = keys[name].clone();
         let blocks = schematic.nodes.len();
         if deep {
+            // In words every host can follow: a diagram that starts at the
+            // module (top_module; Logix IDE's Module Diagram), not the
+            // levels input, which hosts such as Logix IDE don't offer (the
+            // user's request, 2026-12-20).
+            let unit = if levels == 1 { "level" } else { "levels" };
             model.note = Some(format!(
-                "Not drawn: it's more than {levels} levels below {top_plain}. A diagram that starts at it, or one with more levels, shows it."
+                "Not drawn: it's more than {levels} {unit} below {top_plain}, deeper than this diagram goes. To see it, make a diagram that starts at it."
             ));
         } else if blocks > MAX_BLOCKS {
             model.note = Some(format!(
