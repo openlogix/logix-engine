@@ -427,6 +427,27 @@ resource_type!(
 );
 
 resource_type!(
+    /// A USB port wired straight to FPGA pins, so the design itself speaks
+    /// USB (a full-speed device made by a USB core in the design). Not the
+    /// USB of a programmer or serial bridge chip on the board, which a
+    /// variant's usb filter and a uart describe.
+    UsbDirect {
+        /// The connector's D+ line.
+        dp: String,
+        /// The connector's D- line.
+        dn: String,
+        /// The pin that switches the 1.5 kOhm pull-up on D+, which makes the
+        /// computer see a device. Left out when the pull-up is fixed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pull_up: Option<String>,
+        /// The level of pull_up that attaches the device: required with
+        /// pull_up, and only with it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pull_up_active: Option<ActiveLevel>,
+    }
+);
+
+resource_type!(
     /// A list of pins: for pmod, the 8 signal pins in header order (1 to 4,
     /// then 7 to 10); for unclassified, every FPGA pin the board wires to
     /// something no other resource describes.
@@ -532,6 +553,8 @@ pub enum Resource {
     Uart(Uart),
     /// An SPI flash memory: cs, clk, mosi, miso, wp, hold.
     SpiFlash(SpiFlash),
+    /// A USB port on FPGA pins: dp, dn, pull_up, pull_up_active.
+    UsbDirect(UsbDirect),
     /// A PMOD header: its 8 signal pins.
     Pmod(Pins),
     /// Another header: its positions by ID.
@@ -667,6 +690,14 @@ impl Resource {
                     ("HOLD", f.hold.as_ref()),
                 ]),
             ),
+            Resource::UsbDirect(u) => (
+                "USB port".into(),
+                labeled(&[
+                    ("D+", Some(&u.dp)),
+                    ("D-", Some(&u.dn)),
+                    ("Pull-up", u.pull_up.as_ref()),
+                ]),
+            ),
             Resource::Pmod(p) => ("PMOD".into(), list(&p.pins)),
             Resource::Header(h) => {
                 let mut ids: Vec<&String> = h.positions.keys().collect();
@@ -705,12 +736,21 @@ impl Resource {
             Resource::LedMatrix(m) => (None, m.active, &m.user_notes),
             Resource::Uart(u) => (None, None, &u.user_notes),
             Resource::SpiFlash(f) => (None, None, &f.user_notes),
+            Resource::UsbDirect(u) => (None, None, &u.user_notes),
             Resource::Pmod(p) | Resource::Unclassified(p) => (None, None, &p.user_notes),
             Resource::Header(h) => (None, None, &h.user_notes),
         };
         let mut parts: Vec<String> = Vec::new();
         parts.extend(mhz.map(|m| format!("{m} MHz")));
         parts.extend(active.map(|a| format!("Active {}", a.word())));
+        if let Resource::UsbDirect(UsbDirect {
+            pull_up: Some(_),
+            pull_up_active: Some(a),
+            ..
+        }) = self
+        {
+            parts.push(format!("Pull-up active {}", a.word()));
+        }
         if self.ultra_bright() == Some(true) {
             parts.push("Ultra bright".into());
         }
@@ -763,6 +803,7 @@ impl Resource {
             Resource::LedMatrix(m) => fields!(m),
             Resource::Uart(u) => fields!(u),
             Resource::SpiFlash(f) => fields!(f),
+            Resource::UsbDirect(u) => fields!(u),
             Resource::Pmod(p) | Resource::Unclassified(p) => fields!(p),
             Resource::Header(h) => fields!(h),
         }
@@ -779,9 +820,10 @@ impl Resource {
             Resource::Switches(_) => 5,
             Resource::Uart(_) => 6,
             Resource::SpiFlash(_) => 7,
-            Resource::Pmod(_) => 8,
-            Resource::Header(_) => 9,
-            Resource::Unclassified(_) => 10,
+            Resource::UsbDirect(_) => 8,
+            Resource::Pmod(_) => 9,
+            Resource::Header(_) => 10,
+            Resource::Unclassified(_) => 11,
         }
     }
 
@@ -830,6 +872,14 @@ impl Resource {
             .into_iter()
             .filter_map(|(n, p)| p.map(|p| (n.into(), p.as_str())))
             .collect(),
+            Resource::UsbDirect(u) => [
+                ("dp", Some(&u.dp)),
+                ("dn", Some(&u.dn)),
+                ("pull_up", u.pull_up.as_ref()),
+            ]
+            .into_iter()
+            .filter_map(|(n, p)| p.map(|p| (n.into(), p.as_str())))
+            .collect(),
             Resource::Pmod(p) | Resource::Unclassified(p) => list("pins", &p.pins),
             Resource::Header(h) => h
                 .positions
@@ -850,6 +900,7 @@ impl Resource {
             Resource::LedMatrix(m) => m.io_standard,
             Resource::Uart(u) => u.io_standard,
             Resource::SpiFlash(f) => f.io_standard,
+            Resource::UsbDirect(u) => u.io_standard,
             Resource::Pmod(p) | Resource::Unclassified(p) => p.io_standard,
             Resource::Header(h) => h.io_standard,
         }
@@ -864,6 +915,7 @@ impl Resource {
             Resource::LedMatrix(m) => &m.requires,
             Resource::Uart(u) => &u.requires,
             Resource::SpiFlash(f) => &f.requires,
+            Resource::UsbDirect(u) => &u.requires,
             Resource::Pmod(p) | Resource::Unclassified(p) => &p.requires,
             Resource::Header(h) => &h.requires,
         }
@@ -878,6 +930,7 @@ impl Resource {
             Resource::LedMatrix(m) => m.ai_hints.as_ref(),
             Resource::Uart(u) => u.ai_hints.as_ref(),
             Resource::SpiFlash(f) => f.ai_hints.as_ref(),
+            Resource::UsbDirect(u) => u.ai_hints.as_ref(),
             Resource::Pmod(p) | Resource::Unclassified(p) => p.ai_hints.as_ref(),
             Resource::Header(h) => h.ai_hints.as_ref(),
         }
@@ -972,6 +1025,17 @@ pub fn problems(resources: &Resources, family: Option<Family>) -> Vec<(String, S
                     add(&field, text);
                 }
             }
+            Resource::UsbDirect(u) => match (&u.pull_up, u.pull_up_active) {
+                (Some(_), None) => add(
+                    "pull_up_active",
+                    "Say which level of pull_up attaches the device: high or low.".into(),
+                ),
+                (None, Some(_)) => add(
+                    "pull_up_active",
+                    "Only with pull_up: leave it out, or add pull_up.".into(),
+                ),
+                _ => {}
+            },
             _ => {}
         }
         match (r, r.ultra_bright()) {
@@ -1217,9 +1281,53 @@ mod tests {
                 "switches",
                 "uart",
                 "spi_flash",
+                "usb_direct",
                 "pmod",
                 "header",
                 "unclassified"
+            ]
+        );
+    }
+
+    #[test]
+    fn usb_direct() {
+        let t = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+        let r = res(serde_json::json!({
+            "usb": {"type": "usb_direct", "dp": "42", "dn": "38", "pull_up": "43", "pull_up_active": "high"},
+            "usb2": {"type": "usb_direct", "dp": "1", "dn": "2"}
+        }));
+        assert!(problems(&r, Some(Family::Ice40)).is_empty());
+        let usb = r["usb"].with_texts();
+        let v = serde_json::to_value(&usb).unwrap();
+        assert_eq!(v["type_label"], "USB port");
+        assert_eq!(v["pins_text"], "D+ 42, D- 38, Pull-up 43");
+        assert_eq!(v["notes_text"], "Pull-up active high");
+        assert_eq!(
+            r["usb"].pins(),
+            [
+                ("dp".to_string(), "42"),
+                ("dn".to_string(), "38"),
+                ("pull_up".to_string(), "43")
+            ]
+        );
+        // pull_up_active goes with pull_up, and only with it.
+        let r = res(serde_json::json!({
+            "a": {"type": "usb_direct", "dp": "1", "dn": "2", "pull_up": "3"},
+            "b": {"type": "usb_direct", "dp": "4", "dn": "5", "pull_up_active": "low"}
+        }));
+        assert_eq!(
+            problems(&r, Some(Family::Ice40)),
+            [
+                t(
+                    "a",
+                    "pull_up_active",
+                    "Say which level of pull_up attaches the device: high or low."
+                ),
+                t(
+                    "b",
+                    "pull_up_active",
+                    "Only with pull_up: leave it out, or add pull_up."
+                ),
             ]
         );
     }
