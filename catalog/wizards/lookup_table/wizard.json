@@ -49,6 +49,7 @@
       "min": 0.1,
       "max": 10,
       "default": 2.2,
+      "arrows": false,
       "shown_when": {"function": ["gamma"]},
       "help": "2.2 suits most LEDs and screens; 1 gives a straight line."
     },

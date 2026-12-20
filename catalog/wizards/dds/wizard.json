@@ -38,6 +38,8 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "suggestions": "board_clocks",
+      "arrows": false,
       "shown_when": {"clock_mhz_mode": ["hard_coded", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
     },
@@ -62,6 +64,7 @@
       "min": 1e-06,
       "max": 1000000000,
       "default": 1000,
+      "arrows": false,
       "shown_when": {"frequency_mode": ["hard_coded", "optional"]},
       "help": "The sine's frequency. It gets the nearest one its phase bits allow, and says how far off it is. A whole number of Hz when it's a parameter."
     },

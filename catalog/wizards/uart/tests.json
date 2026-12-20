@@ -49,10 +49,10 @@
     {
       "name": "Transmitter only, with a FIFO",
       "board": "icesugar-1-5",
-      "parameters": {"parts": "tx", "fifo": "depth16", "module_name": "uart_log"},
+      "parameters": {"parts": "tx", "tx_fifo": "depth16", "module_name": "uart_log"},
       "expect": {
         "file": "uart_log.v",
-        "module_name": "uart_tx_115200_fifo16",
+        "module_name": "uart_tx_115200",
         "contains": ["module uart_log_fifo (", "uart_log_fifo tx_fifo ("],
         "lacks": ["rx_data", "uart_rx"]
       }
@@ -60,12 +60,12 @@
     {
       "name": "Receiver only, with a FIFO",
       "board": "icesugar-1-5",
-      "parameters": {"parts": "rx", "fifo": "depth64"},
+      "parameters": {"parts": "rx", "rx_fifo": "depth64"},
       "expect": {
         "contains": [
           "uart_fifo rx_fifo (",
           "// - rx_read takes it, and the next byte shows right after.",
-          "// - A byte that comes while the FIFO is full is lost: rx_lost is 1 for a cycle.",
+          "// - A byte that comes with the RX FIFO full is lost: rx_lost is 1 for a cycle.",
           "// - Reset empties the FIFO.",
           "rx_lost  <= rx_got && rx_full;",
           "mem[0:63]",
@@ -78,8 +78,68 @@
     {
       "name": "Both with a 512-byte FIFO, on an ECP5 board's 25 MHz clock",
       "board": "icesugar-pro",
-      "parameters": {"fifo": "depth512"},
-      "expect": {"results": {"cycles": 217}, "contains": ["mem[0:511]"]}
+      "parameters": {"tx_fifo": "depth512", "rx_fifo": "depth512"},
+      "expect": {
+        "results": {"cycles": 217},
+        "module_name": "uart_115200",
+        "contains": [
+          "mem[0:511]",
+          "uart_fifo tx_fifo (",
+          "uart_fifo rx_fifo (",
+          "// - A 512-byte FIFO holds the bytes to send, and another those received."
+        ],
+        "lacks": ["uart_tx_fifo", "uart_rx_fifo"]
+      }
+    },
+    {
+      "name": "FIFOs never change the name",
+      "board": "icesugar-1-5",
+      "parameters": {"baud": 9600, "rx_fifo": "depth32"},
+      "expect": {"module_name": "uart_9600"}
+    },
+    {
+      "name": "Both, with FIFOs of two sizes",
+      "board": "icesugar-1-5",
+      "parameters": {"tx_fifo": "depth16", "rx_fifo": "depth64"},
+      "expect": {
+        "module_name": "uart_115200",
+        "contains": [
+          "uart_tx_fifo tx_fifo (",
+          "uart_rx_fifo rx_fifo (",
+          "module uart_tx_fifo (",
+          "module uart_rx_fifo (",
+          "mem[0:15]",
+          "mem[0:63]",
+          "// - A 16-byte FIFO holds the bytes to send.",
+          "// - A 64-byte FIFO holds the bytes received.",
+          "// - Reset empties the FIFOs."
+        ],
+        "lacks": ["module uart_fifo ("]
+      }
+    },
+    {
+      "name": "Both, with a TX FIFO only",
+      "board": "icesugar-1-5",
+      "parameters": {"tx_fifo": "depth64"},
+      "expect": {
+        "module_name": "uart_115200",
+        "contains": [
+          "uart_fifo tx_fifo (",
+          "module uart_fifo (",
+          "rx_valid = 1'b0",
+          "// - Reset sets rx_data to 0."
+        ],
+        "lacks": ["rx_fifo", "rx_lost"]
+      }
+    },
+    {
+      "name": "The smallest and a middle size: 4 and 128 bytes",
+      "board": "icesugar-1-5",
+      "parameters": {"tx_fifo": "depth4", "rx_fifo": "depth128"},
+      "expect": {
+        "module_name": "uart_115200",
+        "contains": ["mem[0:3]", "mem[0:127]", "count > {2'd0, read_valid} && !reset;"]
+      }
     },
     {
       "name": "Gowin",
@@ -139,10 +199,10 @@
     {
       "name": "Clock as an optional parameter, receiver with a FIFO",
       "board": "sipeed-tang-nano-9k",
-      "parameters": {"clock_mode": "optional", "parts": "rx", "fifo": "depth16"},
+      "parameters": {"clock_mode": "optional", "parts": "rx", "rx_fifo": "depth16"},
       "expect": {
         "file": "uart.sv",
-        "module_name": "uart_rx_115200_fifo16",
+        "module_name": "uart_rx_115200",
         "contains": [
           "    parameter integer CLOCK_HZ = 27000000  // clk's frequency in Hz",
           "localparam integer CYCLES = (CLOCK_HZ + 115200 / 2) / 115200;",

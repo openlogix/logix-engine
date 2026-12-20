@@ -25,6 +25,8 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "suggestions": "board_clocks",
+      "arrows": false,
       "help": "The frequency of the clock the module runs on, such as the board's clock."
     },
     {

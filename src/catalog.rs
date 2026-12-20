@@ -1425,7 +1425,7 @@ mod tests {
         assert_eq!(c.fpgas["ice40hx4k-tq144-8k"].package(), "tq144:4k");
         let variants = || c.boards.values().flat_map(|b| &b.variants);
         assert_eq!(c.boards.len(), 81);
-        assert_eq!(variants().count(), 128);
+        assert_eq!(variants().count(), 131);
         // Users pick boards by description, so no two boards share one.
         let mut descriptions: Vec<&str> = c.boards.values().map(|b| b.name.as_str()).collect();
         descriptions.sort();
@@ -1495,7 +1495,7 @@ mod tests {
             .boards
             .values()
             .filter(|b| b.dimensions.iter().any(|d| d.values.len() > 1));
-        assert_eq!(with_choices.count(), 32);
+        assert_eq!(with_choices.count(), 35);
         // Where the design goes follows from the command: openFPGALoader
         // writes RAM unless told to write flash (iCE40 always flash).
         let memory = |id: &str| c.boards[id].variants[0].selector.memory.clone();
@@ -1675,6 +1675,7 @@ mod tests {
             "switches",
             "uart",
             "spi_flash",
+            "usb_direct",
             "pmod",
             "header",
             "unclassified",

@@ -238,6 +238,46 @@
           "type": "boolean",
           "description": "A number that must be a power of 2, such as a FIFO's depth. Hosts may step through powers of 2 (Logix IDE's arrows go from 16 to 32 or 8), stopping at min and max. Its default, min and max are powers of 2. The script still checks the value."
         },
+        "suggestions": {
+          "description": "A number's usual values, which hosts offer in a menu next to its field, in this order; any value can still be typed (such as a UART's standard baud rates). A list of numbers, or of objects with value and label (what to show next to it, such as \"1 MHz\" for 1000000 Hz), or \"board_clocks\": the board's clocks in MHz, which Logix Engine fills in, each labeled with its resource's name. Each value is within min and max, and a power of 2 for a number with power_of_2.",
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "number"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            {
+              "const": "board_clocks"
+            }
+          ]
+        },
+        "arrows": {
+          "const": false,
+          "description": "false for a number whose steps of 1 mean nothing, such as a frequency or a time: hosts show no arrows for it, and Up and Down don't change it. Left out otherwise: the arrows step through valid values, with or without suggestions."
+        },
         "unit_when": {
           "type": "array",
           "minItems": 1,
@@ -252,7 +292,10 @@
                   "minItems": 1,
                   "uniqueItems": true,
                   "items": {
-                    "type": ["string", "number"]
+                    "type": [
+                      "string",
+                      "number"
+                    ]
                   }
                 }
               },
@@ -261,10 +304,13 @@
                 "minLength": 1
               }
             },
-            "required": ["when", "unit"],
+            "required": [
+              "when",
+              "unit"
+            ],
             "additionalProperties": false
           },
-          "description": "A number's unit when other values say better than unit, such as a FIFO's depth in bytes when its width is 8: the first entry whose when holds gives the unit. Each key of when names a parameter listed before it, with the values it holds for; a parameter that's hidden or has no value holds for none. Otherwise, unit."
+          "description": "A number's unit when other values say better than unit, such as a count in bytes when another value makes each item 8 bits: the first entry whose when holds gives the unit. Each key of when names a parameter listed before it, with the values it holds for; a parameter that's hidden or has no value holds for none. Otherwise, unit."
         },
         "shown_when": {
           "type": "object",

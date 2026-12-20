@@ -146,10 +146,16 @@
       }
     },
     {
-      "name": "iCE40, an output out of the PLL's range: the closest, with a warning",
+      "name": "iCE40, an output out of the PLL's range: an error that names the frequency wanted",
       "board": "icesugar-1-5",
       "parameters": {"output_mhz": 300},
-      "expect": {"contains": ["// - Warning: the output is outside"]}
+      "expect": {"error": "The iCE40 PLL makes 16 to 275 MHz, and 300 MHz is outside that range."}
+    },
+    {
+      "name": "iCE40, at the bottom of its range: the closest output inside the range, not 15.9375 MHz below it",
+      "board": "icesugar-1-5",
+      "parameters": {"output_mhz": 16},
+      "expect": {"results": {"output_mhz": 16.125}}
     },
     {
       "name": "iCE40 LP384, no PLL",
@@ -188,17 +194,22 @@
     {
       "name": "ECP5, an inexact output, as ecppll",
       "board": "colorlight-5a-75b-v61",
-      "parameters": {"output_mhz": 7},
+      "parameters": {"output_mhz": 13},
       "expect": {
-        "results": {"output_mhz": 7.142857},
+        "results": {"output_mhz": 12.5},
         "contains": [
-          ".CLKI_DIV    (7)",
-          ".CLKFB_DIV   (2)",
-          ".CLKOP_DIV   (85)",
-          ".CLKOP_CPHASE(42)",
-          "outside the PLL's range"
+          ".CLKI_DIV    (2)",
+          ".CLKFB_DIV   (1)",
+          ".CLKOP_DIV   (48)",
+          ".CLKOP_CPHASE(23)"
         ]
       }
+    },
+    {
+      "name": "ECP5, an output out of the PLL's range: an error",
+      "board": "colorlight-5a-75b-v61",
+      "parameters": {"output_mhz": 7},
+      "expect": {"error": "The ECP5 PLL makes 10 to 400 MHz, and 7 MHz is outside that range."}
     },
     {
       "name": "GW1N-1, as gowin_pll",

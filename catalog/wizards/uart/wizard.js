@@ -353,13 +353,23 @@ function defaults(context) {
 }
 
 // The module name for these values (docs/wizards.md, Generic and specific
-// modules): uart, its part (_tx, _rx), the baud rate unless it's a
-// parameter, then its FIFO, such as uart_115200 or uart_tx_9600_fifo16.
+// modules): uart, its part (_tx, _rx), then the baud rate unless it's a
+// parameter, such as uart_115200 or uart_tx_9600. Never its FIFOs (the
+// user's decision, 2026-12-18).
 function suggestedName(params) {
   var name = "uart" + (params.parts === "tx" ? "_tx" : params.parts === "rx" ? "_rx" : "");
   if ((params.baud_mode || "hard_coded") === "hard_coded") name += "_" + String(params.baud).replace(".", "_");
-  if (params.fifo !== "none") name += "_fifo" + params.fifo.replace("depth", "");
   return name;
+}
+
+// Each direction's FIFO depth in bytes, 0 for none or for a direction the
+// module doesn't have (its field is hidden then, and has no value).
+function fifoDepths(params) {
+  var depth = function (v) { return !v || v === "none" ? 0 : Number(v.replace("depth", "")); };
+  return {
+    tx: params.parts === "rx" ? 0 : depth(params.tx_fifo),
+    rx: params.parts === "tx" ? 0 : depth(params.rx_fifo)
+  };
 }
 
 // The baud rate a required BAUD's instantiation sets.
@@ -420,9 +430,9 @@ function run(params, context) {
   }
   var clockHz = s.mhz * 1e6;
   var baud = s.baud;
-  var depth = params.fifo === "none" ? 0 : Number(params.fifo.replace("depth", ""));
-  var txFifo = hasTx && depth > 0;
-  var rxFifo = hasRx && depth > 0;
+  var depths = fifoDepths(params);
+  var txFifo = depths.tx > 0;
+  var rxFifo = depths.rx > 0;
 
   var bad = badName("module name", name);
   if (bad) return { error: bad };
@@ -455,7 +465,11 @@ function run(params, context) {
   var one = byParam ? "1'b1" : dec(1, cw);
   var last = byParam ? "LAST[W-1:0]" : dec(cycles - 1, cw);
   var half = byParam ? "HALF[W-1:0]" : dec(Math.floor(cycles / 2) - 1, cw);
-  var fifoName = name + "_fifo";
+  // One FIFO module serves both directions when their sizes match: else
+  // each has its own.
+  var oneFifo = !(txFifo && rxFifo) || depths.tx === depths.rx;
+  var txFifoName = oneFifo ? name + "_fifo" : name + "_tx_fifo";
+  var rxFifoName = oneFifo ? name + "_fifo" : name + "_rx_fifo";
   var what = hasTx && hasRx ? "a transmitter and a receiver" : hasTx ? "a transmitter" : "a receiver";
   var points = ["8N1 is 8 data bits, no parity and 1 stop bit."];
   if (byParam) {
@@ -475,15 +489,17 @@ function run(params, context) {
         ", " + fmt(Math.abs(errorPct), 2) + "% " + (errorPct > 0 ? "fast." : "slow."))
     ]);
   }
-  if (txFifo || rxFifo) {
-    points.push("A " + depth + "-byte FIFO holds the bytes " +
-      (txFifo && rxFifo ? "to send and those received." : txFifo ? "to send." : "received."));
+  if (txFifo && rxFifo && depths.tx === depths.rx) {
+    points.push("A " + depths.tx + "-byte FIFO holds the bytes to send, and another those received.");
+  } else {
+    if (txFifo) points.push("A " + depths.tx + "-byte FIFO holds the bytes to send.");
+    if (rxFifo) points.push("A " + depths.rx + "-byte FIFO holds the bytes received.");
   }
   if (hasTx && txFifo) {
     points = points.concat([
-      "tx_valid puts tx_data in the FIFO in a cycle when tx_ready is 1.",
-      "tx_ready is 0 while the FIFO is full, and tx_valid is ignored then.",
-      "The bytes in the FIFO are sent one after the other."
+      "tx_valid puts tx_data in the TX FIFO in a cycle when tx_ready is 1.",
+      "tx_ready is 0 while the TX FIFO is full, and tx_valid is ignored then.",
+      "The bytes in the TX FIFO are sent one after the other."
     ]);
   } else if (hasTx) {
     points = points.concat([
@@ -496,7 +512,7 @@ function run(params, context) {
       "rx_valid is 1 while a byte waits: rx_data shows the oldest.",
       "rx_read takes it, and the next byte shows right after.",
       "rx_read while rx_valid is 0 is ignored.",
-      "A byte that comes while the FIFO is full is lost: rx_lost is 1 for a cycle."
+      "A byte that comes with the RX FIFO full is lost: rx_lost is 1 for a cycle."
     ]);
   } else if (hasRx) {
     points = points.concat([
@@ -575,7 +591,7 @@ function run(params, context) {
       L.push("  wire tx_full;");
       L.push("  wire tx_take;");
       L.push("  assign tx_ready = !tx_full;");
-      L.push("  " + fifoName + " tx_fifo (");
+      L.push("  " + txFifoName + " tx_fifo (");
       L = L.concat(connections("      ", [["clk", "clk"], ["reset", "reset"], ["write_data", "tx_data"], ["write", "tx_valid"],
         ["full", "tx_full"], ["read_data", "tx_byte"], ["empty", "tx_empty"], ["read", "tx_take"]]));
       L.push("  );");
@@ -679,17 +695,24 @@ function run(params, context) {
       L = L.concat(comment("  ", ["rx_fifo holds the bytes received: rx_data is the oldest."]));
       L.push("  wire rx_empty;");
       L.push("  assign rx_valid = !rx_empty;");
-      L.push("  " + fifoName + " rx_fifo (");
+      L.push("  " + rxFifoName + " rx_fifo (");
       L = L.concat(connections("      ", [["clk", "clk"], ["reset", "reset"], ["write_data", "rx_byte"], ["write", "rx_got"],
         ["full", "rx_full"], ["read_data", "rx_data"], ["empty", "rx_empty"], ["read", "rx_read"]]));
       L.push("  );");
     }
   }
   L.push("endmodule");
-  if (txFifo || rxFifo) {
+  if (oneFifo && (txFifo || rxFifo)) {
     L.push("");
     L = L.concat(comment("", ["The FIFO of " + name + "."]));
-    L = L.concat(fifoModule(fifoName, 8, depth, true));
+    L = L.concat(fifoModule(txFifo ? txFifoName : rxFifoName, 8, depths.tx || depths.rx, true));
+  } else if (txFifo && rxFifo) {
+    L.push("");
+    L = L.concat(comment("", ["The TX FIFO of " + name + ": the bytes to send."]));
+    L = L.concat(fifoModule(txFifoName, 8, depths.tx, true));
+    L.push("");
+    L = L.concat(comment("", ["The RX FIFO of " + name + ": the bytes received."]));
+    L = L.concat(fifoModule(rxFifoName, 8, depths.rx, true));
   }
 
   var overrides = [];

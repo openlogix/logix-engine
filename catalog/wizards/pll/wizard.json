@@ -25,6 +25,8 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "suggestions": "board_clocks",
+      "arrows": false,
       "help": "The frequency of the clock the PLL starts from, such as the board's clock."
     },
     {
@@ -35,6 +37,8 @@
       "min": 1,
       "max": 1000,
       "default": 48,
+      "suggestions": [24, 25, 48, 50, 60, 100, 125],
+      "arrows": false,
       "help": "The frequency you want. The Wizard finds the closest the PLL can make."
     },
     {
