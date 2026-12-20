@@ -68,7 +68,9 @@ body { background: var(--bg); color: var(--ink); font: 14px var(--font-ui); disp
 .keys kbd { font-family: var(--font-mono); font-size: 11px; background: var(--soft); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; white-space: normal; overflow-wrap: anywhere; justify-self: start; max-width: 100%; }
 .keys span { overflow-wrap: anywhere; }
 .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 80; background: var(--ink); color: var(--bg); border-radius: 8px; padding: 8px 14px; font-size: 13px; }
-.crumbs { font: 500 13px var(--font-mono); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+/* Clear room between the module path and the zoom buttons (the user's
+   request, 2026-12-20). */
+.crumbs { font: 500 13px var(--font-mono); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; margin-right: 24px; }
 .crumbs a { color: var(--accent); text-decoration: none; cursor: pointer; }
 .crumbs a:hover { text-decoration: underline; }
 .crumbs .sep { color: var(--muted); }
@@ -457,8 +459,8 @@ button[hidden] { display: none; }
       ["Hover", "A block, port, wire, pin or label's details"], ["Double-click a module", "Open its diagram"],
       ["The path at the top left", "Back to a module above"], ["Drag", "Move around"], ["Wheel or pinch", "Zoom around the pointer"],
       ["+  −", "Zoom in, out"], ["F", "Show the whole module"],
-    ].concat(opensSource ? [["Go to source", "The module's source"], ["Right-click a block", "Open it, or go to its source"]]
-      : [["Right-click a module", "Open it"]]);
+    ].concat(opensSource ? [["Go to source", "The module's source"], ["Right-click a block", "Expand a module, or go to its source"]]
+      : [["Right-click a module", "Expand it"]]);
     help.innerHTML = `<h3>Keyboard and mouse</h3><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join("")}</div>`;
     placeAt(help, e.currentTarget);
     // In a short window, as tall as the room below the button, scrolling.
@@ -636,7 +638,8 @@ button[hidden] { display: none; }
   }
 
   // Right-click: the browser's own menu (Reload, Inspect Element) never
-  // shows (the user's request, 2026-12-20). On a module, Open and Go to
+  // shows (the user's request, 2026-12-20). On a module, Expand (it was
+  // Open; the user's request, the same day) and Go to
   // source (the module's own source); on another block with a place in the
   // source, Go to source; elsewhere, no menu.
   document.addEventListener("contextmenu", (e) => {
@@ -646,7 +649,7 @@ button[hidden] { display: none; }
     if (!info) return;
     const items = [];
     if (info.kind === "module" && DATA.modules[info.module]) {
-      items.push({ label: "Open", act: () => go([...path, info.module]) });
+      items.push({ label: "Expand", act: () => go([...path, info.module]) });
       const src = DATA.modules[info.module].source;
       if (opensSource && src) items.push({ label: "Go to source", act: () => openSource(src) });
     } else if (opensSource && info.source) {
