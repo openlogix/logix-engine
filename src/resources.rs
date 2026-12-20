@@ -450,9 +450,9 @@ resource_type!(
 resource_type!(
     /// A list of pins: for pmod, the 8 signal pins in header order (1 to 4,
     /// then 7 to 10); for unclassified, every FPGA pin the board wires to
-    /// something no other resource describes.
+    /// something no other resource describes, none when every pin is in
+    /// another resource (the board is still complete).
     Pins {
-        #[schemars(length(min = 1))]
         pins: Vec<String>,
     }
 );
@@ -709,6 +709,10 @@ impl Resource {
                     .join(", ");
                 ("Header".into(), text)
             }
+            Resource::Unclassified(p) if p.pins.is_empty() => (
+                "Other pins".into(),
+                "None: every pin is in another resource".into(),
+            ),
             Resource::Unclassified(p) => ("Other pins".into(), list(&p.pins)),
         }
     }
@@ -1015,9 +1019,6 @@ pub fn problems(resources: &Resources, family: Option<Family>) -> Vec<(String, S
             Resource::Leds(p) | Resource::Buttons(p) | Resource::Switches(p)
                 if p.pins.is_empty() =>
             {
-                add("pins", "At least one pin.".into());
-            }
-            Resource::Unclassified(p) if p.pins.is_empty() => {
                 add("pins", "At least one pin.".into());
             }
             Resource::Header(h) => {
@@ -1330,6 +1331,20 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn an_empty_unclassified_says_every_pin_is_elsewhere() {
+        let r = res(serde_json::json!({
+            "led": {"type": "leds", "pins": ["1"]},
+            "other": {"type": "unclassified", "pins": []}
+        }));
+        assert!(problems(&r, Some(Family::Ice40)).is_empty());
+        let v = serde_json::to_value(r["other"].with_texts()).unwrap();
+        assert_eq!(v["pins_text"], "None: every pin is in another resource");
+        // Other lists still need a pin.
+        let r = res(serde_json::json!({"led": {"type": "leds", "pins": []}}));
+        assert_eq!(problems(&r, Some(Family::Ice40)).len(), 1);
     }
 
     #[test]

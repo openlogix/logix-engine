@@ -2364,15 +2364,14 @@
           ]
         },
         "Pins": {
-          "description": "A list of pins: for pmod, the 8 signal pins in header order (1 to 4,\nthen 7 to 10); for unclassified, every FPGA pin the board wires to\nsomething no other resource describes.",
+          "description": "A list of pins: for pmod, the 8 signal pins in header order (1 to 4,\nthen 7 to 10); for unclassified, every FPGA pin the board wires to\nsomething no other resource describes, none when every pin is in\nanother resource (the board is still complete).",
           "type": "object",
           "properties": {
             "pins": {
               "type": "array",
               "items": {
                 "type": "string"
-              },
-              "minItems": 1
+              }
             },
             "io_standard": {
               "description": "The pins' I/O standard, such as LVCMOS33, when known and\nthe FPGA family's pin files name one (not iCE40).",
