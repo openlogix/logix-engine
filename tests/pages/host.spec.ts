@@ -166,3 +166,69 @@ test("in Logix Viewer, with no openSource, the diagram offers no source: its pla
   await expect(page.locator(".help")).not.toContainText("Double-click a block");
   expect((await hostCalls(page)).some((c) => c[0] === "openSource")).toBe(false);
 });
+
+// Right-click (the user's request, 2026-12-20): never the browser's menu;
+// a module offers Open and Go to source, another block Go to source, and
+// the background nothing. Without openSource, only Open.
+async function rightClick(page: import("@playwright/test").Page, selector: string) {
+  const b = (await page.locator(selector).first().boundingBox())!;
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2, { button: "right" });
+}
+/** blinky's diagram ("diagram"), or blinky with its counter in a submodule
+ * ("diagram-modules"; tests/diagram.rs). */
+async function openDiagram(page: import("@playwright/test").Page, which: string, features?: string[]) {
+  const dir = path.join(PAGES, which);
+  const file = fs.readdirSync(dir).find((f) => f.endsWith(".html"))!;
+  await page.addInitScript(hostScript, features);
+  // Notes whether the last right-click's browser menu was turned off.
+  await page.addInitScript(() => window.addEventListener("contextmenu", (e) => { (window as any).lastPrevented = e.defaultPrevented; }));
+  await page.goto("file://" + path.join(dir, file) + "?theme=light");
+  await expect(page.locator("svg.logix-diagram")).toBeVisible();
+}
+const MODULE = "svg.logix-diagram g[data-block].cat-module";
+const OTHER = "svg.logix-diagram g[data-block].cat-reg";
+
+test("right-clicking the diagram's background shows no menu, not even the browser's", async ({ page }) => {
+  await openDiagram(page, "diagram-modules");
+  const c = (await page.locator("#canvas").boundingBox())!;
+  await page.mouse.click(c.x + 4, c.y + c.height - 4, { button: "right" });
+  expect(await page.evaluate(() => (window as any).lastPrevented)).toBe(true);
+  await expect(page.locator(".ctx")).toHaveCount(0);
+});
+
+test("right-clicking a module offers Open and Go to source", async ({ page }) => {
+  await openDiagram(page, "diagram-modules");
+  await rightClick(page, MODULE);
+  expect(await page.evaluate(() => (window as any).lastPrevented)).toBe(true);
+  await expect(page.locator(".ctx .it")).toHaveText(["Open", "Go to source"]);
+  await page.locator(".ctx .it", { hasText: "Go to source" }).click();
+  await expect(page.locator(".ctx")).toHaveCount(0);
+  expect((await hostCalls(page)).some((c) => c[0] === "openSource")).toBe(true);
+  const before = await page.locator("#crumbs").textContent();
+  await rightClick(page, MODULE);
+  await page.locator(".ctx .it", { hasText: "Open" }).click();
+  await expect(page.locator("#crumbs")).not.toHaveText(before!);
+});
+
+test("right-clicking another block offers Go to source, which opens its line", async ({ page }) => {
+  await openDiagram(page, "diagram");
+  await rightClick(page, OTHER);
+  await expect(page.locator(".ctx .it")).toHaveText(["Go to source"]);
+  await page.locator(".ctx .it").click();
+  const call = (await hostCalls(page)).find((c) => c[0] === "openSource");
+  expect(call).toBeTruthy();
+  expect(typeof call![2]).toBe("number");
+});
+
+test("in Logix Viewer, with no openSource, a module offers only Open", async ({ page }) => {
+  await openDiagram(page, "diagram-modules", VIEWER_FEATURES);
+  await rightClick(page, MODULE);
+  await expect(page.locator(".ctx .it")).toHaveText(["Open"]);
+});
+
+test("in Logix Viewer, with no openSource, another block offers no menu", async ({ page }) => {
+  await openDiagram(page, "diagram", VIEWER_FEATURES);
+  await rightClick(page, OTHER);
+  expect(await page.evaluate(() => (window as any).lastPrevented)).toBe(true);
+  await expect(page.locator(".ctx")).toHaveCount(0);
+});
