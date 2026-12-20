@@ -62,6 +62,7 @@
       "min": 2,
       "max": 16777216,
       "default": 256,
+      "suggestions": [256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536],
       "shown_when": {"depth_mode": ["hard_coded", "optional"]},
       "help": "How many words it holds."
     },

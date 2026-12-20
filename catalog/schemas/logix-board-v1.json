@@ -463,6 +463,60 @@
       ],
       "additionalProperties": false
     },
+    "UsbDirect": {
+      "type": "object",
+      "description": "A USB port wired straight to FPGA pins, so the design itself speaks USB: a full-speed device made by a USB core in the design. Not the USB of a programmer or serial bridge chip on the board, which a variant's usb filter and a uart describe. dp and dn are the connector's D+ and D- lines. pull_up is the pin that switches the 1.5 kOhm pull-up on D+, which makes the computer see a device, left out when the pull-up is fixed; pull_up_active is the level of pull_up that attaches the device, required with pull_up and only with it.",
+      "properties": {
+        "type": {
+          "const": "usb_direct"
+        },
+        "dp": {
+          "$ref": "#/$defs/Pin"
+        },
+        "dn": {
+          "$ref": "#/$defs/Pin"
+        },
+        "pull_up": {
+          "$ref": "#/$defs/Pin"
+        },
+        "pull_up_active": {
+          "enum": [
+            "high",
+            "low"
+          ]
+        },
+        "io_standard": {
+          "$ref": "#/$defs/IoStandard"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "requires": {
+          "$ref": "#/$defs/Requires"
+        },
+        "user_notes": {
+          "type": "string",
+          "description": "Warnings and missing information for users, such as a step the board needs before programming."
+        },
+        "ai_hints": {
+          "$ref": "#/$defs/AiHints"
+        }
+      },
+      "required": [
+        "type",
+        "dp",
+        "dn"
+      ],
+      "dependentRequired": {
+        "pull_up": [
+          "pull_up_active"
+        ],
+        "pull_up_active": [
+          "pull_up"
+        ]
+      },
+      "additionalProperties": false
+    },
     "Pmod": {
       "type": "object",
       "description": "A PMOD header: its 8 signal pins in header order, 1 to 4 then 7 to 10.",
@@ -562,7 +616,7 @@
     },
     "Unclassified": {
       "type": "object",
-      "description": "Every FPGA pin the board wires to something no other resource describes; FPGA pins wired to nothing are left out. A board with one lists all its wired pins.",
+      "description": "Every FPGA pin the board wires to something no other resource describes; FPGA pins wired to nothing are left out. A board with one lists all its wired pins: with no pins, every wired pin is in another resource.",
       "properties": {
         "type": {
           "const": "unclassified"
@@ -571,8 +625,7 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/Pin"
-          },
-          "minItems": 1
+          }
         },
         "io_standard": {
           "$ref": "#/$defs/IoStandard"
@@ -706,6 +759,9 @@
         },
         {
           "$ref": "#/$defs/SpiFlash"
+        },
+        {
+          "$ref": "#/$defs/UsbDirect"
         },
         {
           "$ref": "#/$defs/Pmod"

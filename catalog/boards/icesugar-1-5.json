@@ -67,7 +67,24 @@
       "source": {
         "kind": "litex",
         "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/muselab_icesugar.py @ c0181f6d3d2e"
-      }
+      },
+      "ai_hints": ["A W25Q64: 8 MB."]
+    },
+    "usb": {
+      "type": "usb_direct",
+      "dp": "10",
+      "dn": "9",
+      "pull_up": "11",
+      "pull_up_active": "high",
+      "source": {
+        "kind": "maker",
+        "ref": "github.com/wuxx/icesugar src/common/io.pcf @ db920f52c22e (USB_DP 10, USB_DN 9, USB_PULLUP 11) and schematic/iCESugar-v1.5.pdf (pin 11 drives the 1.5k pull-up on D+)"
+      },
+      "user_notes": "The micro-USB port, not the USB-C port of the board's programmer. D+ and D- are also on PMOD1 (positions 1 and 7).",
+      "ai_hints": [
+        "A full-speed USB device only: a USB core in the design, with a 48 MHz clock (a PLL).",
+        "Drive pull_up high once the USB core is ready: the computer then sees the device."
+      ]
     },
     "pmod1": {
       "type": "pmod",
@@ -116,12 +133,8 @@
     },
     "other": {
       "type": "unclassified",
-      "pins": ["11"],
-      "source": {"kind": "schematic", "ref": "github.com/wuxx/icesugar schematic/iCESugar-v1.5.pdf"},
-      "ai_hints": [
-        "SPI flash, a W25Q64 (8 MB): CS 16, SCK 15, FPGA out 14, FPGA in 17, WP 12, HOLD 13.",
-        "Micro-USB data D+ 10, D- 9 (both on pmod1); 11 drives the 1.5k pull-up on D+."
-      ]
+      "pins": [],
+      "source": {"kind": "schematic", "ref": "github.com/wuxx/icesugar schematic/iCESugar-v1.5.pdf"}
     }
   }
 }

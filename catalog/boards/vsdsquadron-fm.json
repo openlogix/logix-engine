@@ -20,12 +20,18 @@
     },
     "rgb_led": {
       "type": "rgb_led",
-      "red": "41",
-      "green": "39",
+      "red": "39",
+      "green": "41",
       "blue": "40",
       "active": "low",
+      "source": {
+        "kind": "user",
+        "ref": "Tried on a board by a contributor (logix-ide#225): pad RGB0 alone (pin 39) lights red; in rgb-fade, pin 41 shows green and pin 40 blue. VSD's own pin files disagree with each other (github.com/VSDSquadron/VSDSquadron_FM @ b1bc899e910e: blink_led and uart_tx have green 39, blue 40, red 41; Real_Time_Sensor has red 39, green 40, blue 41), so boards may differ, as LED parts with other pinouts do."
+      },
+      "user_notes": "Some boards may have an LED wired in another color order: VSD's own example pin files disagree with each other. If blinky lights another color than green, yours differs: tell us in Logix IDE's issues.",
       "ai_hints": [
-        "Wired to the FPGA's RGB LED driver pads: red RGB2, green RGB0, blue RGB1.",
+        "Wired to the FPGA's RGB LED driver pads: red RGB0, green RGB2, blue RGB1.",
+        "Some boards may differ: VSD's own example pin files disagree on the colors.",
         "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
       ]
     },

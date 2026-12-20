@@ -1199,7 +1199,7 @@ pub(crate) mod tests {
         add(
             &mut w,
             "clock_mhz",
-            serde_json::json!({"suggestions": "board_clocks"}),
+            serde_json::json!({"suggestions": "board_clocks", "arrows": true}),
         );
         let offer = offer(&w, &c, &b);
         let p = |pid: &str| {

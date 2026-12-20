@@ -47,6 +47,8 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "suggestions": "board_clocks",
+      "arrows": false,
       "shown_when": {"clock_mhz_mode": ["hard_coded", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
     },
@@ -71,6 +73,7 @@
       "min": 30,
       "max": 10000,
       "default": 250,
+      "arrows": false,
       "shown_when": {"refresh_hz_mode": ["hard_coded", "optional"]},
       "help": "How many times a second the whole display is drawn: from 60 it doesn't flicker."
     },

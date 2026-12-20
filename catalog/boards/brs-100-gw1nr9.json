@@ -10,6 +10,14 @@
       "usb": {"vid": "0403", "pid": "6010"},
       "tested": true,
       "maintainer_notes": "Device selection (2026-11-04): --busdev-num ${BUS}:${DEV} added so openFPGALoader opens the device the engine chose, not the first one with these USB IDs. Low risk, so tested is unchanged: openFPGALoader's FTDI drivers (MPSSE, bitbang, CH552) open the device by bus and address when given (src/ftdipp_mpsse.cpp, ftdi_usb_open_bus_addr); not tried on hardware."
+    },
+    {
+      "selector": {"connection": "usb", "memory": "ram"},
+      "programmer": "openfpgaloader",
+      "args": "--force-terminal-mode --verify -b brs-100-gw1nr9 --busdev-num ${BUS}:${DEV} ${BITSTREAM}",
+      "usb": {"vid": "0403", "pid": "6010"},
+      "tested": true,
+      "maintainer_notes": "Added 2026-12-19: loads the FPGA's configuration RAM, lost at power-off, without writing flash. The flash variant's arguments without -f (openFPGALoader writes the RAM unless asked to write flash), as the Tang Nano 9K's RAM variant. Tried on a real BrisbaneSilicon 9k (2026-12-19, macOS): a design loaded into RAM, openFPGALoader's CRC check passed, and the flash design came back after a power cycle."
     }
   ],
   "resources": {

@@ -57,6 +57,8 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "suggestions": "board_clocks",
+      "arrows": false,
       "shown_when": {"divide_by": ["frequency"], "clock_mhz_mode": ["hard_coded", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
     },
@@ -82,6 +84,7 @@
       "min": 0.001,
       "max": 500000000,
       "default": 1000,
+      "arrows": false,
       "shown_when": {"divide_by": ["frequency"], "frequency_hz_mode": ["hard_coded", "optional"]},
       "help": "The frequency wanted: the clock divided by a whole number, as close as it can."
     },

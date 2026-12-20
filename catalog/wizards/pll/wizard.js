@@ -214,6 +214,8 @@ function instance(indent, cell, name, paramGroups, portGroups) {
 
 function searchIce40(fin, fout) {
   // icepll's search: the closest output wins; on a tie, the first found.
+  // Unlike icepll, only outputs in the PLL's range count (icepll makes
+  // 15.938 MHz for 16 MHz from 12 MHz, below the iCE40's 16 MHz).
   var best = null;
   for (var divr = 0; divr <= 15; divr++) {
     var pfd = fin / (divr + 1);
@@ -223,6 +225,8 @@ function searchIce40(fin, fout) {
       if (vco < ICE40.vcoMin || vco > ICE40.vcoMax) continue;
       for (var divq = 1; divq <= 6; divq++) {
         var out = vco / Math.pow(2, divq);
+        // Only outputs in the PLL's range: the closest of those wins.
+        if (out < ICE40.outMin || out > ICE40.outMax) continue;
         var err = Math.abs(out - fout);
         if (best === null || err < best.err) {
           best = { divr: divr, divf: divf, divq: divq, pfd: pfd, vco: vco, out: out, err: err };
@@ -239,7 +243,8 @@ function searchIce40(fin, fout) {
 
 function searchEcp5(fin, fout) {
   // ecppll's search, in single precision as ecppll computes it: the smallest
-  // error wins; on a tie, the VCO nearest 600 MHz.
+  // error wins; on a tie, the VCO nearest 600 MHz. Unlike ecppll, only
+  // outputs in the PLL's range count.
   var f = Math.fround;
   var best = null;
   for (var idiv = 1; idiv <= 128; idiv++) {
@@ -251,6 +256,7 @@ function searchEcp5(fin, fout) {
         var vco = f(f(pfd * fbdiv) * o);
         if (vco < ECP5.vcoMin || vco > ECP5.vcoMax) continue;
         var out = f(vco / o);
+        if (out < ECP5.outMin || out > ECP5.outMax) continue;
         var err = f(Math.abs(out - f(fout)));
         if (best === null || err < best.err ||
             (err === best.err && Math.abs(vco - 600) < Math.abs(best.vco - 600))) {
@@ -328,7 +334,7 @@ function searchXc7(fin, fout) {
       var center = Math.round(vco / fout);
       for (var o = Math.max(1, center - 1); o <= Math.min(128, center + 1); o++) {
         var out = vco / o;
-        if (out > XC7.outMax) continue;
+        if (out < XC7.outMin || out > XC7.outMax) continue;
         var err = Math.abs(out - fout);
         if (best === null || err < best.err - 1e-9 ||
             (Math.abs(err - best.err) <= 1e-9 && d === best.d && vco > best.vco)) {
@@ -530,17 +536,26 @@ function run(parameters, context) {
   var inner = indent;
 
   var s, made, lim, limits;
+  // The output the user wants must be in the PLL's output range: the
+  // search keeps to that range, so the error is about their number, not
+  // the closest output (the user's request, 2026-12-18).
+  if (f === "ice40") limits = ICE40;
+  else if (f === "ecp5") limits = ECP5;
+  else if (f === "gw1n" || f === "gw2a" || f === "gw5a") limits = gowinLimits(context);
+  else if (f === "artix7" || f === "spartan7" || f === "zynq7000") limits = XC7;
+  if (limits && (fout < limits.outMin || fout > limits.outMax)) {
+    return { error: "The " + FAMILY_NAMES[f] + " PLL makes " + limits.outMin + " to " + limits.outMax + " MHz, and " +
+      fmt(fout, 6) + " MHz is outside that range.\nSelect an output frequency between " + limits.outMin + " and " +
+      limits.outMax + " MHz." };
+  }
   if (f === "ice40") {
-    limits = ICE40;
     s = searchIce40(fin, fout);
     if (s) made = cellIce40(s, c, cin, cout, clocked, inner);
   } else if (f === "ecp5") {
-    limits = ECP5;
     s = searchEcp5(fin, fout);
     if (s) made = cellEcp5(s, c, cin, cout, clocked, inner, fin);
   } else if (f === "gw1n" || f === "gw2a" || f === "gw5a") {
     lim = gowinLimits(context);
-    limits = { outMin: lim.outMin, outMax: lim.outMax };
     if (lim.cell === "PLLA") {
       s = searchPlla(fin, fout, lim);
       if (s) made = cellPlla(s, c, cin, cout, clocked, inner, fin, lim);
@@ -549,7 +564,6 @@ function run(parameters, context) {
       if (s) made = cellGowin(s, c, cin, cout, clocked, inner, fin, lim, context.fpga.packer_device);
     }
   } else if (f === "artix7" || f === "spartan7" || f === "zynq7000") {
-    limits = XC7;
     s = searchXc7(fin, fout);
     if (s) made = cellXc7(s, c, cin, cout, clocked, inner, fin);
   } else {
@@ -569,9 +583,6 @@ function run(parameters, context) {
     { id: "vco_mhz", label: "VCO", value: Number(fmt(s.vco, 4)), unit: "MHz" }
   ];
   var warnings = [];
-  if (s.out < limits.outMin || s.out > limits.outMax) {
-    warnings.push("The output, " + fmt(s.out, 6) + " MHz, is outside the PLL's range (" + limits.outMin + " to " + limits.outMax + " MHz).");
-  }
 
   // The header: what the code doesn't say, in short lines
   // (docs/wizards.md). The warning names the output's frequency, which
@@ -582,9 +593,7 @@ function run(parameters, context) {
   ].concat(made.setup).concat([
     "locked is 0 until clk_out is steady, and again if the PLL loses lock.",
     "Logic on clk_out can use !locked as its reset."
-  ]).concat(warnings.length ? [
-      "Warning: the output is outside the PLL's range, " + limits.outMin + " to " + limits.outMax + " MHz."
-    ] : []));
+  ]));
 
   var body = [];
   // Half the period in ns, to the picosecond: pll.v's time precision is

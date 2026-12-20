@@ -5,7 +5,7 @@
   "group": "communication",
   "api": 1,
   "context": 1,
-  "version": 3,
+  "version": 4,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
   "requires": ["clock"],
   "script": "wizard.js",
@@ -15,7 +15,7 @@
       "label": "Module name",
       "type": "net",
       "default": "uart",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as uart_115200 or uart_tx_9600_fifo16 (uart.sv, without the baud rate, when it's a parameter)."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as uart_115200 or uart_tx_9600 (uart.sv, without the baud rate, when it's a parameter)."
     },
     {
       "id": "clock_mode",
@@ -38,6 +38,8 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "suggestions": "board_clocks",
+      "arrows": false,
       "help": "The frequency of the clock the UART runs on, such as the board's clock. As a parameter, CLOCK_HZ is in Hz.",
       "shown_when": {"clock_mode": ["hard_coded", "optional"]}
     },
@@ -62,6 +64,8 @@
       "min": 300,
       "max": 12000000,
       "default": 115200,
+      "suggestions": [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600, 1000000],
+      "arrows": false,
       "help": "The bits per second, the same at both ends of the line. 115200 is the most common.",
       "shown_when": {"baud_mode": ["hard_coded", "optional"]}
     },
@@ -86,36 +90,117 @@
       "help": "What the module does."
     },
     {
-      "id": "fifo",
-      "label": "FIFO",
+      "id": "tx_fifo",
+      "label": "TX FIFO",
       "type": "choice",
       "default": "none",
       "choices": [
         {
           "value": "none",
           "label": "None",
-          "help": "One byte at a time: the design waits for tx_ready, and takes each byte received at once."
+          "help": "One byte at a time: the design waits for tx_ready before each byte."
+        },
+        {
+          "value": "depth4",
+          "label": "4 bytes",
+          "help": "The design can put several bytes in at once, and they're sent one after the other."
+        },
+        {
+          "value": "depth8",
+          "label": "8 bytes",
+          "help": "The design can put several bytes in at once, and they're sent one after the other."
         },
         {
           "value": "depth16",
           "label": "16 bytes",
-          "help": "A FIFO for each direction, so the design can send or take bytes in bursts."
+          "help": "The design can put several bytes in at once, and they're sent one after the other."
+        },
+        {
+          "value": "depth32",
+          "label": "32 bytes",
+          "help": "The design can put several bytes in at once, and they're sent one after the other."
         },
         {
           "value": "depth64",
           "label": "64 bytes",
-          "help": "A FIFO for each direction, so the design can send or take bytes in bursts."
+          "help": "The design can put several bytes in at once, and they're sent one after the other."
+        },
+        {
+          "value": "depth128",
+          "label": "128 bytes",
+          "help": "The design can put several bytes in at once, and they're sent one after the other."
+        },
+        {
+          "value": "depth256",
+          "label": "256 bytes",
+          "help": "The design can put several bytes in at once, and they're sent one after the other."
         },
         {
           "value": "depth512",
           "label": "512 bytes",
-          "help": "A FIFO for each direction, in block RAM on most FPGAs."
+          "help": "The design can put several bytes in at once, and they're sent one after the other. In block RAM on most FPGAs."
         }
       ],
-      "help": "Bytes waiting to be sent, and those received but not yet taken, wait in a FIFO."
+      "shown_when": {"parts": ["both", "tx"]},
+      "help": "Bytes waiting to be sent wait in a FIFO of their own. It suits designs that send messages or bursts."
+    },
+    {
+      "id": "rx_fifo",
+      "label": "RX FIFO",
+      "type": "choice",
+      "default": "none",
+      "choices": [
+        {
+          "value": "none",
+          "label": "None",
+          "help": "Each byte received shows for one cycle: the design takes it at once."
+        },
+        {
+          "value": "depth4",
+          "label": "4 bytes",
+          "help": "Bytes received wait until the design takes them."
+        },
+        {
+          "value": "depth8",
+          "label": "8 bytes",
+          "help": "Bytes received wait until the design takes them."
+        },
+        {
+          "value": "depth16",
+          "label": "16 bytes",
+          "help": "Bytes received wait until the design takes them."
+        },
+        {
+          "value": "depth32",
+          "label": "32 bytes",
+          "help": "Bytes received wait until the design takes them."
+        },
+        {
+          "value": "depth64",
+          "label": "64 bytes",
+          "help": "Bytes received wait until the design takes them."
+        },
+        {
+          "value": "depth128",
+          "label": "128 bytes",
+          "help": "Bytes received wait until the design takes them."
+        },
+        {
+          "value": "depth256",
+          "label": "256 bytes",
+          "help": "Bytes received wait until the design takes them."
+        },
+        {
+          "value": "depth512",
+          "label": "512 bytes",
+          "help": "Bytes received wait until the design takes them. In block RAM on most FPGAs."
+        }
+      ],
+      "shown_when": {"parts": ["both", "rx"]},
+      "help": "Bytes received but not yet taken wait in a FIFO of their own. It suits designs that read lines or commands."
     }
   ],
-  "summary": ["{baud}", "{parts}", "FIFO {fifo}"],
+  "summary": ["{baud}", "{parts}", "TX FIFO {tx_fifo}", "RX FIFO {rx_fifo}"],
   "ai_hints": [
     "8N1 bytes at one baud rate; the board's USB serial port is its uart resource.",
     "Results give the real baud rate and its error: keep the error within 2%.",

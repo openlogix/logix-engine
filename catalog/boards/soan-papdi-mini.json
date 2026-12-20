@@ -7,9 +7,9 @@
       "selector": {"connection": "bootloader", "memory": "flash"},
       "programmer": "dfu-util",
       "args": "-d ${VID}:${PID} -p ${USB_PATH} -a 0 -D ${BITSTREAM}",
-      "usb": {"vid": "1d50", "pid": "6146", "product_regex": "^Soan Papdi Mini.*"},
+      "usb": {"vid": "1d50", "pid": "6146", "product_regex": "^Soan Papdi.*"},
       "tested": true,
-      "user_notes": "Programming through the DFU bootloader needs the board in its bootloader mode; on many boards, hold its button while plugging it in."
+      "user_notes": "Programming through the DFU bootloader needs the board in its bootloader mode; on many boards, hold its button while plugging it in. Its USB filter also matches the Soan-Papdi: both boards' bootloaders call themselves \"Soan Papdi FPGA (DFU)\"."
     }
   ],
   "resources": {
@@ -24,18 +24,99 @@
     },
     "rgb_led": {
       "type": "rgb_led",
-      "red": "39",
-      "green": "40",
-      "blue": "41",
+      "red": "40",
+      "green": "41",
+      "blue": "39",
       "active": "low",
       "source": {
         "kind": "maker",
-        "ref": "The maker's replies to the Open Logix project, 2026-11-08: RGB LED red on 39, green on 40, blue on 41, active low (as pins 39-41, the iCE40 UltraPlus's open-drain RGB outputs, require)."
+        "ref": "The maker's pin diagram, https://soanpapdi.org/mini/hardware-overview/ (soan-papdi-mini-pin-diagram.png): R pin 40 (RGB1), G pin 41 (RGB2), B pin 39 (RGB0), active low; tried on a board, one pad at a time, by a contributor (logix-ide#232). It replaces the maker's reply of 2026-11-08 (red 39, green 40, blue 41)."
       },
       "ai_hints": [
-        "Wired to the FPGA's RGB LED driver pads: red RGB0, green RGB1, blue RGB2.",
+        "Wired to the FPGA's RGB LED driver pads: red RGB1, green RGB2, blue RGB0.",
         "Drive it through SB_RGBA_DRV, the iCE40 UltraPlus's RGB LED driver cell (sink only)."
       ]
+    },
+    "flash": {
+      "type": "spi_flash",
+      "cs": "16",
+      "clk": "15",
+      "mosi": "14",
+      "miso": "17",
+      "source": {
+        "kind": "user",
+        "ref": "Reported in logix-ide#232: a user design read the whole 8 MB flash on these pins, the iCE40 UltraPlus SG48's SPI configuration pins."
+      }
+    },
+    "usb": {
+      "type": "usb_direct",
+      "dp": "42",
+      "dn": "38",
+      "pull_up": "43",
+      "pull_up_active": "high",
+      "source": {
+        "kind": "user",
+        "ref": "Reported in logix-ide#232, found with probe designs: a full-speed USB serial design on these pins enumerates and moves data both ways."
+      },
+      "user_notes": "The board's USB-C port, which its DFU bootloader also uses.",
+      "ai_hints": [
+        "A full-speed USB device only: a USB core in the design, with a 48 MHz clock (a PLL).",
+        "Drive pull_up high once the USB core is ready: the computer then sees the device."
+      ]
+    },
+    "header_top": {
+      "type": "header",
+      "positions": {
+        "1": {"power": "3.3V"},
+        "2": {"power": "GND"},
+        "3": {"pin": "37"},
+        "4": {"pin": "36"},
+        "5": {"pin": "34"},
+        "6": {"pin": "32"},
+        "7": {"pin": "31"},
+        "8": {"pin": "28"},
+        "9": {"pin": "27"},
+        "10": {"pin": "26"},
+        "11": {"pin": "25"},
+        "12": {"pin": "23"},
+        "13": {"pin": "21"},
+        "14": {"pin": "20"},
+        "15": {"pin": "19"},
+        "16": {"pin": "18"},
+        "17": {"power": "GND"},
+        "18": {"power": "3.3V"}
+      },
+      "source": {
+        "kind": "maker",
+        "ref": "The maker's pin diagram, https://soanpapdi.org/mini/hardware-overview/ (soan-papdi-mini-pin-diagram.png): the top row, left to right with the USB connector on the left: 3V3, GND, pins 37 to 18, GND, 3V3. The board has no position numbers: these are ours, in that order."
+      }
+    },
+    "header_bottom": {
+      "type": "header",
+      "positions": {
+        "1": {"power": "5V"},
+        "2": {"power": "GND"},
+        "3": {"pin": "44"},
+        "4": {"pin": "45"},
+        "5": {"pin": "46"},
+        "6": {"pin": "47"},
+        "7": {"pin": "48"},
+        "8": {"pin": "3"},
+        "9": {"pin": "4"},
+        "10": {"pin": "6"},
+        "11": {"pin": "9"},
+        "12": {"pin": "10"},
+        "13": {"pin": "11"},
+        "14": {"pin": "12"},
+        "15": {"pin": "13"},
+        "16": {"power": "GND"},
+        "17": {"power": "GND"},
+        "18": {"power": "3.3V"}
+      },
+      "source": {
+        "kind": "maker",
+        "ref": "The maker's pin diagram, https://soanpapdi.org/mini/hardware-overview/ (soan-papdi-mini-pin-diagram.png): the bottom row, left to right with the USB connector on the left: 5V, GND, pins 44 to 13, GND, GND, 3V3. The board has no position numbers: these are ours, in that order."
+      }
     }
   }
 }

@@ -38,6 +38,8 @@
       "min": 1,
       "max": 1000,
       "default": 12,
+      "suggestions": "board_clocks",
+      "arrows": false,
       "shown_when": {"clock_mhz_mode": ["hard_coded", "optional"]},
       "help": "The frequency of the clock the module runs on, such as the board's clock."
     },
@@ -100,6 +102,7 @@
       "min": 0.1,
       "max": 100,
       "default": 10,
+      "arrows": false,
       "shown_when": {"time_ms_mode": ["hard_coded", "optional"]},
       "help": "How long a pin must keep its new level before the state changes. 5 to 20 ms suits most buttons."
     },
