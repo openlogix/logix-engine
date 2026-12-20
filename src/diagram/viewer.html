@@ -9,8 +9,8 @@
      own offers the page contract, window.logixHost (docs/tool-api.md, Logix
      Viewer): a block's place in the source goes to openSource(file, line),
      and Export's images to saveAs(name, mime, data). In an iframe, it posts
-     {type: "logix-diagram:open-source", file, line} when a block is
-     double-clicked and {type: "logix-diagram:module", path} when the module
+     {type: "logix-diagram:open-source", file, line} when Go to source is
+     clicked and {type: "logix-diagram:module", path} when the module
      changes, and accepts {type: "logix-diagram:theme", theme}.
      ?theme=light|dark sets the theme, #main/sub opens a module. -->
 <style>
@@ -450,7 +450,7 @@ button[hidden] { display: none; }
       ["Hover", "A block, port, wire, pin or label's details"], ["Double-click a module", "Open its diagram"],
       ["The path at the top left", "Back to a module above"], ["Drag", "Move around"], ["Wheel or pinch", "Zoom around the pointer"],
       ["+  −", "Zoom in, out"], ["F", "Show the whole module"],
-    ].concat(opensSource ? [["Double-click a block", "Go to its source line"]] : []);
+    ].concat(opensSource ? [["Go to source", "The module's source"]] : []);
     help.innerHTML = `<h3>Keyboard and mouse</h3><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join("")}</div>`;
     placeAt(help, e.currentTarget);
     // In a short window, as tall as the room below the button, scrolling.
@@ -616,7 +616,6 @@ button[hidden] { display: none; }
     const fixed = Object.entries(info.fixed || {});
     if (fixed.length) html += `<h2>Fixed inputs</h2><dl class="kv">${fixed.map(([p, v]) => `<dt>${esc(p)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
     if (info.kind === "module") html += `<p class="hint2">Double-click to open it.</p>`;
-    else if (opensSource && info.source) html += `<p class="hint2">Double-click to go to its source.</p>`;
     return html;
   }
 
@@ -628,8 +627,12 @@ button[hidden] { display: none; }
     return blk ? (mod().blocks || {})[blk.dataset.block] || null : null;
   }
 
-  // Opening a module, or going to a block's source, takes a double-click,
-  // so a stray click while exploring changes nothing.
+  // Opening a module takes a double-click, so a stray click while exploring
+  // changes nothing. A double-click on any other block does nothing: it
+  // went to the block's source, which surprised people drilling down
+  // through modules, who double-clicked one level too far (the user's
+  // request, 2026-12-20). The hover box says where a block is in the
+  // source, and Go to source opens the module's.
   function click() {}
   // A second press never starts a text selection (WebKit selected a port's
   // name on a double-click even with user-select off for some elements).
@@ -638,7 +641,6 @@ button[hidden] { display: none; }
     const info = blockAt(e.clientX, e.clientY);
     if (!info) return;
     if (info.kind === "module" && DATA.modules[info.module]) go([...path, info.module]);
-    else if (info.kind !== "module" && opensSource) openSource(info.source);
   });
 
   // Open the module the address names, such as #main/notegen; else, in a
