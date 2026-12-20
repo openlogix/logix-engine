@@ -242,3 +242,29 @@ test("in Logix Viewer, with no openSource, another block offers no menu", async 
   expect(await page.evaluate(() => (window as any).lastPrevented)).toBe(true);
   await expect(page.locator(".ctx")).toHaveCount(0);
 });
+
+// Up (the user's request, 2026-12-20): one module up, from anywhere in the
+// drawing, its background too; never at the top module.
+test("right-click Up goes one module up, only below the top module", async ({ page }) => {
+  await openDiagram(page, "diagram-modules");
+  const c = (await page.locator("#canvas").boundingBox())!;
+  const background = () => page.mouse.click(c.x + 4, c.y + c.height - 4, { button: "right" });
+  // At the top: a module has no Up, and the background no menu.
+  await rightClick(page, MODULE);
+  await expect(page.locator(".ctx .it")).toHaveText(["Expand", "Go to source"]);
+  await page.keyboard.press("Escape");
+  await background();
+  await expect(page.locator(".ctx")).toHaveCount(0);
+  // Below it: Up on the background and on a block.
+  const top = await page.locator("#crumbs").textContent();
+  await rightClick(page, MODULE);
+  await page.locator(".ctx .it", { hasText: "Expand" }).click();
+  await expect(page.locator("#crumbs")).not.toHaveText(top!);
+  await background();
+  await expect(page.locator(".ctx .it")).toHaveText(["Up"]);
+  await page.keyboard.press("Escape");
+  await rightClick(page, "svg.logix-diagram g[data-block]");
+  await expect(page.locator(".ctx .it").last()).toHaveText("Up");
+  await page.locator(".ctx .it", { hasText: "Up" }).click();
+  await expect(page.locator("#crumbs")).toHaveText(top!);
+});
