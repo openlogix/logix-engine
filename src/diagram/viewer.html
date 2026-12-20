@@ -108,12 +108,14 @@ button[hidden] { display: none; }
 <body>
 <header class="bar">
   <nav class="crumbs" id="crumbs" aria-label="Module"></nav>
-  <button class="btn" id="source" hidden>Go to source</button>
   <div class="btns" role="group" aria-label="Zoom">
     <button id="zoomOut" title="Zoom out (−)" aria-label="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
     <button id="zoomIn" title="Zoom in (+)" aria-label="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button>
     <button id="fit" title="Show the whole module (F)">Fit</button>
   </div>
+  <!-- Right of Fit, with the view's other buttons (the user's request,
+       2026-12-20). -->
+  <button class="btn" id="source" hidden>Go to source</button>
   <div class="right">
     <button class="btn" id="exportBtn" title="Copy or save the diagram, to share">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></svg><span>Export</span>
@@ -415,6 +417,18 @@ button[hidden] { display: none; }
     if (menu) { menu.remove(); menu = null; }
     if (help) { help.remove(); help = null; }
   }
+  /** A menu of items ({label, act, disabled}, or "-" for a line). */
+  function menuOf(items) {
+    const m = document.createElement("div"); m.className = "ctx"; m.setAttribute("role", "menu");
+    for (const it of items) {
+      if (it === "-") { m.insertAdjacentHTML("beforeend", '<div class="sep"></div>'); continue; }
+      const b = document.createElement("button"); b.className = "it"; b.setAttribute("role", "menuitem");
+      b.textContent = it.label; b.disabled = !!it.disabled;
+      b.onclick = () => { closeMenus(); it.act(); };
+      m.appendChild(b);
+    }
+    return m;
+  }
   function placeAt(el, anchor) {
     document.body.appendChild(el);
     const r = anchor.getBoundingClientRect();
@@ -432,14 +446,7 @@ button[hidden] { display: none; }
       "-",
       { label: "Web viewer (HTML)…", act: savePage, disabled: !canSave() || !PAGE },
     ];
-    menu = document.createElement("div"); menu.className = "ctx"; menu.setAttribute("role", "menu");
-    for (const it of items) {
-      if (it === "-") { menu.insertAdjacentHTML("beforeend", '<div class="sep"></div>'); continue; }
-      const b = document.createElement("button"); b.className = "it"; b.setAttribute("role", "menuitem");
-      b.textContent = it.label; b.disabled = !!it.disabled;
-      b.onclick = () => { closeMenus(); it.act(); };
-      menu.appendChild(b);
-    }
+    menu = menuOf(items);
     placeAt(menu, e.currentTarget);
   });
   $("helpBtn").addEventListener("click", (e) => {
@@ -450,7 +457,8 @@ button[hidden] { display: none; }
       ["Hover", "A block, port, wire, pin or label's details"], ["Double-click a module", "Open its diagram"],
       ["The path at the top left", "Back to a module above"], ["Drag", "Move around"], ["Wheel or pinch", "Zoom around the pointer"],
       ["+  −", "Zoom in, out"], ["F", "Show the whole module"],
-    ].concat(opensSource ? [["Go to source", "The module's source"]] : []);
+    ].concat(opensSource ? [["Go to source", "The module's source"], ["Right-click a block", "Open it, or go to its source"]]
+      : [["Right-click a module", "Open it"]]);
     help.innerHTML = `<h3>Keyboard and mouse</h3><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join("")}</div>`;
     placeAt(help, e.currentTarget);
     // In a short window, as tall as the room below the button, scrolling.
@@ -626,6 +634,31 @@ button[hidden] { display: none; }
     const blk = el.closest("[data-block]");
     return blk ? (mod().blocks || {})[blk.dataset.block] || null : null;
   }
+
+  // Right-click: the browser's own menu (Reload, Inspect Element) never
+  // shows (the user's request, 2026-12-20). On a module, Open and Go to
+  // source (the module's own source); on another block with a place in the
+  // source, Go to source; elsewhere, no menu.
+  document.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    closeMenus();
+    const info = canvas.contains(e.target) ? blockAt(e.clientX, e.clientY) : null;
+    if (!info) return;
+    const items = [];
+    if (info.kind === "module" && DATA.modules[info.module]) {
+      items.push({ label: "Open", act: () => go([...path, info.module]) });
+      const src = DATA.modules[info.module].source;
+      if (opensSource && src) items.push({ label: "Go to source", act: () => openSource(src) });
+    } else if (opensSource && info.source) {
+      items.push({ label: "Go to source", act: () => openSource(info.source) });
+    }
+    if (!items.length) return;
+    hide();
+    menu = menuOf(items);
+    document.body.appendChild(menu);
+    menu.style.left = Math.max(8, Math.min(e.clientX, window.innerWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 8)) + "px";
+  });
 
   // Opening a module takes a double-click, so a stray click while exploring
   // changes nothing. A double-click on any other block does nothing: it

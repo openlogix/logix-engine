@@ -624,6 +624,26 @@ async fn writes_the_diagram_page_the_browser_tests_use() {
     assert!(to.join(&out.page_file).is_file());
 }
 
+/// A page with a submodule, for the page tests of what modules offer
+/// (tests/pages/host.spec.ts, right-click).
+#[tokio::test]
+async fn writes_the_diagram_page_with_a_submodule_the_browser_tests_use() {
+    let state = engine().await;
+    let (_tmp, src) = design("blinky", "pages");
+    std::fs::write(
+        src.join("main.v"),
+        "module blink (input CLK, output LED0);\n  reg [22:0] count = 0;\n  always @(posedge CLK) count <= count + 1;\n  assign LED0 = count[22];\nendmodule\n\nmodule main (input CLK, output LED0);\n  blink led (.CLK(CLK), .LED0(LED0));\nendmodule\n",
+    )
+    .unwrap();
+    let out = diagram::run(&state, input(&src, json!({})), &call())
+        .await
+        .unwrap();
+    let to = Path::new(env!("CARGO_TARGET_TMPDIR")).join("pages/diagram-modules");
+    let _ = std::fs::remove_dir_all(&to);
+    copy_dir(&src.join("_build"), &to);
+    assert!(to.join(&out.page_file).is_file());
+}
+
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {
