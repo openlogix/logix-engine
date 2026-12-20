@@ -142,6 +142,18 @@ test("in a host that opens sources, double-clicking a diagram block opens no sou
   await expect(page.locator(".help")).toContainText("Go to source");
 });
 
+test("the diagram's Go to source is right of Fit", async ({ page }) => {
+  const dir = path.join(PAGES, "diagram");
+  const file = fs.readdirSync(dir).find((f) => f.endsWith(".html"))!;
+  await page.addInitScript(hostScript);
+  await page.goto("file://" + path.join(dir, file) + "?theme=light");
+  await expect(page.locator("#source")).toBeVisible();
+  const fit = (await page.locator("#fit").boundingBox())!;
+  const source = (await page.locator("#source").boundingBox())!;
+  expect(source.x).toBeGreaterThan(fit.x + fit.width);
+  expect(Math.abs(source.y + source.height / 2 - (fit.y + fit.height / 2))).toBeLessThan(4);
+});
+
 test("in Logix Viewer, with no openSource, the diagram offers no source: its places are in the hover boxes", async ({ page }) => {
   const dir = path.join(PAGES, "diagram");
   const file = fs.readdirSync(dir).find((f) => f.endsWith(".html"))!;
