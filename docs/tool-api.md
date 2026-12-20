@@ -306,6 +306,7 @@ Download progress is one phase per package, such as "Downloading logix-core 2026
 | `downloads/` | Partial downloads, deleted when a download ends |
 | `locks/` | One lock file per package, held while downloading it |
 | `logs/` | The engine's log session folders when it's at the top (see Logs in [Command line](command-line.md)). Under a host that gives `--log-folder`, the logs are in the host's folder instead |
+| `diagram-layouts/` | The diagram's module layouts, reused when a module's drawing hasn't changed, the 500 used last kept. Safe to delete |
 | `waveforms/` | The pages `open_waveform` writes when the request has no build folder, the 20 newest kept |
 | `tmp/` | Small files the engine generates for the tools, such as the Verilator config that turns off warnings in the FPGA models. Safe to delete |
 

@@ -59,9 +59,13 @@ const ELK_BUNDLE: &str = "lib/elk.bundled.js";
 pub const MAX_BLOCKS: usize = 1500;
 /// How many levels of modules below the top module are drawn by default.
 pub const DEFAULT_LEVELS: usize = 3;
-/// Above this, ELK spends less effort on fewer wire crossings, so large
-/// modules are drawn in seconds.
+/// Above this many blocks, or THOROUGH_WIRES wires, ELK spends less effort
+/// on fewer wire crossings, so large modules are drawn in seconds.
 const THOROUGH_BLOCKS: usize = 150;
+/// Wires count too: network simplex placement slows with them, and a module
+/// of 127 blocks and 372 wires (usb_cdc's sie) took over a minute in QuickJS
+/// with it, about 4 seconds without (the user's choice, 2026-12-20).
+const THOROUGH_WIRES: usize = 200;
 /// The most time one module's layout may take.
 const LAYOUT_LIMIT: Duration = Duration::from_secs(60);
 
@@ -208,8 +212,7 @@ fn yosys_error(run: &crate::runner::ToolRun, req: &DiagramRequest) -> ToolError 
 /// can be, and even spacing (the prototype's, 2026-11-11). Large modules
 /// get a faster placement (Brandes and Köpf's, about ten times faster than
 /// network simplex on a 500-block module) and less effort on crossings.
-fn layout_options(blocks: usize) -> Value {
-    let large = blocks > THOROUGH_BLOCKS;
+fn layout_options(large: bool) -> Value {
     json!({
         "org.eclipse.elk.algorithm": "layered",
         "org.eclipse.elk.layered.layering.strategy": "NETWORK_SIMPLEX",
@@ -380,15 +383,21 @@ pub async fn diagram(
     let phases = Phases::new(call.progress.clone(), needed.len() + 2);
     let (bin, package_dir) = toolchain(state, &needed, &phases, call).await?;
     let elk = state.packages.component_dir(ELKJS)?.join(ELK_BUNDLE);
-    diagram_with(&bin, &package_dir, &elk, &req, call, &phases).await
+    let cache = state.engine_folder_resolved.join(LAYOUT_CACHE);
+    diagram_with(&bin, &package_dir, &elk, Some(&cache), &req, call, &phases).await
 }
 
+/// The engine folder's kept layouts (layout.rs).
+pub const LAYOUT_CACHE: &str = "diagram-layouts";
+
 /// Draws the diagram with the toolchain in `bin` (its package in
-/// `package_dir`) and ELK's bundle at `elk`; the rest of diagram, for tests.
+/// `package_dir`) and ELK's bundle at `elk`, keeping layouts in `cache`;
+/// the rest of diagram, for tests.
 pub async fn diagram_with(
     bin: &Path,
     package_dir: &Path,
     elk: &Path,
+    cache: Option<&Path>,
     req: &DiagramRequest,
     call: &Call,
     phases: &Phases,
@@ -445,6 +454,9 @@ pub async fn diagram_with(
         .map_err(|e| ToolError::engine(format!("Can't read yosys's netlist: {e}.")))?;
 
     let mut layouts = layout::Layouts::new(elk, call.cancel.clone());
+    if let Some(dir) = cache {
+        layouts = layouts.with_cache(dir);
+    }
     let (models, top) = match draw_all(
         net,
         req.levels,
@@ -607,7 +619,11 @@ async fn draw_all(
                 "Not drawn: it has {blocks} blocks, more than the {MAX_BLOCKS} a diagram can show readably. Split it into smaller modules to see them."
             ));
         } else {
-            let graph = schematic.layout_graph(&layout_options(blocks));
+            let mut graph = schematic.layout_graph(&layout_options(blocks > THOROUGH_BLOCKS));
+            let wires = graph.graph["edges"].as_array().map_or(0, Vec::len);
+            if blocks <= THOROUGH_BLOCKS && wires > THOROUGH_WIRES {
+                graph = schematic.layout_graph(&layout_options(true));
+            }
             match layouts.layout(&graph.graph.to_string(), LAYOUT_LIMIT).await {
                 Ok(laid) => {
                     let laid: Value = serde_json::from_str(&laid)
