@@ -8,12 +8,22 @@
 //! the worker (it's killed, never interrupted, since interrupting QuickJS in
 //! the middle of elkjs damaged its memory, 2026-11-11), and the engine goes
 //! on with the next module in a new worker.
+//!
+//! Layouts are kept in the engine folder (`diagram-layouts/`, the newest
+//! KEEP_LAYOUTS), by a hash of the graph and of elkjs's bundle, and reused:
+//! hosts such as Logix IDE draw the diagram again after each build, and ELK
+//! in QuickJS takes seconds on a large module, so only the modules whose
+//! graph changed are laid out again (the user's choice, 2026-12-20). ELK's
+//! layered layout is deterministic, so a kept layout is the one ELK would
+//! make. Hosts clear their build folders, so the engine folder holds them.
 
 use std::io::{BufRead, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
+
+use sha2::{Digest, Sha256};
 
 use rquickjs::{Context, Runtime};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -179,11 +189,17 @@ impl Worker {
     }
 }
 
+/// How many layouts the cache keeps, the newest used.
+pub const KEEP_LAYOUTS: usize = 500;
+/// Raised when what a kept layout holds changes, so older ones aren't used.
+const CACHE_FORMAT: &str = "1";
+
 /// Lays out graphs in workers, one after the other.
 pub struct Layouts {
     bundle: PathBuf,
     worker: Option<Worker>,
     cancel: CancellationToken,
+    cache: Option<PathBuf>,
 }
 
 impl Layouts {
@@ -192,15 +208,64 @@ impl Layouts {
             bundle: bundle.to_path_buf(),
             worker: None,
             cancel,
+            cache: None,
         }
     }
 
-    /// Lays out an ELK JSON graph within `limit`. A worker that fails or
-    /// takes too long is stopped; the next layout starts a new one.
+    /// Keeps layouts in `dir` and reuses them (see the module's comment),
+    /// keeping only the KEEP_LAYOUTS used last. A cache that can't be read
+    /// or written is skipped: the layout is made as without one.
+    pub fn with_cache(mut self, dir: &Path) -> Layouts {
+        prune(dir, KEEP_LAYOUTS);
+        self.cache = Some(dir.to_path_buf());
+        self
+    }
+
+    /// The cache file for a graph: its hash with elkjs's bundle (its path,
+    /// which names its release, size and time) and the cache's format.
+    fn cache_file(&self, graph: &str) -> Option<PathBuf> {
+        let dir = self.cache.as_ref()?;
+        let meta = std::fs::metadata(&self.bundle).ok()?;
+        let time = meta
+            .modified()
+            .ok()?
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .ok()?
+            .as_nanos();
+        let mut h = Sha256::new();
+        for part in [
+            CACHE_FORMAT,
+            &self.bundle.to_string_lossy(),
+            &meta.len().to_string(),
+            &time.to_string(),
+            graph,
+        ] {
+            h.update(part.as_bytes());
+            h.update([0]);
+        }
+        Some(dir.join(format!("{}.json", hex::encode(h.finalize()))))
+    }
+
+    /// Lays out an ELK JSON graph within `limit`, or gives its kept layout.
+    /// A worker that fails or takes too long is stopped; the next layout
+    /// starts a new one.
     pub async fn layout(&mut self, graph: &str, limit: Duration) -> Result<String, Stop> {
         if self.cancel.is_cancelled() {
             return Err(Stop::Cancelled);
         }
+        let file = self.cache_file(graph);
+        if let Some(kept) = file.as_deref().and_then(read_kept) {
+            return Ok(kept);
+        }
+        let laid = self.make(graph, limit).await?;
+        if let Some(file) = file {
+            keep(&file, &laid);
+        }
+        Ok(laid)
+    }
+
+    /// Lays out a graph in a worker.
+    async fn make(&mut self, graph: &str, limit: Duration) -> Result<String, Stop> {
         if self.worker.is_none() {
             self.worker = Some(Worker::start(&self.bundle).map_err(Stop::Failed)?);
         }
@@ -251,5 +316,58 @@ impl Layouts {
             let _ = w.child.start_kill();
             let _ = w.child.wait().await;
         }
+    }
+}
+
+/// A kept layout, if it's there and is a layout; marked as just used, so
+/// pruning keeps it.
+fn read_kept(file: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    v.get("children")?;
+    if let Ok(f) = std::fs::File::options().append(true).open(file) {
+        let _ = f.set_modified(SystemTime::now());
+    }
+    Some(text)
+}
+
+/// Keeps a layout, written whole or not at all (a temporary file renamed),
+/// so two engines drawing at once never read half of one.
+fn keep(file: &Path, laid: &str) {
+    let Some(dir) = file.parent() else { return };
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let tmp = file.with_extension(format!("{}.tmp", std::process::id()));
+    if std::fs::write(&tmp, laid).is_ok() && std::fs::rename(&tmp, file).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+}
+
+/// Deletes all but the `keep` layouts used last, and leftover temporary
+/// files.
+fn prune(dir: &Path, keep: usize) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut kept: Vec<(SystemTime, PathBuf)> = vec![];
+    for e in entries.flatten() {
+        let p = e.path();
+        let time = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        match p.extension().and_then(|x| x.to_str()) {
+            Some("json") => kept.push((time, p)),
+            // A temporary file over an hour old: its writer is gone.
+            Some("tmp") if time.elapsed().is_ok_and(|a| a > Duration::from_secs(3600)) => {
+                let _ = std::fs::remove_file(p);
+            }
+            _ => {}
+        }
+    }
+    kept.sort_by_key(|k| std::cmp::Reverse(k.0));
+    for (_, p) in kept.into_iter().skip(keep) {
+        let _ = std::fs::remove_file(p);
     }
 }

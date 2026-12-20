@@ -40,6 +40,10 @@ async fn engine() -> EngineState {
                 .expect("download logix-core for the diagram tests");
         })
         .await;
+    // Every test's own package manager reads the remote config, which only
+    // the first one's download did, so component_dir finds logix-core
+    // whichever test runs first.
+    packages.needing_download(&["logix-core"]).await.unwrap();
     logix_engine::catalog::use_test_copy();
     // Layout workers are the engine's own binary, not this test's.
     logix_engine::diagram::layout::set_worker_program(env!("CARGO_BIN_EXE_logix-engine").into());
@@ -109,6 +113,11 @@ async fn diagram_draws_the_design() {
     assert_eq!(out.page_file, "diagram-main.html");
     assert_eq!(out.model_file, "diagram/diagram.json");
     assert!(!out.opened);
+    // Its layouts are kept in the engine folder, for the next time.
+    let kept = state
+        .engine_folder_resolved
+        .join(logix_engine::diagram::LAYOUT_CACHE);
+    assert!(std::fs::read_dir(&kept).unwrap().count() > 0, "{kept:?}");
     assert_eq!(out.checked_files, ["main.v"]);
     assert_eq!(out.modules.len(), 1);
     let m = &out.modules[0];
@@ -415,6 +424,61 @@ async fn layout_workers_fail_alone() {
     assert_eq!(
         stopped.layout(graph, Duration::from_secs(30)).await,
         Err(Stop::Cancelled)
+    );
+}
+
+/// Layouts are kept and reused: a graph laid out once is read back, not
+/// laid out again, and the cache keeps only the newest KEEP_LAYOUTS.
+#[tokio::test]
+async fn layouts_are_kept_and_reused() {
+    let state = engine().await;
+    let bundle = state
+        .packages
+        .component_dir(logix_engine::diagram::ELKJS)
+        .unwrap()
+        .join("lib/elk.bundled.js");
+    use logix_engine::diagram::layout::{KEEP_LAYOUTS, Layouts};
+    use std::time::Duration;
+    let cache = tempfile::tempdir().unwrap();
+    let graph = r#"{"id":"root","children":[{"id":"a","width":10,"height":10}],"edges":[]}"#;
+    let mut layouts = Layouts::new(&bundle, CancellationToken::new()).with_cache(cache.path());
+    let laid = layouts
+        .layout(graph, Duration::from_secs(30))
+        .await
+        .unwrap();
+    let files: Vec<PathBuf> = std::fs::read_dir(cache.path())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert_eq!(std::fs::read_to_string(&files[0]).unwrap(), laid);
+    // Read back: a kept layout marked as such is what comes out.
+    let marked = r#"{"id":"root","children":[],"kept":true}"#;
+    std::fs::write(&files[0], marked).unwrap();
+    let mut again = Layouts::new(&bundle, CancellationToken::new()).with_cache(cache.path());
+    assert_eq!(
+        again.layout(graph, Duration::from_secs(30)).await.unwrap(),
+        marked
+    );
+    // A kept file that isn't a layout is laid out again and replaced.
+    std::fs::write(&files[0], "not json").unwrap();
+    assert_eq!(
+        again.layout(graph, Duration::from_secs(30)).await.unwrap(),
+        laid
+    );
+    assert_eq!(std::fs::read_to_string(&files[0]).unwrap(), laid);
+    // Another graph has its own file.
+    let other = r#"{"id":"root","children":[{"id":"b","width":20,"height":10}],"edges":[]}"#;
+    again.layout(other, Duration::from_secs(30)).await.unwrap();
+    assert_eq!(std::fs::read_dir(cache.path()).unwrap().count(), 2);
+    // Pruned to the newest KEEP_LAYOUTS when a diagram starts.
+    for i in 0..KEEP_LAYOUTS + 5 {
+        std::fs::write(cache.path().join(format!("old{i:04}.json")), "{}").unwrap();
+    }
+    let _ = Layouts::new(&bundle, CancellationToken::new()).with_cache(cache.path());
+    assert_eq!(
+        std::fs::read_dir(cache.path()).unwrap().count(),
+        KEEP_LAYOUTS
     );
 }
 
