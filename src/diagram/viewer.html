@@ -460,7 +460,7 @@ button[hidden] { display: none; }
       ["The path at the top left", "Back to a module above"], ["Drag", "Move around"], ["Wheel or pinch", "Zoom around the pointer"],
       ["+  −", "Zoom in, out"], ["F", "Show the whole module"],
     ].concat(opensSource ? [["Go to source", "The module's source"], ["Right-click a block", "Expand a module, or go to its source"]]
-      : [["Right-click a module", "Expand it"]]);
+      : [["Right-click a module", "Expand it"]]).concat([["Right-click, Up", "One module up"]]);
     help.innerHTML = `<h3>Keyboard and mouse</h3><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join("")}</div>`;
     placeAt(help, e.currentTarget);
     // In a short window, as tall as the room below the button, scrolling.
@@ -641,19 +641,27 @@ button[hidden] { display: none; }
   // shows (the user's request, 2026-12-20). On a module, Expand (it was
   // Open; the user's request, the same day) and Go to
   // source (the module's own source); on another block with a place in the
-  // source, Go to source; elsewhere, no menu.
+  // source, Go to source. Below the top module, Up goes one module up,
+  // anywhere in the drawing, its background too (the user's request, the
+  // same day). Elsewhere, no menu.
   document.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     closeMenus();
-    const info = canvas.contains(e.target) ? blockAt(e.clientX, e.clientY) : null;
-    if (!info) return;
+    if (!canvas.contains(e.target)) return;
+    const info = blockAt(e.clientX, e.clientY);
     const items = [];
-    if (info.kind === "module" && DATA.modules[info.module]) {
+    if (!info) {
+      // The background: only Up.
+    } else if (info.kind === "module" && DATA.modules[info.module]) {
       items.push({ label: "Expand", act: () => go([...path, info.module]) });
       const src = DATA.modules[info.module].source;
       if (opensSource && src) items.push({ label: "Go to source", act: () => openSource(src) });
     } else if (opensSource && info.source) {
       items.push({ label: "Go to source", act: () => openSource(info.source) });
+    }
+    if (path.length) {
+      if (items.length) items.push("-");
+      items.push({ label: "Up", act: () => go(path.slice(0, -1)) });
     }
     if (!items.length) return;
     hide();
