@@ -458,8 +458,8 @@ const READ_SLICE: Duration = Duration::from_millis(20);
 /// How often a closed port is tried again.
 const RETRY: Duration = Duration::from_millis(300);
 
-/// How long the reader ignores what arrives once a port is reopened after
-/// programming (discard_leftovers).
+/// How long what arrives is ignored once a port is opened
+/// (discard_leftovers).
 const SETTLE: Duration = Duration::from_millis(100);
 
 struct Session {
@@ -481,9 +481,6 @@ struct Session {
     /// Why it's paused, for its messages: "while the board is programmed",
     /// set by the latest pause.
     pause_why: Mutex<&'static str>,
-    /// Set when the board is programmed: what the port holds when it's
-    /// reopened is discarded (discard_leftovers).
-    programmed: AtomicBool,
     closed: AtomicBool,
     /// The reader thread, which close waits for: the port is free only
     /// once it has let go of its handle.
@@ -713,18 +710,12 @@ fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>
             match open_port(&name, s.baud).and_then(|p| Ok((p.try_clone()?, p))) {
                 Ok((writer, mut p)) => {
                     *s.port.lock().unwrap() = Some(writer);
-                    if s.programmed.swap(false, Ordering::SeqCst) {
-                        let dropped = discard_leftovers(p.as_mut(), || {
+                    // Not when the board is back after an unplug: what it
+                    // says then is the design's first output.
+                    if paused {
+                        discard_leftovers(&s.id, p.as_mut(), || {
                             s.closed.load(Ordering::SeqCst) || s.pauses.load(Ordering::SeqCst) > 0
                         });
-                        if !dropped.is_empty() {
-                            log::info!(
-                                "Serial session {}: discarded {} bytes left from programming: {:?}",
-                                s.id,
-                                dropped.len(),
-                                String::from_utf8_lossy(&dropped)
-                            );
-                        }
                     }
                     reader = Some(p);
                     if gone {
@@ -765,13 +756,15 @@ fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>
     close(&s, &mut reader);
 }
 
-/// Discards what a port reopened after programming holds, and what arrives
-/// in its first moment (SETTLE), or until `stop`; returns what was read of
-/// it, for the log. It isn't the new design's output: on Windows, the
-/// iCESugar v1.5's port gave lines such as "@reset" and "@cdone:0", which
-/// seem to be its programmer's own (the user's report, 2026-12-20).
-/// Clearing the system's buffer isn't enough if the board holds them.
-fn discard_leftovers(port: &mut dyn serialport::SerialPort, stop: impl Fn() -> bool) -> Vec<u8> {
+/// Discards what a port holds when it's opened, and what arrives in its
+/// first moment (SETTLE), or until `stop`, and logs it: it's from before
+/// the session, such as the messages of the board's programmer (on Windows,
+/// the iCESugar v1.5's port gave lines such as "@reset" and "@cdone:0"
+/// after an upload; the user's report, 2026-12-20) or a debugger's traffic.
+/// Done at every opening but the one after an unplug (the user's decision,
+/// 2026-12-20). Clearing the system's buffer isn't enough if the board
+/// holds them.
+fn discard_leftovers(id: &str, port: &mut dyn serialport::SerialPort, stop: impl Fn() -> bool) {
     let start = std::time::Instant::now();
     let mut dropped = Vec::new();
     let mut buf = [0u8; 4096];
@@ -785,10 +778,16 @@ fn discard_leftovers(port: &mut dyn serialport::SerialPort, stop: impl Fn() -> b
                     std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
                 ) => {}
             // The port went away: the reader's next read finds out.
-            Err(_) => return dropped,
+            Err(_) => break,
         }
     }
-    dropped
+    if !dropped.is_empty() {
+        log::info!(
+            "Serial session {id}: discarded {} bytes from before the port was opened: {:?}",
+            dropped.len(),
+            String::from_utf8_lossy(&dropped)
+        );
+    }
 }
 
 /// The engine's serial sessions.
@@ -861,11 +860,12 @@ impl Sessions {
     }
 
     /// Starts a session on a port already open (open; tests give a
-    /// pseudo-terminal).
+    /// pseudo-terminal), with what it holds discarded first, so everything
+    /// read, and every answer to a write, is from after the opening.
     fn start(
         &self,
         name: &str,
-        port: Box<dyn serialport::SerialPort>,
+        mut port: Box<dyn serialport::SerialPort>,
         baud: u32,
         owner: Option<PortOwner>,
     ) -> Result<(String, String), ToolError> {
@@ -874,6 +874,7 @@ impl Sessions {
             .try_clone()
             .map_err(|e| ToolError::engine(format!("Can't use the serial port {name}: {e}")))?;
         let id = format!("serial-{}", self.next.fetch_add(1, Ordering::SeqCst));
+        discard_leftovers(&id, port.as_mut(), || false);
         let session = Arc::new(Session {
             id: id.clone(),
             baud,
@@ -884,7 +885,6 @@ impl Sessions {
             arrived: tokio::sync::Notify::new(),
             pauses: AtomicUsize::new(0),
             pause_why: Mutex::new(PROGRAMMING),
-            programmed: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             reader: Mutex::new(None),
         });
@@ -1009,16 +1009,12 @@ impl Sessions {
     /// their ports to close.
     pub fn pause(&self, device: &Device) -> PauseGuard {
         let key = DeviceKey::of(device);
-        let guard = self.pause_where(PROGRAMMING, |s| {
+        self.pause_where(PROGRAMMING, |s| {
             s.owner
                 .as_ref()
                 .map(|o| &o.device)
                 .is_some_and(|d| Some(d) == key.as_ref())
-        });
-        for s in &guard.paused {
-            s.programmed.store(true, Ordering::SeqCst);
-        }
-        guard
+        })
     }
 
     /// Pauses the sessions on a serial port, until the guard is dropped: a
@@ -1538,24 +1534,71 @@ mod tests {
         assert!(s.read(&id, Duration::ZERO, None).await.is_err());
     }
 
-    /// After programming, what the port holds is dropped, and what the
-    /// design prints later is kept.
+    impl Sessions {
+        /// Reads until an event of this kind; returns the bytes read.
+        async fn read_event(&self, id: &str, kind: SerialEventKind) -> Vec<u8> {
+            let mut bytes = Vec::new();
+            for _ in 0..50 {
+                let r = self
+                    .read(id, Duration::from_millis(100), None)
+                    .await
+                    .unwrap();
+                bytes.extend(r.bytes);
+                if r.events.iter().any(|e| e.kind == kind) {
+                    return bytes;
+                }
+            }
+            panic!("no {kind:?} event");
+        }
+    }
+
+    /// What a port holds when a session opens it, or reopens it after a
+    /// pause, is dropped, and what arrives later is kept; after an unplug
+    /// nothing is dropped.
     #[cfg(unix)]
-    #[test]
-    fn leftovers_from_programming_are_discarded() {
+    #[tokio::test]
+    async fn old_text_is_discarded_except_after_an_unplug() {
         use serialport::SerialPort;
+        let wait = Duration::from_secs(5);
         let (mut board, mut computer) = serialport::TTYPort::pair().expect("a pty pair");
+        let name = computer.name().expect("the pty's name");
         computer.set_timeout(READ_SLICE).unwrap();
+        // Keeps the pty open while the session's end is closed, so what's
+        // written then stays.
+        let holder = std::fs::File::open(&name).unwrap();
+        // macOS reopens a pty by name only without a baud rate (0).
+        let baud = if cfg!(target_os = "macos") {
+            0
+        } else {
+            115_200
+        };
+        // Opened: what was there is dropped.
         board.write_all(b"@reset\r\n@cdone:1\r\n").unwrap();
-        let dropped = discard_leftovers(&mut computer, || false);
-        assert_eq!(dropped, b"@reset\r\n@cdone:1\r\n");
-        // A close or another pause ends it at once, reading nothing.
-        board.write_all(b"Hello").unwrap();
-        assert!(discard_leftovers(&mut computer, || true).is_empty());
-        computer.set_timeout(Duration::from_secs(5)).unwrap();
-        let mut got = [0u8; 5];
-        computer.read_exact(&mut got).unwrap();
-        assert_eq!(&got, b"Hello");
+        let s = sessions();
+        let (id, _) = s.start(&name, Box::new(computer), baud, None).unwrap();
+        board.write_all(b"one\r\n").unwrap();
+        let r = s.read(&id, wait, Some(b"\r\n")).await.unwrap();
+        assert_eq!(String::from_utf8_lossy(&r.bytes), "one\r\n");
+        // Reopened after a pause: dropped too.
+        let session = s.get(&id).unwrap();
+        let pause = s.pause_port(&name);
+        assert!(!session.is_open());
+        board.write_all(b"@cdone:0\r\n").unwrap();
+        drop(pause);
+        let r = s.read_event(&id, SerialEventKind::Resumed).await;
+        assert!(r.is_empty(), "{:?}", String::from_utf8_lossy(&r));
+        board.write_all(b"two\r\n").unwrap();
+        let r = s.read(&id, wait, Some(b"\r\n")).await.unwrap();
+        assert_eq!(String::from_utf8_lossy(&r.bytes), "two\r\n");
+        // Unplugged, then back under another name: everything is kept.
+        let (mut board2, computer2) = serialport::TTYPort::pair().expect("a pty pair");
+        board2.write_all(b"Hello\r\n").unwrap();
+        *session.port_name.lock().unwrap() = computer2.name().unwrap();
+        drop(holder);
+        drop(board);
+        let r = s.read(&id, wait, Some(b"Hello\r\n")).await.unwrap();
+        assert_eq!(String::from_utf8_lossy(&r.bytes), "Hello\r\n");
+        s.close(&id).unwrap();
     }
 
     /// A port that isn't listed is missing, not busy.
