@@ -458,6 +458,10 @@ const READ_SLICE: Duration = Duration::from_millis(20);
 /// How often a closed port is tried again.
 const RETRY: Duration = Duration::from_millis(300);
 
+/// How long the reader ignores what arrives once a port is reopened after
+/// programming (discard_leftovers).
+const SETTLE: Duration = Duration::from_millis(100);
+
 struct Session {
     id: String,
     baud: u32,
@@ -477,6 +481,9 @@ struct Session {
     /// Why it's paused, for its messages: "while the board is programmed",
     /// set by the latest pause.
     pause_why: Mutex<&'static str>,
+    /// Set when the board is programmed: what the port holds when it's
+    /// reopened is discarded (discard_leftovers).
+    programmed: AtomicBool,
     closed: AtomicBool,
     /// The reader thread, which close waits for: the port is free only
     /// once it has let go of its handle.
@@ -704,8 +711,21 @@ fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>
         let Some(port) = reader.as_mut() else {
             let name = s.current_name();
             match open_port(&name, s.baud).and_then(|p| Ok((p.try_clone()?, p))) {
-                Ok((writer, p)) => {
+                Ok((writer, mut p)) => {
                     *s.port.lock().unwrap() = Some(writer);
+                    if s.programmed.swap(false, Ordering::SeqCst) {
+                        let dropped = discard_leftovers(p.as_mut(), || {
+                            s.closed.load(Ordering::SeqCst) || s.pauses.load(Ordering::SeqCst) > 0
+                        });
+                        if !dropped.is_empty() {
+                            log::info!(
+                                "Serial session {}: discarded {} bytes left from programming: {:?}",
+                                s.id,
+                                dropped.len(),
+                                String::from_utf8_lossy(&dropped)
+                            );
+                        }
+                    }
                     reader = Some(p);
                     if gone {
                         s.push_event(
@@ -743,6 +763,32 @@ fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>
         }
     }
     close(&s, &mut reader);
+}
+
+/// Discards what a port reopened after programming holds, and what arrives
+/// in its first moment (SETTLE), or until `stop`; returns what was read of
+/// it, for the log. It isn't the new design's output: on Windows, the
+/// iCESugar v1.5's port gave lines such as "@reset" and "@cdone:0", which
+/// seem to be its programmer's own (the user's report, 2026-12-20).
+/// Clearing the system's buffer isn't enough if the board holds them.
+fn discard_leftovers(port: &mut dyn serialport::SerialPort, stop: impl Fn() -> bool) -> Vec<u8> {
+    let start = std::time::Instant::now();
+    let mut dropped = Vec::new();
+    let mut buf = [0u8; 4096];
+    while start.elapsed() < SETTLE && !stop() {
+        match port.read(&mut buf) {
+            Ok(0) => std::thread::sleep(READ_SLICE),
+            Ok(n) => dropped.extend_from_slice(&buf[..n]),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
+                ) => {}
+            // The port went away: the reader's next read finds out.
+            Err(_) => return dropped,
+        }
+    }
+    dropped
 }
 
 /// The engine's serial sessions.
@@ -838,6 +884,7 @@ impl Sessions {
             arrived: tokio::sync::Notify::new(),
             pauses: AtomicUsize::new(0),
             pause_why: Mutex::new(PROGRAMMING),
+            programmed: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             reader: Mutex::new(None),
         });
@@ -962,12 +1009,16 @@ impl Sessions {
     /// their ports to close.
     pub fn pause(&self, device: &Device) -> PauseGuard {
         let key = DeviceKey::of(device);
-        self.pause_where(PROGRAMMING, |s| {
+        let guard = self.pause_where(PROGRAMMING, |s| {
             s.owner
                 .as_ref()
                 .map(|o| &o.device)
                 .is_some_and(|d| Some(d) == key.as_ref())
-        })
+        });
+        for s in &guard.paused {
+            s.programmed.store(true, Ordering::SeqCst);
+        }
+        guard
     }
 
     /// Pauses the sessions on a serial port, until the guard is dropped: a
@@ -1485,6 +1536,26 @@ mod tests {
         assert_eq!(Arc::strong_count(&session), 1, "the reader still runs");
         assert!(session.port.lock().unwrap().is_none());
         assert!(s.read(&id, Duration::ZERO, None).await.is_err());
+    }
+
+    /// After programming, what the port holds is dropped, and what the
+    /// design prints later is kept.
+    #[cfg(unix)]
+    #[test]
+    fn leftovers_from_programming_are_discarded() {
+        use serialport::SerialPort;
+        let (mut board, mut computer) = serialport::TTYPort::pair().expect("a pty pair");
+        computer.set_timeout(READ_SLICE).unwrap();
+        board.write_all(b"@reset\r\n@cdone:1\r\n").unwrap();
+        let dropped = discard_leftovers(&mut computer, || false);
+        assert_eq!(dropped, b"@reset\r\n@cdone:1\r\n");
+        // A close or another pause ends it at once, reading nothing.
+        board.write_all(b"Hello").unwrap();
+        assert!(discard_leftovers(&mut computer, || true).is_empty());
+        computer.set_timeout(Duration::from_secs(5)).unwrap();
+        let mut got = [0u8; 5];
+        computer.read_exact(&mut got).unwrap();
+        assert_eq!(&got, b"Hello");
     }
 
     /// A port that isn't listed is missing, not busy.
