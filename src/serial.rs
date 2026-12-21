@@ -1534,6 +1534,7 @@ mod tests {
         assert!(s.read(&id, Duration::ZERO, None).await.is_err());
     }
 
+    #[cfg(unix)]
     impl Sessions {
         /// Reads until an event of this kind; returns the bytes read.
         async fn read_event(&self, id: &str, kind: SerialEventKind) -> Vec<u8> {
