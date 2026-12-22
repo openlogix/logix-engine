@@ -44,3 +44,86 @@ test("Export saves the design as a web page that opens at the zoom shown", async
   expect(await other.locator("svg.logix-diagram").getAttribute("viewBox")).toBe(shown);
   expect(errors).toEqual([]);
 });
+
+// A module deeper than the diagram goes (the user's request, 2026-12-21):
+// why it isn't drawn, with what to do about it, not a dead end.
+const deep = "file://" + path.join(PAGES, "diagram-deep", "diagram-main.html") + "?theme=light";
+const IDE_FEATURES = ["saveAs", "writeDeclared", "openSource", "openUrl", "openDiagram"];
+
+test("a module below the diagram's levels offers Back and Create diagram, in a host that can", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(hostScript, IDE_FEATURES);
+  await page.goto(deep + "#main/mid");
+  await page.locator("svg.logix-diagram g[data-block].cat-module").dblclick();
+  const note = page.locator(".note");
+  await expect(note.locator("h2")).toHaveText("This diagram stops above leaf");
+  await expect(note.locator("p")).toHaveText(
+    "It shows 1 level of modules below main. Create a diagram that starts at leaf to see inside it.",
+  );
+  await note.getByRole("button", { name: "Back to mid" }).click();
+  await expect(page.locator("svg.logix-diagram")).toBeVisible();
+  await expect(page.locator("#crumbs b")).toHaveText("mid");
+
+  // Create: asks the host, once, and waits for it, with Cancel.
+  await page.locator("svg.logix-diagram g[data-block].cat-module").dblclick();
+  await note.getByRole("button", { name: "Create diagram of leaf" }).click();
+  await expect(note).toContainText("Preparing the diagram of leaf…");
+  // Shown again, this page opens at the module above.
+  expect(new URL(page.url()).hash).toBe("#main/mid");
+  await note.getByRole("button", { name: "Cancel" }).click();
+  const calls = (await hostCalls(page)).filter((c) => /Diagram/.test(c[0] as string));
+  expect(calls).toEqual([["openDiagram", "leaf"], ["cancelDiagram"]]);
+  // It ended with no new page: the choices again, with the reason if any.
+  const ended = (problem?: string) =>
+    page.evaluate((problem) => window.postMessage({ type: "logix-diagram:prepared", problem }, "*"), problem);
+  await ended();
+  await expect(note.locator("h2")).toHaveText("This diagram stops above leaf");
+  await expect(note.locator(".problem")).toHaveCount(0);
+  expect(new URL(page.url()).hash).toBe("#main/mid/leaf");
+  await note.getByRole("button", { name: "Create diagram of leaf" }).click();
+  await ended("The design has errors.");
+  await expect(note.locator(".problem")).toHaveText("Couldn't create the diagram of leaf. The design has errors.");
+  expect(errors).toEqual([]);
+});
+
+test("without a host that can create diagrams, a module below its levels offers only Back", async ({ page }) => {
+  await page.goto(deep + "&from=other#main/mid/leaf");
+  const note = page.locator(".note");
+  await expect(note).toContainText("To see inside leaf, make a diagram that starts at it.");
+  await expect(note.getByRole("button")).toHaveText(["← Back to mid"]);
+  await expect(page.locator("#from")).toHaveCount(0);
+});
+
+test("a diagram opened from another has a link back to it", async ({ page }) => {
+  await page.addInitScript(hostScript, IDE_FEATURES);
+  await page.goto(deep + "&from=top_one#main/mid");
+  await expect(page.locator("#crumbs")).toHaveText("← Diagram of top_one|main›mid");
+  await page.locator("#from").click();
+  expect((await hostCalls(page)).pop()).toEqual(["openDiagram", "top_one"]);
+  await expect(page.locator(".note")).toContainText("Preparing the diagram of top_one…");
+  // It couldn't: the drawing again, with the reason.
+  await page.evaluate(() => window.postMessage({ type: "logix-diagram:prepared", problem: "It's busy." }, "*"));
+  await expect(page.locator(".toast")).toHaveText("Couldn't create the diagram of top_one. It's busy.");
+  await expect(page.locator("svg.logix-diagram")).toBeVisible();
+});
+
+test("in a saved web page, a module below its levels says so and offers only Back", async ({ page }) => {
+  await page.addInitScript(hostScript, IDE_FEATURES);
+  await page.goto(deep + "#main/mid/leaf");
+  await page.getByRole("button", { name: /Export/ }).click();
+  await page.getByRole("menuitem", { name: /Web viewer/ }).click();
+  await expect.poll(async () => (await hostCalls(page)).some((c) => c[0] === "saveAs")).toBe(true);
+  const [, name, , html] = (await hostCalls(page)).find((c) => c[0] === "saveAs")!;
+  const saved = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "diagram-page-")), name as string);
+  fs.writeFileSync(saved, html as string);
+  const other = await (await page.context().browser()!.newContext()).newPage();
+  await other.goto("file://" + saved);
+  const note = other.locator(".note");
+  await expect(note.locator("p")).toHaveText(
+    "This web page shows 1 level of modules below main, so leaf isn't drawn in it.",
+  );
+  await expect(note.getByRole("button")).toHaveText(["← Back to mid"]);
+  await note.getByRole("button").click();
+  await expect(other.locator("svg.logix-diagram")).toBeVisible();
+});

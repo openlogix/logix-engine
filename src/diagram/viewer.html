@@ -12,7 +12,13 @@
      {type: "logix-diagram:open-source", file, line} when Go to source is
      clicked and {type: "logix-diagram:module", path} when the module
      changes, and accepts {type: "logix-diagram:theme", theme}.
-     ?theme=light|dark sets the theme, #main/sub opens a module. -->
+     ?theme=light|dark sets the theme, #main/sub opens a module.
+     A host that can show another diagram in this one's place lists
+     openDiagram in its features: Create diagram, on a module deeper than
+     this one goes, calls openDiagram(module), and Cancel cancelDiagram().
+     When it ended without a new page, the host sends {type:
+     "logix-diagram:prepared", problem}. ?from=main says which diagram this
+     one was opened from, for the link back to it. -->
 <style>
 :root {
   /* The page's own colors are the waveform page's, so the engine's pages
@@ -96,6 +102,11 @@ button[hidden] { display: none; }
 .canvas svg .junction.netHl { fill: var(--hover) !important; }
 .hint { position: absolute; left: 10px; bottom: 8px; font-size: 12px; color: var(--muted); pointer-events: none; background: var(--logix-diagram-sheet); padding: 2px 6px; border-radius: 4px; }
 .note { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; color: var(--muted); text-align: center; line-height: 1.5; }
+.note h2 { font-size: 16px; font-weight: 600; margin: 0 0 6px; color: var(--ink); overflow-wrap: anywhere; }
+.note p { margin: 0 auto; max-width: 460px; font-size: 14px; }
+.note .problem { margin-top: 8px; color: var(--ink); }
+.note .acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
+.btn.main { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 .pop { position: fixed; z-index: 20; max-width: 320px; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .18); padding: 10px 12px; }
 .pop h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
 .pop ol { margin: 0; padding-left: 20px; font-size: 13px; display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
@@ -153,6 +164,14 @@ button[hidden] { display: none; }
   // block's place shows only in its hover box (the user's decision,
   // 2026-11-23, as on the waveform page).
   const opensSource = inFrame || !!(host() && Array.isArray(host().features) && host().features.includes("openSource"));
+  // Hosts that show another diagram in place of this one (Logix IDE; the
+  // user's request, 2026-12-21).
+  const opensDiagram = !!(host() && Array.isArray(host().features) && host().features.includes("openDiagram"));
+  // The diagram this one was opened from, by its starting module.
+  const from = opensDiagram ? new URLSearchParams(location.search).get("from") : null;
+  // The module whose diagram the host is preparing, and why the last one
+  // wasn't created.
+  let preparing = null, problem = "";
   let path = [];
   let vb = null, home = null, startView = null;
 
@@ -168,6 +187,14 @@ button[hidden] { display: none; }
   media.addEventListener("change", syncSystem);
   window.addEventListener("message", (e) => {
     if (e.data && e.data.type === "logix-diagram:theme") setTheme(e.data.theme);
+    if (e.data && e.data.type === "logix-diagram:prepared" && preparing) {
+      problem = e.data.problem ? `Couldn't create the diagram of ${preparing}. ${e.data.problem}` : "";
+      preparing = null;
+      address(path);
+      render();
+      // Over a drawing (the link back), the reason shows for a moment.
+      if (problem && mod().svg) { toast(problem); problem = ""; }
+    }
   });
 
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -193,7 +220,11 @@ button[hidden] { display: none; }
       const name = esc((DATA.modules[k] || {}).name || k);
       return i === keys.length - 1 ? `<b>${name}</b>` : `<a data-depth="${i}">${name}</a>`;
     }).join('<span class="sep">›</span>');
-    el.querySelectorAll("a").forEach((a) => {
+    if (from) {
+      el.insertAdjacentHTML("afterbegin", `<a id="from" title="Back to the diagram of ${esc(from)}">← Diagram of ${esc(from)}</a><span class="sep">|</span>`);
+      $("from").onclick = () => create(from);
+    }
+    el.querySelectorAll("a[data-depth]").forEach((a) => {
       a.onclick = () => go(path.slice(0, Number(a.dataset.depth)));
     });
     const src = mod().source;
@@ -202,9 +233,57 @@ button[hidden] { display: none; }
     $("source").title = src ? place(src) : "";
   }
 
+  // Asks the host for the diagram of another module, in place of this one.
+  function create(module) {
+    if (preparing) return;
+    // This page opens at the module above, when the host shows it again.
+    if (mod().too_deep) address(path.slice(0, -1));
+    preparing = module; problem = "";
+    render();
+    host().openDiagram(module);
+  }
+  // In place of a drawing: a module that isn't drawn, or the wait for
+  // another diagram.
+  function showNote(m) {
+    const note = document.createElement("div"); note.className = "note";
+    const box = note.appendChild(document.createElement("div"));
+    const add = (tag, text, cls) => {
+      const el = box.appendChild(document.createElement(tag));
+      el.textContent = text; if (cls) el.className = cls;
+      return el;
+    };
+    const buttons = (list) => {
+      const row = add("div", "", "acts");
+      for (const [label, act, main] of list) {
+        const b = row.appendChild(document.createElement("button"));
+        b.className = main ? "btn main" : "btn"; b.textContent = label; b.onclick = act;
+      }
+    };
+    if (preparing) {
+      add("h2", `Preparing the diagram of ${preparing}…`).setAttribute("role", "status");
+      if (host().cancelDiagram) buttons([["Cancel", () => host().cancelDiagram()]]);
+    } else if (m.too_deep) {
+      const parent = DATA.modules[path[path.length - 2] || DATA.top];
+      add("h2", `This diagram stops above ${m.name}`);
+      const shows = `${DATA.levels} level${DATA.levels === 1 ? "" : "s"} of modules below ${DATA.modules[DATA.top].name}`;
+      // A saved web page (DATA.view) may be all its reader has: it only
+      // says what the page holds.
+      add("p", DATA.view ? `This web page shows ${shows}, so ${m.name} isn't drawn in it.` : `It shows ${shows}. ` + (opensDiagram ? `Create a diagram that starts at ${m.name} to see inside it.` : `To see inside ${m.name}, make a diagram that starts at it.`));
+      if (problem) add("p", problem, "problem").setAttribute("role", "alert");
+      buttons([[`← Back to ${parent.name}`, () => go(path.slice(0, -1)), !opensDiagram],
+        ...(opensDiagram ? [[`Create diagram of ${m.name}`, () => create(m.name), true]] : [])]);
+    } else add("div", m.note || "This module isn't drawn.");
+    canvas.replaceChildren(note);
+  }
+
+  function address(at) {
+    try { history.replaceState(null, "", "#" + [DATA.top, ...at].join("/")); } catch (e) { /* a sandboxed frame */ }
+  }
+
   function go(next) {
+    problem = "";
     path = next.filter((k) => DATA.modules[k]);
-    try { history.replaceState(null, "", "#" + [DATA.top, ...path].join("/")); } catch (e) { /* a sandboxed frame */ }
+    address(path);
     post({ type: "logix-diagram:module", path: [DATA.top, ...path] });
     render();
   }
@@ -213,10 +292,7 @@ button[hidden] { display: none; }
     hide();
     const m = mod();
     crumbs();
-    if (!m.svg) {
-      canvas.innerHTML = `<div class="note">${esc(m.note || "This module isn't drawn.")}</div>`;
-      return;
-    }
+    if (preparing || !m.svg) { showNote(m); return; }
     canvas.innerHTML = m.svg + `<div class="hint">Drag to pan · scroll to zoom</div>`;
     const svg = canvas.querySelector("svg");
     const b = svg.getAttribute("viewBox").split(/[\s,]+/).map(Number);
@@ -265,7 +341,7 @@ button[hidden] { display: none; }
   // after the menu closed (the user's report, 2026-11-21).
   const endDrag = () => { drag = null; canvas.classList.remove("dragging"); };
   canvas.addEventListener("pointerdown", (e) => {
-    if (!vb || e.button !== 0) return;
+    if (!vb || e.button !== 0 || e.target.closest(".note")) return;
     drag = { x: e.clientX, y: e.clientY, vb: { ...vb }, moved: false };
     canvas.setPointerCapture(e.pointerId);
   });

@@ -508,6 +508,16 @@ async fn diagram_draws_only_levels_below_the_top() {
         ),
         "{leaf:?}"
     );
+    let model: Value = serde_json::from_str(
+        &std::fs::read_to_string(src.join("_build").join(&out.model_file)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(model["modules"]["leaf"]["too_deep"], true);
+    assert_eq!(model["modules"]["mid"].get("too_deep"), None);
+    // The page tests use this one (tests/pages/diagram.spec.ts).
+    let to = Path::new(env!("CARGO_TARGET_TMPDIR")).join("pages/diagram-deep");
+    let _ = std::fs::remove_dir_all(&to);
+    copy_dir(&src.join("_build"), &to);
     // A diagram that starts at a module: it's the top.
     let out = diagram::run(&state, input(&src, json!({"top_module": "mid"})), &call())
         .await

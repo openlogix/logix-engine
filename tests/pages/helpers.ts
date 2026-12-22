@@ -23,6 +23,8 @@ export function hostScript(features = ["saveAs", "writeDeclared", "openSource", 
     writeDeclared: record("writeDeclared"),
     openSource: record("openSource"),
     openUrl: record("openUrl"),
+    openDiagram: record("openDiagram"),
+    cancelDiagram: record("cancelDiagram"),
   };
 }
 

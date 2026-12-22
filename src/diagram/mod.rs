@@ -501,6 +501,7 @@ pub async fn diagram_with(
     .map_err(|e| io("write the diagram's model", e))?;
     // The page: the model with each module's SVG, in one file.
     let mut page_data = model.clone();
+    page_data["levels"] = json!(req.levels);
     for (key, m, _) in &models {
         if let Some(f) = &m.svg_file {
             let svg = std::fs::read_to_string(out.join(f))
@@ -610,6 +611,7 @@ async fn draw_all(
             // module (top_module; Logix IDE's Module Diagram), not the
             // levels input, which hosts such as Logix IDE don't offer (the
             // user's request, 2026-12-20).
+            model.too_deep = true;
             let unit = if levels == 1 { "level" } else { "levels" };
             model.note = Some(format!(
                 "Not drawn: it's more than {levels} {unit} below {top_plain}, deeper than this diagram goes. To see it, make a diagram that starts at it."

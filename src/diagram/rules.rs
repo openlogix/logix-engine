@@ -133,6 +133,10 @@ pub struct ModuleModel {
     /// Why it wasn't drawn, when it wasn't.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// It wasn't drawn because it's deeper than the diagram's `levels`: a
+    /// diagram that starts at it shows it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub too_deep: bool,
     pub blocks: IndexMap<String, Block>,
     pub labels: IndexMap<String, Label>,
     pub pins: IndexMap<String, Pin>,
@@ -854,6 +858,7 @@ pub fn build(
         source: src_of(&module.attributes),
         svg_file: None,
         note: None,
+        too_deep: false,
         blocks,
         labels,
         pins: pin_models,
