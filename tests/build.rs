@@ -1115,7 +1115,7 @@ async fn list_devices_for_a_build_lists_only_the_devices_that_fit() {
     assert_eq!(status.code, list_devices::StatusCode::NotConnected);
     assert_eq!(
         status.message,
-        "The Alhambra II isn't connected. Connect it by USB, then try again."
+        "The Alhambra II isn't detected. Connect it by USB, then try again."
     );
     assert_eq!(status.hints[1], "  • Dual RS232-HS (0403:6010)");
     assert_eq!(status.action.unwrap().code, ActionCode::ConnectBoard);

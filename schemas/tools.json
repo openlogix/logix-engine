@@ -7162,7 +7162,7 @@
           }
         },
         "status": {
-          "description": "Only with board or build_folder: whether that board is connected, for\npeople and hosts, so every frontend says it the same way. code is\nconnected (one device may be it), several (more than one: ask the\nuser which), unreachable (none can be opened, but one that can't has\nits USB IDs: action and the message say what makes it usable) or\nnot_connected (none); message says it in a sentence naming the\nboard, such as \"The Alhambra II isn't connected. Connect it by USB,\nthen try again.\"; hints are more lines to show under it, a line\neach (for not_connected: what is connected, and tips about the\ncable and power); action is the suggested action, as in errors,\nwhen there's something to do.",
+          "description": "Only with board or build_folder: whether that board is connected, for\npeople and hosts, so every frontend says it the same way. code is\nconnected (one device may be it), several (more than one: ask the\nuser which), unreachable (none can be opened, but one that can't has\nits USB IDs: action and the message say what makes it usable) or\nnot_connected (none); message says it in a sentence naming the\nboard, such as \"The Alhambra II isn't detected. Connect it by USB,\nthen try again.\"; hints are more lines to show under it, a line\neach (for not_connected: what is connected, and tips about the\ncable and power, and its bootloader if it's programmed through one); action is the suggested action, as in errors,\nwhen there's something to do.",
           "anyOf": [
             {
               "$ref": "#/$defs/BoardStatus"
