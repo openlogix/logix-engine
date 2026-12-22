@@ -28,6 +28,11 @@ pub struct Source {
     pub version: String,
     /// The folder it was read from.
     pub folder: PathBuf,
+    /// The package file's SHA-256, None for a folder from DEV_CATALOG_VAR: a
+    /// day's pre-release is made again under the same version, in the same
+    /// folder, so only this tells the new one (a contributor's report,
+    /// 2026-12-22: Upload used the old one until a restart).
+    pub sha256: Option<String>,
     /// True for a folder from DEV_CATALOG_VAR.
     pub local: bool,
 }
@@ -65,10 +70,12 @@ pub fn source() -> Option<Source> {
 
 /// Reads the catalog in `folder` (with boards/ and fpgas/) and makes it the
 /// loaded one, unless the same source is loaded already.
-pub fn load(folder: &Path, version: &str, local: bool) -> Result<(), String> {
+/// `sha256` is the package file's, None for a local folder.
+pub fn load(folder: &Path, version: &str, sha256: Option<&str>, local: bool) -> Result<(), String> {
     let source = Source {
         version: version.to_string(),
         folder: folder.to_path_buf(),
+        sha256: sha256.map(str::to_string),
         local,
     };
     if self::source().as_ref() == Some(&source) {
@@ -90,7 +97,7 @@ pub fn load(folder: &Path, version: &str, local: bool) -> Result<(), String> {
 #[doc(hidden)]
 pub fn use_test_copy() {
     let folder = test_copy_folder();
-    load(&folder, "test", true).expect("catalog/ is a valid catalog");
+    load(&folder, "test", None, true).expect("catalog/ is a valid catalog");
 }
 
 /// The repo's catalog/ copy, for tests.

@@ -156,7 +156,8 @@ impl EngineState {
         }
         let spec = self.packages.spec(CATALOG)?;
         let folder = self.packages.package_dir(&spec);
-        crate::catalog::load(&folder, &spec.version, false).map_err(|e| {
+        let sha256 = self.packages.file_for(&spec).map(|f| f.sha256.as_str());
+        crate::catalog::load(&folder, &spec.version, sha256, false).map_err(|e| {
             crate::packages::mark_damaged(&folder);
             crate::errors::ToolError::setup(format!("Can't read the board catalog: {e}"))
                 .with_damaged_package(CATALOG)
