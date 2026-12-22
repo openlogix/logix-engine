@@ -595,7 +595,7 @@ Disconnect the board, then:
 Program the board with the design.
 ```
 
-The agent reports that the board isn't connected, and what to check.
+The agent reports that the board isn't detected, and what to check.
 Connect it again and ask again.
 
 ## 14. Keep going

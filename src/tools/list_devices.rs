@@ -102,10 +102,10 @@ pub struct ListDevicesOutput {
     /// user which), unreachable (none can be opened, but one that can't has
     /// its USB IDs: action and the message say what makes it usable) or
     /// not_connected (none); message says it in a sentence naming the
-    /// board, such as "The Alhambra II isn't connected. Connect it by USB,
+    /// board, such as "The Alhambra II isn't detected. Connect it by USB,
     /// then try again."; hints are more lines to show under it, a line
     /// each (for not_connected: what is connected, and tips about the
-    /// cable and power); action is the suggested action, as in errors,
+    /// cable and power, and its bootloader if it's programmed through one); action is the suggested action, as in errors,
     /// when there's something to do.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<BoardStatus>,
@@ -458,6 +458,12 @@ pub fn run_with_drivers(
         }
     }
     rank(&mut out, meant);
+    let bootloader = |v: &Variant| v.selector.connection == "bootloader";
+    seen.bootloader = match (&build_variant, meant.and_then(|id| known.get(id))) {
+        (Some(v), _) => bootloader(v),
+        (None, Some(b)) => b.variants.iter().any(bootloader),
+        (None, None) => false,
+    };
     out.status = match (&build_usb, meant) {
         (Some(_), _) => Some(board_status(&out, None, meant, &seen, &name)),
         (None, Some(board)) => Some(board_status(&out, Some(board), meant, &seen, &name)),
@@ -472,6 +478,10 @@ pub fn run_with_drivers(
 struct Seen {
     reachable: Vec<String>,
     locked: Vec<String>,
+    /// Whether the board meant is programmed through its own bootloader,
+    /// which many leave when they start their design: the computer then
+    /// doesn't find the board, though it's plugged in.
+    bootloader: bool,
 }
 
 /// A device's group in the one-list order: 0 when it may be `board`, 1
@@ -601,8 +611,12 @@ fn status_for(
         ),
         (0, None) => status(
             StatusCode::NotConnected,
-            format!("The {board_name} isn't connected. Connect it by USB, then try again."),
-            connection_hints(seen),
+            format!("The {board_name} isn't detected. Connect it by USB, then try again."),
+            seen.bootloader
+                .then(|| BOOTLOADER_HINT.to_string())
+                .into_iter()
+                .chain(connection_hints(seen))
+                .collect(),
             Some(crate::errors::Action {
                 code: crate::errors::ActionCode::ConnectBoard,
                 description: format!("Connect the {board_name} by USB, then retry."),
@@ -616,6 +630,11 @@ fn status_for(
         ),
     }
 }
+
+/// The first hint for a board programmed through its own bootloader
+/// (Seen::bootloader).
+const BOOTLOADER_HINT: &str =
+    "If the board is running its design, put it in its bootloader, then try again.";
 
 /// What's connected, with tips about the cable and power, a line each,
 /// for when the board isn't found.
@@ -1254,7 +1273,7 @@ mod tests {
         assert_eq!(s.code, StatusCode::NotConnected);
         assert_eq!(
             s.message,
-            "The Alhambra II isn't connected. Connect it by USB, then try again."
+            "The Alhambra II isn't detected. Connect it by USB, then try again."
         );
         assert_eq!(
             s.action.as_ref().map(|a| a.code),
@@ -1277,6 +1296,11 @@ mod tests {
                 "Check that the board is plugged in and powered, and try another cable (some USB cables only charge and don't carry data).",
             ]
         );
+
+        // Programmed through its own bootloader: gone while its design runs.
+        let s = status("soan-papdi-mini", vec![]);
+        assert_eq!(s.hints[0], BOOTLOADER_HINT);
+        assert_eq!(s.hints[1], "No USB devices are connected.");
 
         // Found but can't be opened: its fix, and its action.
         let mut locked = alhambra();
