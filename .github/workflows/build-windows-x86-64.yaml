@@ -96,6 +96,17 @@ jobs:
           tar -czf "logix-engine-windows-x86-64-${PACKAGE_TAG}.tgz" -C _pkg logix-engine
           tar -tzvf "logix-engine-windows-x86-64-${PACKAGE_TAG}.tgz"
 
+      # Microsoft Defender, set up as on a user's computer: ClamAV, in the
+      # pre-release job, doesn't make its machine learning guesses, which
+      # may block a new unsigned program. Its live protection stays on, so
+      # the next step's engine is unpacked and run under it.
+      - name: Scan with Microsoft Defender
+        uses: openlogix/.github/actions/scan-files-with-defender@main
+        with:
+          file-patterns: >-
+            logix-engine-windows-x86-64-*.tgz
+            _pkg/logix-engine/logix-engine.exe
+
       # Checks what users get: the program from the package runs and reports
       # the release date as its version (yyyy.mm.dd).
       - name: Verify the package
