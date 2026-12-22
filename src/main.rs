@@ -169,7 +169,7 @@ fn main() -> ExitCode {
     // A catalog folder to read instead of the downloaded package: a
     // diagnostic setting. A bad value is an error, never ignored.
     if let Some(folder) = std::env::var_os(catalog::DEV_CATALOG_VAR).filter(|v| !v.is_empty()) {
-        if let Err(e) = catalog::load(Path::new(&folder), "local", true) {
+        if let Err(e) = catalog::load(Path::new(&folder), "local", None, true) {
             return fail(&format!("{}: {e}", catalog::DEV_CATALOG_VAR));
         }
         log::warn!(
