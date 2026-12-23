@@ -840,7 +840,7 @@ pub struct Sessions {
     sessions: Mutex<HashMap<String, Arc<Session>>>,
     /// The program_board calls writing a board now. A session is added, and
     /// a pause starts, under this lock, so neither misses the other.
-    programming: Arc<Mutex<Vec<Arc<Programming>>>>,
+    programming: ProgrammingCalls,
     next: AtomicU64,
 }
 
@@ -850,6 +850,9 @@ struct Programming {
     device: DeviceKey,
     paused: Mutex<Vec<Arc<Session>>>,
 }
+
+/// The calls writing a board now, shared with the guards that end them.
+type ProgrammingCalls = Arc<Mutex<Vec<Arc<Programming>>>>;
 
 impl Programming {
     fn writes(&self, owner: Option<&PortOwner>) -> bool {
@@ -1172,7 +1175,7 @@ const DEBUGGING: &str = "while the debugger uses it";
 pub struct PauseGuard {
     paused: Vec<Arc<Session>>,
     /// For program_board's: where it's listed, and its sessions.
-    programming: Option<(Arc<Mutex<Vec<Arc<Programming>>>>, Arc<Programming>)>,
+    programming: Option<(ProgrammingCalls, Arc<Programming>)>,
 }
 
 impl Drop for PauseGuard {
