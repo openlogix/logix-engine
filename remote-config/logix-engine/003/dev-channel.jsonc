@@ -10,13 +10,18 @@
   // No latest: it names a release on this channel, and no engine release is
   // on dev in assign.jsonc.
   "dependencies": {
+    // 2026-12-23, the freeze before the next promotion: both packages pinned
+    // to the candidates the promotion will put in prod-channel.jsonc, so the
+    // candidates are tested exactly as they'll ship. Back to newest after the
+    // promotion.
+    //
     // The FPGA tools: the YosysHQ OSS CAD Suite, openXC7, Verible, elkjs and
     // Logix Viewer.
     // 2026-12-18: newest, so dev follows each day's logix-core until the
     // freeze (its tools have stayed on one YosysHQ date since 2026-12-15).
     "logix-core": {
       "repo": "openlogix/logix-core",
-      "release": "newest",
+      "release": "2026-12-23",
       "file": "logix-core-${PLATFORM}-${YYYYMMDD}.tgz"
     },
 
@@ -27,7 +32,7 @@
     // ignores on macOS; fixed in 2026-12-13).
     "logix-catalog": {
       "repo": "openlogix/logix-catalog",
-      "release": "newest",
+      "release": "2026-12-23",
       "file": "logix-catalog-${YYYYMMDD}.tgz"
     }
   }
