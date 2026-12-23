@@ -101,7 +101,7 @@ button[hidden] { display: none; }
 .canvas svg .netHl { stroke: var(--hover) !important; stroke-width: 2.5 !important; }
 .canvas svg .junction.netHl { fill: var(--hover) !important; }
 .canvas svg .found > .body { stroke: var(--hover) !important; stroke-width: 3 !important; }
-.canvas svg text.found { fill: var(--hover) !important; font-weight: 700 !important; }
+.canvas svg text.found, .canvas svg text.found-name { fill: var(--hover) !important; font-weight: 700 !important; }
 .canvas svg .wire.found { stroke: var(--hover) !important; stroke-width: 3 !important; }
 .find { position: fixed; z-index: 15; display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .18); font-size: 13px; }
 .find[hidden] { display: none; }
@@ -430,7 +430,6 @@ button[hidden] { display: none; }
     return list;
   }
   function search(move) {
-    canvas.querySelectorAll(".found").forEach((el) => el.classList.remove("found"));
     const text = findText.value.trim().toLowerCase();
     matches = find.hidden || !text ? [] : candidates()
       .filter((c) => c.words.some((w) => w && String(w).toLowerCase().includes(text))).map((c) => c.el);
@@ -440,10 +439,15 @@ button[hidden] { display: none; }
   function showMatch(move) {
     $("findPrev").disabled = $("findNext").disabled = matches.length < 2;
     $("findCount").textContent = matches.length ? `${at + 1} of ${matches.length}` : findText.value.trim() ? "Not found" : "";
-    canvas.querySelectorAll(".found").forEach((el) => el.classList.remove("found"));
+    canvas.querySelectorAll(".found, .found-name").forEach((el) => el.classList.remove("found", "found-name"));
     const el = matches[at];
     if (!el) return;
     el.classList.add("found");
+    // A block's name too, as a port's or a pin's, when the text is in it
+    // (the user's report, 2026-12-23: only its outline was marked).
+    const text = findText.value.trim().toLowerCase();
+    el.querySelectorAll("text:not(.portname)").forEach((t) =>
+      t.classList.toggle("found-name", t.textContent.toLowerCase().includes(text)));
     if (!move) return;
     hide();
     let x, y;
