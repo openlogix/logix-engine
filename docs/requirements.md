@@ -422,7 +422,7 @@ The requirements keep the numbers they had in review (R1 to R40), so earlier dis
 
 **Moving around**
 
-- **R16.** Zoom in and out with the mouse wheel, an up-down swipe or a pinch on a trackpad, centered on the pointer, so one can zoom out, move to the part that matters and zoom in; also buttons and zoom to fit. Pan by dragging, a sideways swipe or Shift+wheel. The wheel over the signal names scrolls the rows.
+- **R16.** Zoom in and out with the mouse wheel, an up-down swipe or a pinch on a trackpad, centered on the pointer, so one can zoom out, move to the part that matters and zoom in; also buttons and zoom to fit. Pan by dragging, a sideways swipe or Shift+wheel. All of it works over the time ruler as over the waves (the user's request, 2026-12-22); a click on the ruler still places the cursor. The wheel over the signal names scrolls the rows.
 - **R17.** A click sets a cursor; the Value column shows every signal's value at the cursor, right-aligned with a fixed padding.
 - **R18.** A second marker shows the time between it and the cursor.
 - **R19.** Buttons and keys jump to the previous or next change of the selected signal.
