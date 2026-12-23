@@ -244,8 +244,12 @@ test("in Logix Viewer, with no openSource, another block offers only its name", 
 });
 
 // The user's request, 2026-12-23.
-test("right-click copies the name of a module, its instance, a port, a pin and a signal", async ({ page }) => {
+// Also between a letter's strokes, where WebKit on Linux and Windows doesn't
+// find the text: here with text that's never found.
+for (const missed of [false, true])
+test(`right-click copies the name of a module, its instance, a port, a pin and a signal${missed ? ", between the letters' strokes too" : ""}`, async ({ page }) => {
   await openDiagram(page, "diagram-modules");
+  if (missed) await page.addStyleTag({ content: "svg.logix-diagram text { pointer-events: none !important; }" });
   await page.evaluate(() => {
     const w = window as any;
     w.copied = [];
@@ -266,6 +270,10 @@ test("right-click copies the name of a module, its instance, a port, a pin and a
   await copy("Copy the name");
   await rightClick(page, "svg [data-pin]");
   await copy("Copy the name");
+  // The block's own name, above it: the block's menu.
+  await rightClick(page, `${MODULE} .nodelabel`);
+  await expect(page.locator(".ctx .it", { hasText: "Expand" })).toHaveCount(1);
+  await page.keyboard.press("Escape");
   // A wire: at its middle.
   const at = await page.locator("svg .wire").first().evaluate((w: SVGPathElement) => {
     const p = w.getPointAtLength(w.getTotalLength() / 2).matrixTransform(w.getScreenCTM()!);
