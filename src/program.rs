@@ -433,9 +433,8 @@ pub fn runaway(programmer: &str, board_name: &str) -> ToolError {
 /// src/gowin.cpp, programFlash and programSRAM), so an upload looked fine
 /// while the board ran nothing (seen by the user on two Tang Nano 9K on
 /// Windows, 2026-12-22).
-/// TEMPORARY (the user's decision, 2026-12-22): remove it, with its caller,
-/// not_programmed and the docs' "Gowin writes that fail", once logix-core
-/// ships an openFPGALoader that exits with an error by itself
+/// TEMPORARY (the user's decision, 2026-12-22): remove it, with its caller
+/// and the docs' "Gowin writes that fail", once logix-core ships an openFPGALoader that exits with an error by itself
 /// (https://github.com/trabucayre/openFPGALoader/issues/795).
 /// `gw1n`: on the other Gowin families a CRC mismatch was never seen to mean
 /// a failure, so it counts only on a GW1N. An output without the CRC check
@@ -450,18 +449,6 @@ pub fn gowin_not_programmed(output: &str, gw1n: bool) -> bool {
             || l.ends_with("timeout")
             || l.contains("GOWIN_VLD or POR should be set, aborting")
     })
-}
-
-/// The error for gowin_not_programmed.
-pub fn not_programmed(programmer: &str, board_name: &str, output: &str) -> ToolError {
-    let mut e = ToolError::new(
-        Category::Tool,
-        format!(
-            "The {board_name} didn't take the design: {programmer} couldn't write it, or its check of the FPGA failed. Unplug the board, plug it in again and upload again."
-        ),
-    );
-    e.details = crate::text::to_multiline_text(output);
-    e
 }
 
 /// Turns a failed programmer run into an error, by what its output says.
@@ -932,8 +919,18 @@ mod tests {
         let skipped = good.replace("CRC check: Success\n", "");
         assert!(!gowin_not_programmed(&skipped, true));
         assert!(!gowin_not_programmed(&skipped, false));
-        let e = not_programmed("openFPGALoader", "Sipeed Tang Nano 9k", crc);
+        // It's reported as any other failed upload.
+        let e = failure(
+            "openFPGALoader",
+            "Sipeed Tang Nano 9k",
+            real,
+            "it reported a failure",
+        );
         assert_eq!(e.category, Category::Tool);
+        assert_eq!(
+            e.message,
+            "openFPGALoader failed to program the Sipeed Tang Nano 9k (it reported a failure)."
+        );
         assert!(e.details.contains("CRC check : FAIL"));
     }
 

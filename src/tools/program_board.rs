@@ -294,7 +294,12 @@ pub async fn run_with_programmers(
         // Exit code 0 isn't enough for a Gowin FPGA: temporary, until
         // openFPGALoader#795 is fixed (gowin_not_programmed).
         Ok(r) if r.status.success() && gowin && program::gowin_not_programmed(&r.output, gw1n) => {
-            Err(program::not_programmed(&tool_name, &board.name, &r.output))
+            Err(program::failure(
+                &tool_name,
+                &board.name,
+                &r.output,
+                "it reported a failure",
+            ))
         }
         Ok(r) if r.status.success() => {
             if custom.is_none()
