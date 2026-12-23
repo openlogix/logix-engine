@@ -427,39 +427,6 @@ pub fn runaway(programmer: &str, board_name: &str) -> ToolError {
     )
 }
 
-/// Whether openFPGALoader's output says that a Gowin FPGA wasn't programmed,
-/// though it exited with 0: its Gowin code only prints an erase, write or
-/// CRC check that failed ("FAIL", "timeout", "aborting") and returns (1.2.0,
-/// src/gowin.cpp, programFlash and programSRAM), so an upload looked fine
-/// while the board ran nothing (the user's report on two Tang Nano 9K on
-/// Windows, 2026-12-22, may be this).
-/// `gw1n`: on the other Gowin families a CRC mismatch was never seen to mean
-/// a failure, so it counts only on a GW1N. An output without the CRC check
-/// says nothing: 1.2.0 never sets skip_checksum on a GW1N, so it may skip
-/// the check after a good write (fixed upstream on 2026-12-14,
-/// openFPGALoader#792).
-pub fn gowin_not_programmed(output: &str, gw1n: bool) -> bool {
-    let text = crate::text::to_multiline_text(output);
-    text.lines().map(str::trim).any(|l| {
-        let crc = l.starts_with("CRC check");
-        (l.ends_with("FAIL") && (gw1n || !crc))
-            || l.ends_with("timeout")
-            || l.contains("GOWIN_VLD or POR should be set, aborting")
-    })
-}
-
-/// The error for gowin_not_programmed.
-pub fn not_programmed(programmer: &str, board_name: &str, output: &str) -> ToolError {
-    let mut e = ToolError::new(
-        Category::Tool,
-        format!(
-            "The {board_name} didn't take the design: {programmer} couldn't write it, or its check of the FPGA failed. Upload it again; if it keeps failing, unplug the board and plug it in again."
-        ),
-    );
-    e.details = crate::text::to_multiline_text(output);
-    e
-}
-
 /// Turns a failed programmer run into an error, by what its output says.
 pub fn failure(programmer: &str, board_name: &str, output: &str, status: &str) -> ToolError {
     let lower = output.to_lowercase();
@@ -897,36 +864,6 @@ mod tests {
                 .category,
             Category::Setup
         );
-    }
-
-    #[test]
-    fn a_gowin_write_that_failed_isnt_a_success() {
-        // Real output of a good write (a Tang Nano 9K, 2026-12-22, macOS).
-        let good = "Erase SRAM DONE\nErase FLASH DONE\nwrite Flash: [==================================================] 100.00%\nDone\nCRC check: Success\n";
-        assert!(!gowin_not_programmed(good, true));
-        assert!(!gowin_not_programmed(good, false));
-        // What openFPGALoader 1.2.0 prints when it fails and exits with 0
-        // (src/gowin.cpp), in color.
-        for bad in [
-            "Erase SRAM \x1b[0;31mFAIL\x1b[0m\n",
-            "Erase SRAM DONE\nErase FLASH \x1b[0;31mFAIL\x1b[0m\nFail\n",
-            "Load SRAM FAIL\n",
-            "Erase SRAM DONE\ntimeout\n",
-            "Either GOWIN_VLD or POR should be set, aborting 0x00000000\n",
-        ] {
-            assert!(gowin_not_programmed(bad, true), "{bad}");
-            assert!(gowin_not_programmed(bad, false), "{bad}");
-        }
-        let crc = "Erase SRAM DONE\nErase FLASH DONE\nCRC check : FAIL\nRead: 0x00000000 checksum: 0x1234\n";
-        assert!(gowin_not_programmed(crc, true));
-        assert!(!gowin_not_programmed(crc, false));
-        // A good write whose CRC check openFPGALoader skipped.
-        let skipped = good.replace("CRC check: Success\n", "");
-        assert!(!gowin_not_programmed(&skipped, true));
-        assert!(!gowin_not_programmed(&skipped, false));
-        let e = not_programmed("openFPGALoader", "Sipeed Tang Nano 9k", crc);
-        assert_eq!(e.category, Category::Tool);
-        assert!(e.details.contains("CRC check : FAIL"));
     }
 
     #[test]
