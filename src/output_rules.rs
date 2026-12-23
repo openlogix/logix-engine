@@ -115,7 +115,7 @@ pub const RULES: &[Rule] = &[
         tools: &["openFPGALoader"],
         pattern: r"^writing verification not supported$",
         action: Action::Note(
-            "openFPGALoader can't read a Gowin flash back to verify it. The CRC check that follows tells whether the FPGA loaded the design.",
+            "openFPGALoader can't read a Gowin flash back to verify it. The CRC check, when it follows, tells whether the FPGA loaded the design.",
         ),
         reason: "openFPGALoader 1.2.0 src/gowin.cpp prints it (as a warning, in color) for every Gowin flash write with --verify, then reloads the FPGA and runs checkCRC (\"CRC check: Success\").",
         matches: &["writing verification not supported"],
@@ -435,7 +435,7 @@ mod tests {
             got,
             [
                 "openFPGALoader writing verification not supported",
-                "engine openFPGALoader can't read a Gowin flash back to verify it. The CRC check that follows tells whether the FPGA loaded the design.",
+                "engine openFPGALoader can't read a Gowin flash back to verify it. The CRC check, when it follows, tells whether the FPGA loaded the design.",
                 "openFPGALoader writing verification not supported",
                 "openFPGALoader CRC check: Success",
                 "nextpnr-ice40 Program finished normally. (was \"Info: Program finished normally.\")",
