@@ -1297,7 +1297,9 @@ waves.addEventListener('click', (e) => {
 });
 waves.addEventListener('pointerleave', () => { S.hoverT = null; S.hoverSnap = false; hideTip(); draw(); });
 function hideTip() { $('#tip').hidden = true; }
-$('#wavecol').addEventListener('wheel', (e) => {
+// Over the waves and over the time ruler alike (the user's request,
+// 2026-12-22).
+function onWheel(e) {
   const rect = waves.getBoundingClientRect(), at = timeAtX(e.clientX - rect.left);
   // Wheel deltas in lines (some mice) count as 16 px.
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.height : 1;
@@ -1312,7 +1314,8 @@ $('#wavecol').addEventListener('wheel', (e) => {
   // The wheel, or an up-down swipe: zoom around the pointer, so the time
   // under it stays put: zoom out, move to the part that matters, zoom in.
   zoom(Math.exp(dy * 0.0025), at);
-}, { passive: false });
+}
+for (const el of [$('#wavecol'), ruler]) el.addEventListener('wheel', onWheel, { passive: false });
 // Hovering the time ruler says what its scale is, the clock when it counts
 // cycles, and where the pointer is (R45); a failure's flag shows its
 // message instead (R26).
@@ -1323,8 +1326,25 @@ function scaleTip(t) {
     ? `Cycles, in the toolbar: count the cycles of <code>${esc(clockName())}</code> instead.`
     : 'This run has no clock to count. Choose a signal in the clock picker: Other signals.'}</div>`;
 }
+// Dragging the ruler moves along in time, as dragging the waves does; the
+// click that ends a drag doesn't move the cursor. `pan.moved` stays until
+// the next press, for that click.
+let pan = null;
+ruler.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  pan = { x: e.clientX, s: S.start, e: S.end, moved: false, on: true }; ruler.setPointerCapture(e.pointerId);
+});
+const endRulerPan = () => { if (pan) pan.on = false; ruler.style.cursor = ''; };
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) ruler.addEventListener(ev, endRulerPan);
+ruler.addEventListener('wheel', hideTip, { passive: true });
 ruler.addEventListener('pointermove', (e) => {
   const r = ruler.getBoundingClientRect(), x = e.clientX - r.left, W = r.width;
+  if (pan && pan.on && e.buttons === 0) endRulerPan();
+  if (pan && pan.on && (pan.moved || Math.abs(e.clientX - pan.x) > 3)) {
+    pan.moved = true; hideTip();
+    const dt = (e.clientX - pan.x) / W * (pan.e - pan.s);
+    setView(pan.s - dt, pan.e - dt); ruler.style.cursor = 'grabbing'; return;
+  }
   const m = S.marks.find((m) => Math.abs((m.t - S.start) / (S.end - S.start) * W - x) <= 6);
   const tip = $('#tip');
   tip.innerHTML = m
@@ -1335,7 +1355,7 @@ ruler.addEventListener('pointermove', (e) => {
   tip.style.top = (e.clientY + 16) + 'px';
 });
 ruler.addEventListener('pointerleave', hideTip);
-ruler.addEventListener('click', (e) => { const r = ruler.getBoundingClientRect(); const t = timeAtX(e.clientX - r.left); if (e.shiftKey) { S.marker = Math.round(t); draw(); } else setCursor(t); });
+ruler.addEventListener('click', (e) => { if (pan && pan.moved) return; const r = ruler.getBoundingClientRect(); const t = timeAtX(e.clientX - r.left); if (e.shiftKey) { S.marker = Math.round(t); draw(); } else setCursor(t); });
 
 /* ---------- Names column: select, options, reorder ---------- */
 // A click selects a row; on a group row, anywhere on it, it also folds or
@@ -1685,7 +1705,7 @@ function updUndo() {
 // Every gesture ends in one of these; commit() records it only if something changed.
 // Typing a group's name is one step, taken when it's done (Enter or leaving the field).
 for (const ev of ['click', 'pointerup', 'drop', 'keyup']) document.addEventListener(ev, (e) => { if (!e.target.closest?.('input')) setTimeout(commit); }, true);
-$('#wavecol').addEventListener('wheel', () => { commitSoon(); $('#undoBtn').disabled = false; }, { passive: true });
+for (const el of [$('#wavecol'), ruler]) el.addEventListener('wheel', () => { commitSoon(); $('#undoBtn').disabled = false; }, { passive: true });
 $('#undoBtn').addEventListener('click', (e) => { e.stopPropagation(); undo(); });
 $('#redoBtn').addEventListener('click', (e) => { e.stopPropagation(); redo(); });
 
