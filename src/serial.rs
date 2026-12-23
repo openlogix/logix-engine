@@ -455,6 +455,14 @@ const INBOX_LIMIT: usize = 1 << 20;
 /// notices a pause or a close.
 const READ_SLICE: Duration = Duration::from_millis(20);
 
+/// On Windows, how often the reader looks for data while there's none
+/// (nothing_to_read).
+const POLL: Duration = Duration::from_millis(4);
+
+/// On Windows, how often the reader reads anyway while there's no data, to
+/// find out that the port went away should its driver not say so.
+const PROBE: Duration = Duration::from_millis(500);
+
 /// How often a closed port is tried again.
 const RETRY: Duration = Duration::from_millis(300);
 
@@ -674,6 +682,19 @@ fn low_latency(_fd: std::os::fd::RawFd) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Whether a read would only wait, on Windows; false elsewhere. The serial
+/// library opens ports for synchronous I/O (serialport-rs#55), and Windows
+/// runs one such operation at a time on a port, through any of its handles:
+/// a write waits for a read under way, up to READ_SLICE, and may lose its
+/// turn to the reader's next one, again and again. So each key typed in a
+/// Serial Monitor could go out late, by a different time each (the user's
+/// report, 2026-12-22, of slow and uneven echo; this cause is from reading
+/// the code). Without waiting reads, a write goes out at once.
+fn nothing_to_read(port: &dyn serialport::SerialPort) -> bool {
+    // An error is for the read to report.
+    cfg!(windows) && matches!(port.bytes_to_read(), Ok(0))
+}
+
 /// The reader: moves what arrives into the inbox, closes the port while
 /// paused, and reopens it when the pause ends or the port comes back.
 ///
@@ -687,6 +708,7 @@ fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>
     // Why the port is closed, if it is: paused or gone.
     let mut paused = false;
     let mut gone = false;
+    let mut last_read = std::time::Instant::now();
     let close = |s: &Session, reader: &mut Option<Box<dyn serialport::SerialPort>>| {
         reader.take();
         s.port.lock().unwrap().take();
@@ -736,6 +758,11 @@ fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>
             }
             continue;
         };
+        if last_read.elapsed() < PROBE && nothing_to_read(port.as_ref()) {
+            std::thread::sleep(POLL);
+            continue;
+        }
+        last_read = std::time::Instant::now();
         match port.read(&mut buf) {
             Ok(0) => std::thread::sleep(READ_SLICE),
             Ok(n) => s.push_bytes(&buf[..n]),
