@@ -45,6 +45,46 @@ test("Export saves the design as a web page that opens at the zoom shown", async
   expect(errors).toEqual([]);
 });
 
+// The user's report, 2026-12-22: the browser's find counted a match but
+// didn't move the drawing to it.
+test("Find moves the drawing to each name it finds, and highlights it", async ({ page }) => {
+  const dir = path.join(PAGES, "diagram");
+  const file = fs.readdirSync(dir).find((f) => f.endsWith(".html"))!;
+  await page.goto("file://" + path.join(dir, file) + "?theme=light");
+  const svg = page.locator("svg.logix-diagram");
+  await expect(svg).toBeVisible();
+  // Zoomed in to a corner, away from the pins.
+  for (let i = 0; i < 6; i++) await page.locator("#zoomIn").click();
+  const pin = await page.locator("svg [data-pin]").first().getAttribute("data-pin");
+  const before = await svg.getAttribute("viewBox");
+  await page.keyboard.press("ControlOrMeta+f");
+  const box = page.getByLabel("Find in this module");
+  await expect(box).toBeFocused();
+  await page.keyboard.type(pin!.toUpperCase());
+  const count = page.locator("#findCount");
+  await expect(count).toHaveText(/^1 of \d+$/);
+  await expect(page.locator("svg .found")).toHaveCount(1);
+  await expect(page.locator("svg .found")).toBeInViewport();
+  expect(await svg.getAttribute("viewBox")).not.toBe(before);
+  // Every match in turn comes into view, and the last goes back to the first.
+  const total = Number((await count.textContent())!.split(" of ")[1]);
+  for (let i = 2; i <= total; i++) {
+    await page.keyboard.press("Enter");
+    await expect(count).toHaveText(`${i} of ${total}`);
+    await expect(page.locator("svg .found")).toBeInViewport();
+  }
+  await page.keyboard.press("Enter");
+  await expect(count).toHaveText(`1 of ${total}`);
+  await box.fill("no such name");
+  await expect(count).toHaveText("Not found");
+  await expect(page.locator("svg .found")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(box).toBeHidden();
+  // The button opens it as well.
+  await page.getByRole("button", { name: "Find", exact: true }).click();
+  await expect(box).toBeFocused();
+});
+
 // A module deeper than the diagram goes (the user's request, 2026-12-21):
 // why it isn't drawn, with what to do about it, not a dead end.
 const deep = "file://" + path.join(PAGES, "diagram-deep", "diagram-main.html") + "?theme=light";
@@ -69,6 +109,7 @@ test("a module below the diagram's levels offers Back and Create diagram, in a h
   await page.locator("svg.logix-diagram g[data-block].cat-module").dblclick();
   await note.getByRole("button", { name: "Create diagram of leaf" }).click();
   await expect(note).toContainText("Preparing the diagram of leaf…");
+  await expect(note.locator("progress")).toBeVisible();
   // Shown again, this page opens at the module above.
   expect(new URL(page.url()).hash).toBe("#main/mid");
   await note.getByRole("button", { name: "Cancel" }).click();
