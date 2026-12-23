@@ -210,7 +210,7 @@ test("right-clicking a module offers Expand and Go to source", async ({ page }) 
   await openDiagram(page, "diagram-modules");
   await rightClick(page, MODULE);
   expect(await page.evaluate(() => (window as any).lastPrevented)).toBe(true);
-  await expect(page.locator(".ctx .it")).toHaveText(["Expand", "Go to source"]);
+  await expect(page.locator(".ctx .it")).toHaveText(["Expand", "Go to source", "Copy the name (blink)", "Copy the instance name (led)"]);
   await page.locator(".ctx .it", { hasText: "Go to source" }).click();
   await expect(page.locator(".ctx")).toHaveCount(0);
   expect((await hostCalls(page)).some((c) => c[0] === "openSource")).toBe(true);
@@ -223,24 +223,60 @@ test("right-clicking a module offers Expand and Go to source", async ({ page }) 
 test("right-clicking another block offers Go to source, which opens its line", async ({ page }) => {
   await openDiagram(page, "diagram");
   await rightClick(page, OTHER);
-  await expect(page.locator(".ctx .it")).toHaveText(["Go to source"]);
-  await page.locator(".ctx .it").click();
+  await expect(page.locator(".ctx .it")).toHaveText(["Go to source", /^Copy the name \((LED0|count)\)$/]);
+  await page.locator(".ctx .it", { hasText: "Go to source" }).click();
   const call = (await hostCalls(page)).find((c) => c[0] === "openSource");
   expect(call).toBeTruthy();
   expect(typeof call![2]).toBe("number");
 });
 
-test("in Logix Viewer, with no openSource, a module offers only Expand", async ({ page }) => {
+test("in Logix Viewer, with no openSource, a module offers Expand and its names, no source", async ({ page }) => {
   await openDiagram(page, "diagram-modules", VIEWER_FEATURES);
   await rightClick(page, MODULE);
-  await expect(page.locator(".ctx .it")).toHaveText(["Expand"]);
+  await expect(page.locator(".ctx .it")).toHaveText(["Expand", "Copy the name (blink)", "Copy the instance name (led)"]);
 });
 
-test("in Logix Viewer, with no openSource, another block offers no menu", async ({ page }) => {
+test("in Logix Viewer, with no openSource, another block offers only its name", async ({ page }) => {
   await openDiagram(page, "diagram", VIEWER_FEATURES);
   await rightClick(page, OTHER);
   expect(await page.evaluate(() => (window as any).lastPrevented)).toBe(true);
-  await expect(page.locator(".ctx")).toHaveCount(0);
+  await expect(page.locator(".ctx .it")).toHaveText([/^Copy the name \((LED0|count)\)$/]);
+});
+
+// The user's request, 2026-12-23.
+test("right-click copies the name of a module, its instance, a port, a pin and a signal", async ({ page }) => {
+  await openDiagram(page, "diagram-modules");
+  await page.evaluate(() => {
+    const w = window as any;
+    w.copied = [];
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t: string) => void w.copied.push(t) } });
+  });
+  const copied = () => page.evaluate(() => (window as any).copied as string[]);
+  const copy = async (item: string) => {
+    await page.locator(".ctx .it", { hasText: item }).click();
+    await expect(page.locator(".ctx")).toHaveCount(0);
+  };
+  await rightClick(page, MODULE);
+  await copy("Copy the name");
+  await expect(page.locator(".toast")).toHaveText("Copied blink");
+  await rightClick(page, MODULE);
+  await copy("Copy the instance name");
+  await rightClick(page, `${MODULE} .portname`);
+  await expect(page.locator(".ctx .it", { hasText: "instance" })).toHaveCount(0);
+  await copy("Copy the name");
+  await rightClick(page, "svg [data-pin]");
+  await copy("Copy the name");
+  // A wire: at its middle.
+  const at = await page.locator("svg .wire").first().evaluate((w: SVGPathElement) => {
+    const p = w.getPointAtLength(w.getTotalLength() / 2).matrixTransform(w.getScreenCTM()!);
+    return { x: p.x, y: p.y };
+  });
+  await page.mouse.click(at.x, at.y, { button: "right" });
+  await copy("Copy the name");
+  const names = await copied();
+  expect(names.slice(0, 2)).toEqual(["blink", "led"]);
+  expect(names).toHaveLength(5);
+  for (const n of names.slice(2)) expect(["CLK", "LED0"]).toContain(n);
 });
 
 // Up (the user's request, 2026-12-20): one module up, from anywhere in the
@@ -251,7 +287,7 @@ test("right-click Up goes one module up, only below the top module", async ({ pa
   const background = () => page.mouse.click(c.x + 4, c.y + c.height - 4, { button: "right" });
   // At the top: a module has no Up, and the background no menu.
   await rightClick(page, MODULE);
-  await expect(page.locator(".ctx .it")).toHaveText(["Expand", "Go to source"]);
+  await expect(page.locator(".ctx .it")).toHaveText(["Expand", "Go to source", "Copy the name (blink)", "Copy the instance name (led)"]);
   await page.keyboard.press("Escape");
   await background();
   await expect(page.locator(".ctx")).toHaveCount(0);

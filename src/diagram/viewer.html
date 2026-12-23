@@ -664,7 +664,7 @@ button[hidden] { display: none; }
       ["+  −", "Zoom in, out"], ["F", "Show the whole module"],
       ["Ctrl+F, ⌘F", "Find a name in the module"], ["Enter, Shift+Enter", "Next match, previous match"],
     ].concat(opensSource ? [["Go to source", "The module's source"], ["Right-click a block", "Expand a module, or go to its source"]]
-      : [["Right-click a module", "Expand it"]]).concat([["Right-click, Up", "One module up"]]);
+      : [["Right-click a module", "Expand it"]]).concat([["Right-click a name", "Copy it"], ["Right-click, Up", "One module up"]]);
     help.innerHTML = `<h3>Keyboard and mouse</h3><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join("")}</div>`;
     placeAt(help, e.currentTarget);
     // In a short window, as tall as the room below the button, scrolling.
@@ -841,13 +841,49 @@ button[hidden] { display: none; }
     return blk ? (mod().blocks || {})[blk.dataset.block] || null : null;
   }
 
+  /** The names at a point, to copy, as [what, name]: a block's (a module's
+   *  and its instance's), a port's, a pin's or a signal's. */
+  function namesAt(cx, cy) {
+    const t = document.elementFromPoint(cx, cy), m = mod();
+    if (!t || !canvas.contains(t)) return [];
+    const one = (n) => (n ? [["name", n]] : []);
+    const sj = t.closest("[data-sj]");
+    if (sj) {
+      const g = canvas.querySelector(`g[data-sj="${CSS.escape(sj.dataset.sj)}"]`);
+      return one((signal((g ? bitsOf(g) : [])[0]) || {}).name);
+    }
+    if (t.classList.contains("portbox")) return one(t.dataset.port);
+    if (t.classList.contains("portname")) return one(t.textContent);
+    const label = t.closest("[data-label]"), pin = t.closest("[data-pin]");
+    if (label) {
+      const l = (m.labels || {})[label.dataset.label] || {};
+      return one(l.kind === "signal" && l.text);
+    }
+    if (pin) return one(pin.dataset.pin);
+    const info = blockAt(cx, cy);
+    if (info && info.kind === "module") {
+      const names = one(info.title);
+      if (info.instance && info.instance !== info.title) names.push(["instance name", info.instance]);
+      return names;
+    }
+    if (info) return one(info.name || info.memory);
+    if (t.matches(".hit, .wire, .junction")) return one((signal(bitsOf(t)[0]) || {}).name);
+    return [];
+  }
+  function copyName(name) {
+    const failed = () => toast("Couldn't copy the name here.");
+    try { navigator.clipboard.writeText(name).then(() => toast(`Copied ${name}`), failed); } catch (_) { failed(); }
+  }
+
   // Right-click: the browser's own menu (Reload, Inspect Element) never
   // shows (the user's request, 2026-12-20). On a module, Expand (it was
   // Open; the user's request, the same day) and Go to
   // source (the module's own source); on another block with a place in the
   // source, Go to source. Below the top module, Up goes one module up,
   // anywhere in the drawing, its background too (the user's request, the
-  // same day). Elsewhere, no menu.
+  // same day). On anything with a name, Copy the name (the user's request,
+  // 2026-12-23), as in the waveform viewer: text can't be selected here,
+  // since dragging moves the drawing. Elsewhere, no menu.
   document.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     closeMenus();
@@ -863,6 +899,8 @@ button[hidden] { display: none; }
     } else if (opensSource && info.source) {
       items.push({ label: "Go to source", act: () => openSource(info.source) });
     }
+    for (const [what, name] of namesAt(e.clientX, e.clientY))
+      items.push({ label: `Copy the ${what} (${name.length > 30 ? name.slice(0, 29) + "…" : name})`, act: () => copyName(name) });
     if (path.length) {
       if (items.length) items.push("-");
       items.push({ label: "Up", act: () => go(path.slice(0, -1)) });
