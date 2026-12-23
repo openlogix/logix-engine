@@ -97,6 +97,7 @@ button[hidden] { display: none; }
 .canvas svg .hit { stroke: transparent; stroke-width: 10; pointer-events: stroke; }
 /* Highlights win over the SVG's own colors (its style comes later). */
 .canvas svg .hl > .body { stroke: var(--hover) !important; stroke-width: 2.2 !important; }
+.canvas svg text.hlName { fill: var(--hover) !important; }
 .canvas svg .portbox.hl { fill: var(--hover) !important; stroke: var(--hover) !important; }
 .canvas svg .netHl { stroke: var(--hover) !important; stroke-width: 2.5 !important; }
 .canvas svg .junction.netHl { fill: var(--hover) !important; }
@@ -386,7 +387,7 @@ button[hidden] { display: none; }
         return;
       }
     }
-    hover(document.elementFromPoint(e.clientX, e.clientY), e.clientX, e.clientY);
+    hover(elementAt(e.clientX, e.clientY), e.clientX, e.clientY);
   });
   canvas.addEventListener("pointerleave", hide);
   canvas.addEventListener("pointerup", (e) => {
@@ -542,8 +543,8 @@ button[hidden] { display: none; }
     const svg = canvas.querySelector("svg");
     if (!svg || !vb) return null;
     // No highlight in the picture: only what the diagram shows.
-    const lit = [...svg.querySelectorAll(".hl, .netHl")].map((e) => [e, e.getAttribute("class")]);
-    lit.forEach(([e]) => e.classList.remove("hl", "netHl"));
+    const lit = [...svg.querySelectorAll(".hl, .netHl, .hlName")].map((e) => [e, e.getAttribute("class")]);
+    lit.forEach(([e]) => e.classList.remove("hl", "netHl", "hlName"));
     const copy = svg.cloneNode(true);
     const live = [svg, ...svg.querySelectorAll("*")], copied = [copy, ...copy.querySelectorAll("*")];
     live.forEach((el, k) => {
@@ -711,9 +712,25 @@ button[hidden] { display: none; }
     return { name: s && s.name ? s.name : "bus", n: bits.length, kind: g ? g.dataset.kind : "split", g };
   }
 
+  /** The drawn names Copy name would copy from an element: a block's, a
+   *  port's, a pin's or a label's. A wire's isn't drawn on it. */
+  function nameTexts(t) {
+    const port = t.classList.contains("portbox") && t.dataset.block;
+    const g = port ? canvas.querySelector(`g[data-block="${CSS.escape(t.dataset.block)}"]`)
+      : t.closest("[data-label], [data-pin], g[data-block]");
+    if (!g) return [];
+    const names = namesOf(t).map(([, n]) => n);
+    return [...g.querySelectorAll(port ? "text.portname" : "text:not(.portname)")]
+      .filter((x) => names.some((n) => (port ? x.textContent === n : x.textContent.includes(n))));
+  }
+
   function hover(t, cx, cy) {
     clearLit();
     if (!t || !canvas.contains(t) || !vb) { pop.hidden = true; return; }
+    // A port's name is its port, as for Copy name, not the block around it.
+    if (t.classList.contains("portname")) t = blockBox(t.closest("g[data-block]").dataset.block, t.textContent) || t;
+    // The name too, not only its object (the user's request, 2026-12-23).
+    nameTexts(t).forEach((x) => light(x, "hlName"));
     const m = mod();
     // A split's or join's port: what it extracts or contributes.
     if (t.classList.contains("portbox") && t.dataset.sj) {
@@ -854,10 +871,10 @@ button[hidden] { display: none; }
     return blk ? (mod().blocks || {})[blk.dataset.block] || null : null;
   }
 
-  /** The names at a point, to copy, as [what, name]: a block's (a module's
+  /** An element's names, to copy, as [what, name]: a block's (a module's
    *  and its instance's), a port's, a pin's or a signal's. */
-  function namesAt(cx, cy) {
-    const t = elementAt(cx, cy), m = mod();
+  function namesOf(t) {
+    const m = mod();
     if (!t || !canvas.contains(t)) return [];
     const one = (n) => (n ? [["name", n]] : []);
     const sj = t.closest("[data-sj]");
@@ -873,7 +890,8 @@ button[hidden] { display: none; }
       return one(l.kind === "signal" && l.text);
     }
     if (pin) return one(pin.dataset.pin);
-    const info = blockAt(cx, cy);
+    const blk = t.closest("[data-block]");
+    const info = blk && (m.blocks || {})[blk.dataset.block];
     if (info && info.kind === "module") {
       const names = one(info.title);
       if (info.instance && info.instance !== info.title) names.push(["instance name", info.instance]);
@@ -894,7 +912,7 @@ button[hidden] { display: none; }
   // source (the module's own source); on another block with a place in the
   // source, Go to source. Below the top module, Up goes one module up,
   // anywhere in the drawing, its background too (the user's request, the
-  // same day). On anything with a name, Copy the name (the user's request,
+  // same day). On anything with a name, Copy name (the user's request,
   // 2026-12-23), as in the waveform viewer: text can't be selected here,
   // since dragging moves the drawing. Elsewhere, no menu.
   document.addEventListener("contextmenu", (e) => {
@@ -912,8 +930,8 @@ button[hidden] { display: none; }
     } else if (opensSource && info.source) {
       items.push({ label: "Go to source", act: () => openSource(info.source) });
     }
-    for (const [what, name] of namesAt(e.clientX, e.clientY))
-      items.push({ label: `Copy the ${what} (${name.length > 30 ? name.slice(0, 29) + "…" : name})`, act: () => copyName(name) });
+    for (const [what, name] of namesOf(elementAt(e.clientX, e.clientY)))
+      items.push({ label: `Copy ${what} (${name.length > 30 ? name.slice(0, 29) + "…" : name})`, act: () => copyName(name) });
     if (path.length) {
       if (items.length) items.push("-");
       items.push({ label: "Up", act: () => go(path.slice(0, -1)) });
