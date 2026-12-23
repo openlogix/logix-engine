@@ -101,14 +101,15 @@ button[hidden] { display: none; }
 .canvas svg .netHl { stroke: var(--hover) !important; stroke-width: 2.5 !important; }
 .canvas svg .junction.netHl { fill: var(--hover) !important; }
 .canvas svg .found > .body { stroke: var(--hover) !important; stroke-width: 3 !important; }
-.canvas svg text.found { fill: var(--hover) !important; font-weight: 700 !important; }
+.canvas svg text.found, .canvas svg text.found-name { fill: var(--hover) !important; font-weight: 700 !important; }
 .canvas svg .wire.found { stroke: var(--hover) !important; stroke-width: 3 !important; }
 .find { position: fixed; z-index: 15; display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .18); font-size: 13px; }
 .find[hidden] { display: none; }
 .find input { width: 170px; font: 13px var(--font-ui); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
 .find input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .find .count { min-width: 72px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
-.find button { min-width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; }
+.find button { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; }
+.find button svg { width: 16px; height: 16px; }
 .find button:hover:not(:disabled) { background: var(--soft); }
 .find button:disabled { opacity: .4; cursor: default; }
 .note progress { width: 220px; margin-top: 10px; accent-color: var(--accent); }
@@ -153,8 +154,10 @@ button[hidden] { display: none; }
 <div class="find" id="find" role="search" hidden>
   <input id="findText" type="text" aria-label="Find in this module" placeholder="Find a name" autocomplete="off" autocapitalize="off" spellcheck="false">
   <span class="count" id="findCount" role="status"></span>
-  <button id="findPrev" aria-label="Previous match" title="Previous (Shift+Enter)">‹</button>
-  <button id="findNext" aria-label="Next match" title="Next (Enter)">›</button>
+  <!-- Up and down, as browsers' find has them (the user's request,
+       2026-12-23). -->
+  <button id="findPrev" aria-label="Previous match" title="Previous (Shift+Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+  <button id="findNext" aria-label="Next match" title="Next (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
   <button id="findClose" aria-label="Close" title="Close (Esc)">×</button>
 </div>
 <div class="pop" id="pop" hidden></div>
@@ -430,7 +433,6 @@ button[hidden] { display: none; }
     return list;
   }
   function search(move) {
-    canvas.querySelectorAll(".found").forEach((el) => el.classList.remove("found"));
     const text = findText.value.trim().toLowerCase();
     matches = find.hidden || !text ? [] : candidates()
       .filter((c) => c.words.some((w) => w && String(w).toLowerCase().includes(text))).map((c) => c.el);
@@ -440,10 +442,15 @@ button[hidden] { display: none; }
   function showMatch(move) {
     $("findPrev").disabled = $("findNext").disabled = matches.length < 2;
     $("findCount").textContent = matches.length ? `${at + 1} of ${matches.length}` : findText.value.trim() ? "Not found" : "";
-    canvas.querySelectorAll(".found").forEach((el) => el.classList.remove("found"));
+    canvas.querySelectorAll(".found, .found-name").forEach((el) => el.classList.remove("found", "found-name"));
     const el = matches[at];
     if (!el) return;
     el.classList.add("found");
+    // A block's name too, as a port's or a pin's, when the text is in it
+    // (the user's report, 2026-12-23: only its outline was marked).
+    const text = findText.value.trim().toLowerCase();
+    el.querySelectorAll("text:not(.portname)").forEach((t) =>
+      t.classList.toggle("found-name", t.textContent.toLowerCase().includes(text)));
     if (!move) return;
     hide();
     let x, y;
@@ -657,7 +664,7 @@ button[hidden] { display: none; }
       ["+  −", "Zoom in, out"], ["F", "Show the whole module"],
       ["Ctrl+F, ⌘F", "Find a name in the module"], ["Enter, Shift+Enter", "Next match, previous match"],
     ].concat(opensSource ? [["Go to source", "The module's source"], ["Right-click a block", "Expand a module, or go to its source"]]
-      : [["Right-click a module", "Expand it"]]).concat([["Right-click, Up", "One module up"]]);
+      : [["Right-click a module", "Expand it"]]).concat([["Right-click a name", "Copy it"], ["Right-click, Up", "One module up"]]);
     help.innerHTML = `<h3>Keyboard and mouse</h3><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join("")}</div>`;
     placeAt(help, e.currentTarget);
     // In a short window, as tall as the room below the button, scrolling.
@@ -834,13 +841,49 @@ button[hidden] { display: none; }
     return blk ? (mod().blocks || {})[blk.dataset.block] || null : null;
   }
 
+  /** The names at a point, to copy, as [what, name]: a block's (a module's
+   *  and its instance's), a port's, a pin's or a signal's. */
+  function namesAt(cx, cy) {
+    const t = document.elementFromPoint(cx, cy), m = mod();
+    if (!t || !canvas.contains(t)) return [];
+    const one = (n) => (n ? [["name", n]] : []);
+    const sj = t.closest("[data-sj]");
+    if (sj) {
+      const g = canvas.querySelector(`g[data-sj="${CSS.escape(sj.dataset.sj)}"]`);
+      return one((signal((g ? bitsOf(g) : [])[0]) || {}).name);
+    }
+    if (t.classList.contains("portbox")) return one(t.dataset.port);
+    if (t.classList.contains("portname")) return one(t.textContent);
+    const label = t.closest("[data-label]"), pin = t.closest("[data-pin]");
+    if (label) {
+      const l = (m.labels || {})[label.dataset.label] || {};
+      return one(l.kind === "signal" && l.text);
+    }
+    if (pin) return one(pin.dataset.pin);
+    const info = blockAt(cx, cy);
+    if (info && info.kind === "module") {
+      const names = one(info.title);
+      if (info.instance && info.instance !== info.title) names.push(["instance name", info.instance]);
+      return names;
+    }
+    if (info) return one(info.name || info.memory);
+    if (t.matches(".hit, .wire, .junction")) return one((signal(bitsOf(t)[0]) || {}).name);
+    return [];
+  }
+  function copyName(name) {
+    const failed = () => toast("Couldn't copy the name here.");
+    try { navigator.clipboard.writeText(name).then(() => toast(`Copied ${name}`), failed); } catch (_) { failed(); }
+  }
+
   // Right-click: the browser's own menu (Reload, Inspect Element) never
   // shows (the user's request, 2026-12-20). On a module, Expand (it was
   // Open; the user's request, the same day) and Go to
   // source (the module's own source); on another block with a place in the
   // source, Go to source. Below the top module, Up goes one module up,
   // anywhere in the drawing, its background too (the user's request, the
-  // same day). Elsewhere, no menu.
+  // same day). On anything with a name, Copy the name (the user's request,
+  // 2026-12-23), as in the waveform viewer: text can't be selected here,
+  // since dragging moves the drawing. Elsewhere, no menu.
   document.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     closeMenus();
@@ -856,6 +899,8 @@ button[hidden] { display: none; }
     } else if (opensSource && info.source) {
       items.push({ label: "Go to source", act: () => openSource(info.source) });
     }
+    for (const [what, name] of namesAt(e.clientX, e.clientY))
+      items.push({ label: `Copy the ${what} (${name.length > 30 ? name.slice(0, 29) + "…" : name})`, act: () => copyName(name) });
     if (path.length) {
       if (items.length) items.push("-");
       items.push({ label: "Up", act: () => go(path.slice(0, -1)) });

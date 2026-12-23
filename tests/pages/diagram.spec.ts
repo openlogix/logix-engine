@@ -85,6 +85,32 @@ test("Find moves the drawing to each name it finds, and highlights it", async ({
   await expect(box).toBeFocused();
 });
 
+// The user's report, 2026-12-23: a port's name turned red, a block's didn't,
+// only its outline.
+test("Find colors a found block's name as it does a port's", async ({ page }) => {
+  await page.goto("file://" + path.join(PAGES, "diagram-modules", "diagram-main.html") + "?theme=light");
+  const label = page.locator("svg g[data-block] .nodelabel").first();
+  await expect(label).toBeVisible();
+  const name = (await label.textContent())!;
+  const color = (t: typeof label) => t.evaluate((el) => getComputedStyle(el).fill);
+  const plain = await color(label);
+  await page.keyboard.press("ControlOrMeta+f");
+  const box = page.getByLabel("Find in this module");
+  await box.fill(name.toUpperCase());
+  await expect(page.locator("svg g[data-block].found .nodelabel.found-name").first()).toHaveText(name);
+  const found = await color(page.locator("svg .found-name").first());
+  expect(found).not.toBe(plain);
+  // The same color as a found port's name.
+  const port = page.locator("svg .portname").first();
+  await box.fill((await port.textContent())!);
+  for (let i = 0; i < 20 && !(await page.locator("svg text.portname.found").count()); i++) await page.keyboard.press("Enter");
+  expect(await color(page.locator("svg text.portname.found"))).toBe(found);
+  // Closing it leaves nothing colored.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("svg .found, svg .found-name")).toHaveCount(0);
+  expect(await color(label)).toBe(plain);
+});
+
 // A module deeper than the diagram goes (the user's request, 2026-12-21):
 // why it isn't drawn, with what to do about it, not a dead end.
 const deep = "file://" + path.join(PAGES, "diagram-deep", "diagram-main.html") + "?theme=light";
