@@ -337,6 +337,7 @@ Try it:
   name and width.
 - **Drag** to move the drawing, **scroll** to zoom, and click **Fit** to see
   all of it again.
+- **Find** (Ctrl+F, or ⌘F on a Mac) moves to a name in the module shown.
 - Ask the agent about what you see, such as "What's the block between the
   counter and the LED?"
 

@@ -100,6 +100,18 @@ button[hidden] { display: none; }
 .canvas svg .portbox.hl { fill: var(--hover) !important; stroke: var(--hover) !important; }
 .canvas svg .netHl { stroke: var(--hover) !important; stroke-width: 2.5 !important; }
 .canvas svg .junction.netHl { fill: var(--hover) !important; }
+.canvas svg .found > .body { stroke: var(--hover) !important; stroke-width: 3 !important; }
+.canvas svg text.found { fill: var(--hover) !important; font-weight: 700 !important; }
+.canvas svg .wire.found { stroke: var(--hover) !important; stroke-width: 3 !important; }
+.find { position: fixed; z-index: 15; display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .18); font-size: 13px; }
+.find[hidden] { display: none; }
+.find input { width: 170px; font: 13px var(--font-ui); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+.find input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.find .count { min-width: 72px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.find button { min-width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; }
+.find button:hover:not(:disabled) { background: var(--soft); }
+.find button:disabled { opacity: .4; cursor: default; }
+.note progress { width: 220px; margin-top: 10px; accent-color: var(--accent); }
 .hint { position: absolute; left: 10px; bottom: 8px; font-size: 12px; color: var(--muted); pointer-events: none; background: var(--logix-diagram-sheet); padding: 2px 6px; border-radius: 4px; }
 .note { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; color: var(--muted); text-align: center; line-height: 1.5; }
 .note h2 { font-size: 16px; font-weight: 600; margin: 0 0 6px; color: var(--ink); overflow-wrap: anywhere; }
@@ -129,6 +141,7 @@ button[hidden] { display: none; }
   <!-- Right of Fit, with the view's other buttons (the user's request,
        2026-12-20). -->
   <button class="btn" id="source" hidden>Go to source</button>
+  <button class="btn" id="findBtn" title="Find a name in this module (Ctrl+F, ⌘F on a Mac)">Find</button>
   <div class="right">
     <button class="btn" id="exportBtn" title="Copy or save the diagram, to share">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></svg><span>Export</span>
@@ -137,6 +150,13 @@ button[hidden] { display: none; }
   </div>
 </header>
 <main class="canvas" id="canvas" aria-label="Diagram"></main>
+<div class="find" id="find" role="search" hidden>
+  <input id="findText" type="text" aria-label="Find in this module" placeholder="Find a name" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <span class="count" id="findCount" role="status"></span>
+  <button id="findPrev" aria-label="Previous match" title="Previous (Shift+Enter)">‹</button>
+  <button id="findNext" aria-label="Next match" title="Next (Enter)">›</button>
+  <button id="findClose" aria-label="Close" title="Close (Esc)">×</button>
+</div>
 <div class="pop" id="pop" hidden></div>
 <script>
 (function () {
@@ -261,6 +281,8 @@ button[hidden] { display: none; }
     };
     if (preparing) {
       add("h2", `Preparing the diagram of ${preparing}…`).setAttribute("role", "status");
+      // Moving, with no percentage (the user's request, 2026-12-22).
+      add("progress", "").setAttribute("aria-label", "Preparing");
       if (host().cancelDiagram) buttons([["Cancel", () => host().cancelDiagram()]]);
     } else if (m.too_deep) {
       const parent = DATA.modules[path[path.length - 2] || DATA.top];
@@ -292,7 +314,7 @@ button[hidden] { display: none; }
     hide();
     const m = mod();
     crumbs();
-    if (preparing || !m.svg) { showNote(m); return; }
+    if (preparing || !m.svg) { showNote(m); search(false); return; }
     canvas.innerHTML = m.svg + `<div class="hint">Drag to pan · scroll to zoom</div>`;
     const svg = canvas.querySelector("svg");
     const b = svg.getAttribute("viewBox").split(/[\s,]+/).map(Number);
@@ -310,6 +332,7 @@ button[hidden] { display: none; }
       hit.setAttribute("class", "hit");
       el.parentNode.insertBefore(hit, el);
     });
+    search(false);
   }
 
   // Pan and zoom by changing the viewBox, so the drawing stays sharp.
@@ -375,8 +398,105 @@ button[hidden] { display: none; }
   const fit = () => { if (home) { vb = { ...home }; apply(); } };
   $("fit").onclick = fit;
 
+  // Find: the names in the module shown (blocks, ports, pins, labels and
+  // signals), moving the drawing to each. The browser's own find can't: it
+  // finds the text but doesn't move an SVG drawing to it (the user's report,
+  // 2026-12-22).
+  const find = $("find"), findText = $("findText");
+  let matches = [], at = 0;
+  function candidates() {
+    const list = [], m = mod(), seen = new Set();
+    canvas.querySelectorAll("svg g[data-block]").forEach((g) => {
+      const info = (m.blocks || {})[g.dataset.block] || {};
+      const words = [info.name, info.instance, info.title, info.type, info.memory];
+      g.querySelectorAll("text:not(.portname)").forEach((t) => words.push(t.textContent));
+      list.push({ el: g, words });
+    });
+    canvas.querySelectorAll("svg text").forEach((t) => {
+      if (t.matches(".buswidth") || (t.closest("g[data-block]") && !t.matches(".portname"))) return;
+      const pin = t.closest("[data-pin]"), label = t.closest("[data-label]");
+      const l = label && (m.labels || {})[label.dataset.label];
+      const words = [t.textContent, pin && pin.dataset.pin, l && l.text];
+      if (pin || label) words.forEach((w) => seen.add(w));
+      list.push({ el: t, words });
+    });
+    // A signal's wire, once, unless its name is on a pin or a label.
+    canvas.querySelectorAll("svg .wire").forEach((w) => {
+      const s = signal(bitsOf(w)[0]);
+      if (!s || !s.name || seen.has(s.name)) return;
+      seen.add(s.name);
+      list.push({ el: w, words: [s.name] });
+    });
+    return list;
+  }
+  function search(move) {
+    canvas.querySelectorAll(".found").forEach((el) => el.classList.remove("found"));
+    const text = findText.value.trim().toLowerCase();
+    matches = find.hidden || !text ? [] : candidates()
+      .filter((c) => c.words.some((w) => w && String(w).toLowerCase().includes(text))).map((c) => c.el);
+    at = 0;
+    showMatch(move);
+  }
+  function showMatch(move) {
+    $("findPrev").disabled = $("findNext").disabled = matches.length < 2;
+    $("findCount").textContent = matches.length ? `${at + 1} of ${matches.length}` : findText.value.trim() ? "Not found" : "";
+    canvas.querySelectorAll(".found").forEach((el) => el.classList.remove("found"));
+    const el = matches[at];
+    if (!el) return;
+    el.classList.add("found");
+    if (!move) return;
+    hide();
+    let x, y;
+    if (el.getPointAtLength && el.matches(".wire")) {
+      const p = el.getPointAtLength(el.getTotalLength() / 2).matrixTransform(el.getScreenCTM());
+      x = p.x; y = p.y;
+    } else {
+      const b = el.getBoundingClientRect();
+      x = b.left + b.width / 2; y = b.top + b.height / 2;
+    }
+    // In the middle, zoomed in when the text is too small to read.
+    const p = toSvg(x, y), s = Math.min(p.s, 1), r = canvas.getBoundingClientRect();
+    vb = { x: p.x - (r.width * s) / 2, y: p.y - (r.height * s) / 2, w: r.width * s, h: r.height * s };
+    apply();
+  }
+  function step(by) {
+    if (!matches.length) return;
+    at = (at + by + matches.length) % matches.length;
+    showMatch(true);
+  }
+  function openFind() {
+    closeMenus();
+    hide();
+    const r = canvas.getBoundingClientRect();
+    find.style.top = r.top + 8 + "px";
+    find.style.right = window.innerWidth - r.right + 8 + "px";
+    const was = !find.hidden;
+    find.hidden = false;
+    if (!was) search(false);
+    findText.focus(); findText.select();
+  }
+  function closeFind() { find.hidden = true; search(false); }
+  $("findBtn").onclick = openFind;
+  $("findClose").onclick = closeFind;
+  $("findPrev").onclick = () => step(-1);
+  $("findNext").onclick = () => step(1);
+  findText.addEventListener("input", () => search(true));
+  find.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    if (e.key === "Escape") closeFind();
+    else if (e.key === "Enter" && e.target === findText) step(e.shiftKey ? -1 : 1);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+
   // Keys, as on the waveform page.
   document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      openFind();
+      return;
+    }
     if (e.target.closest && e.target.closest("input, textarea")) return;
     if (e.key === "Escape") { closeMenus(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -535,6 +655,7 @@ button[hidden] { display: none; }
       ["Hover", "A block, port, wire, pin or label's details"], ["Double-click a module", "Open its diagram"],
       ["The path at the top left", "Back to a module above"], ["Drag", "Move around"], ["Wheel or pinch", "Zoom around the pointer"],
       ["+  −", "Zoom in, out"], ["F", "Show the whole module"],
+      ["Ctrl+F, ⌘F", "Find a name in the module"], ["Enter, Shift+Enter", "Next match, previous match"],
     ].concat(opensSource ? [["Go to source", "The module's source"], ["Right-click a block", "Expand a module, or go to its source"]]
       : [["Right-click a module", "Expand it"]]).concat([["Right-click, Up", "One module up"]]);
     help.innerHTML = `<h3>Keyboard and mouse</h3><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join("")}</div>`;

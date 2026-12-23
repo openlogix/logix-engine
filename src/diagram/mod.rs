@@ -603,6 +603,9 @@ async fn draw_all(
     });
     let top_plain = netlist::plain_name(&top_name);
     let mut out = vec![];
+    // The share of the blocks laid out so far, a module at a time: a layout
+    // itself reports nothing, so one large module gives no percentage.
+    let mut done_blocks = 0;
     for (name, schematic, mut model, classes, deep) in built {
         let key = keys[name].clone();
         let blocks = schematic.nodes.len();
@@ -648,6 +651,8 @@ async fn draw_all(
                     model.note = Some(format!("Not drawn: its layout failed ({e})."));
                 }
             }
+            done_blocks += blocks;
+            phases.percent(100.0 * done_blocks as f64 / drawn_blocks.max(1) as f64);
         }
         out.push((key, model, blocks));
     }
