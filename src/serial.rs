@@ -705,9 +705,11 @@ fn nothing_to_read(port: &dyn serialport::SerialPort) -> bool {
 /// 2026-11-19).
 fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>>) {
     let mut buf = [0u8; 4096];
-    // Why the port is closed, if it is: paused or gone.
-    let mut paused = false;
+    // Why the port is closed, if it is: paused or gone. A session started
+    // while its board is programmed has no port yet (Sessions::open).
+    let mut paused = reader.is_none();
     let mut gone = false;
+    let mut never_opened = reader.is_none();
     let mut last_read = std::time::Instant::now();
     let close = |s: &Session, reader: &mut Option<Box<dyn serialport::SerialPort>>| {
         reader.take();
@@ -748,13 +750,29 @@ fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>
                     } else if paused {
                         s.push_event(
                             SerialEventKind::Resumed,
-                            &format!("Reopened the serial port {name}."),
+                            &format!(
+                                "{} the serial port {name}.",
+                                if never_opened { "Opened" } else { "Reopened" }
+                            ),
                         );
                     }
                     paused = false;
                     gone = false;
+                    never_opened = false;
                 }
-                Err(_) => std::thread::sleep(RETRY),
+                Err(e) => {
+                    // The first opening's problem, such as a port another
+                    // program holds: open_serial couldn't report it. Not a
+                    // port that isn't there: the board is still starting.
+                    if never_opened && !gone && port_listed(&name) {
+                        gone = true;
+                        s.push_event(
+                            SerialEventKind::Disconnected,
+                            &open_error(&name, &e).message,
+                        );
+                    }
+                    std::thread::sleep(RETRY);
+                }
             }
             continue;
         };
@@ -820,7 +838,26 @@ fn discard_leftovers(id: &str, port: &mut dyn serialport::SerialPort, stop: impl
 /// The engine's serial sessions.
 pub struct Sessions {
     sessions: Mutex<HashMap<String, Arc<Session>>>,
+    /// The program_board calls writing a board now. A session is added, and
+    /// a pause starts, under this lock, so neither misses the other.
+    programming: ProgrammingCalls,
     next: AtomicU64,
+}
+
+/// A program_board call writing a board: the sessions it pauses, those
+/// opened meanwhile included.
+struct Programming {
+    device: DeviceKey,
+    paused: Mutex<Vec<Arc<Session>>>,
+}
+
+/// The calls writing a board now, shared with the guards that end them.
+type ProgrammingCalls = Arc<Mutex<Vec<Arc<Programming>>>>;
+
+impl Programming {
+    fn writes(&self, owner: Option<&PortOwner>) -> bool {
+        owner.is_some_and(|o| o.device == self.device)
+    }
 }
 
 /// The process's sessions.
@@ -828,6 +865,7 @@ pub fn sessions() -> &'static Sessions {
     static SESSIONS: OnceLock<Sessions> = OnceLock::new();
     SESSIONS.get_or_init(|| Sessions {
         sessions: Mutex::new(HashMap::new()),
+        programming: Arc::default(),
         next: AtomicU64::new(1),
     })
 }
@@ -863,7 +901,10 @@ pub struct PortOwner {
 impl Sessions {
     /// Opens a port. `owner`, its device, lets the session find the port
     /// again after the board is unplugged, and pause it while program_board
-    /// writes that board.
+    /// writes that board. Opened during such a write, the session starts
+    /// paused, with its port untouched: it opened the port in the middle of
+    /// an upload, and showed what the iCESugar v1.5's programmer writes
+    /// there, "@start" and "@cdone:1" (the user's report, 2026-12-23).
     pub fn open(
         &self,
         name: &str,
@@ -882,32 +923,48 @@ impl Sessions {
                 other.id
             )));
         }
-        let port = open_port(name, baud).map_err(|e| open_error(name, &e))?;
+        let programming = self
+            .programming
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|p| p.writes(owner.as_ref()));
+        let port = if programming {
+            None
+        } else {
+            Some(open_port(name, baud).map_err(|e| open_error(name, &e))?)
+        };
         self.start(name, port, baud, owner)
     }
 
     /// Starts a session on a port already open (open; tests give a
     /// pseudo-terminal), with what it holds discarded first, so everything
-    /// read, and every answer to a write, is from after the opening.
+    /// read, and every answer to a write, is from after the opening. With
+    /// no port, the board is being programmed: the reader opens it after.
     fn start(
         &self,
         name: &str,
-        mut port: Box<dyn serialport::SerialPort>,
+        mut port: Option<Box<dyn serialport::SerialPort>>,
         baud: u32,
         owner: Option<PortOwner>,
     ) -> Result<(String, String), ToolError> {
         // The writer's own handle (read_loop says why).
         let writer = port
-            .try_clone()
+            .as_ref()
+            .map(|p| p.try_clone())
+            .transpose()
             .map_err(|e| ToolError::engine(format!("Can't use the serial port {name}: {e}")))?;
         let id = format!("serial-{}", self.next.fetch_add(1, Ordering::SeqCst));
-        discard_leftovers(&id, port.as_mut(), || false);
+        if let Some(port) = port.as_mut() {
+            discard_leftovers(&id, port.as_mut(), || false);
+        }
+        let opened = port.is_some();
         let session = Arc::new(Session {
             id: id.clone(),
             baud,
             port_name: Mutex::new(name.to_string()),
             owner,
-            port: Mutex::new(Some(writer)),
+            port: Mutex::new(writer),
             inbox: Mutex::new(Inbox::default()),
             arrived: tokio::sync::Notify::new(),
             pauses: AtomicUsize::new(0),
@@ -915,14 +972,33 @@ impl Sessions {
             closed: AtomicBool::new(false),
             reader: Mutex::new(None),
         });
+        // Paused by the programming going on, whether it was before the port
+        // was opened or since.
+        let programming = self.programming.lock().unwrap();
+        for p in programming
+            .iter()
+            .filter(|p| p.writes(session.owner.as_ref()))
+        {
+            session.pauses.fetch_add(1, Ordering::SeqCst);
+            p.paused.lock().unwrap().push(session.clone());
+        }
+        if !opened {
+            session.push_event(
+                SerialEventKind::Paused,
+                "The board is being programmed: the serial port opens after that.",
+            );
+        }
         let session_for_reader = session.clone();
         let reader = std::thread::Builder::new()
             .name(format!("serial {id}"))
-            .spawn(move || read_loop(session_for_reader, Some(port)))
+            .spawn(move || read_loop(session_for_reader, port))
             .map_err(|e| ToolError::engine(format!("Can't start reading {name}: {e}")))?;
         *session.reader.lock().unwrap() = Some(reader);
         self.sessions.lock().unwrap().insert(id.clone(), session);
-        log::info!("Serial session {id}: opened {name} at {baud} baud");
+        drop(programming);
+        if opened {
+            log::info!("Serial session {id}: opened {name} at {baud} baud");
+        }
         Ok((id, name.to_string()))
     }
 
@@ -1031,17 +1107,31 @@ impl Sessions {
         Ok(())
     }
 
-    /// Pauses the sessions on a device (its key), until the guard is
-    /// dropped: program_board, while it writes the board. Waits briefly for
-    /// their ports to close.
+    /// Pauses the sessions on a device (its key), those opened meanwhile
+    /// included, until the guard is dropped: program_board, while it writes
+    /// the board. Waits briefly for their ports to close.
     pub fn pause(&self, device: &Device) -> PauseGuard {
-        let key = DeviceKey::of(device);
-        self.pause_where(PROGRAMMING, |s| {
-            s.owner
-                .as_ref()
-                .map(|o| &o.device)
-                .is_some_and(|d| Some(d) == key.as_ref())
-        })
+        self.pause_device(DeviceKey::of(device))
+    }
+
+    fn pause_device(&self, device: Option<DeviceKey>) -> PauseGuard {
+        let Some(device) = device else {
+            return PauseGuard {
+                paused: Vec::new(),
+                programming: None,
+            };
+        };
+        let p = Arc::new(Programming {
+            device,
+            paused: Mutex::default(),
+        });
+        let mut programming = self.programming.lock().unwrap();
+        programming.push(p.clone());
+        let mut guard = self.pause_where(PROGRAMMING, |s| p.writes(s.owner.as_ref()));
+        p.paused.lock().unwrap().append(&mut guard.paused);
+        drop(programming);
+        guard.programming = Some((self.programming.clone(), p));
+        guard
     }
 
     /// Pauses the sessions on a serial port, until the guard is dropped: a
@@ -1070,7 +1160,10 @@ impl Sessions {
         while paused.iter().any(|s| s.is_open()) && start.elapsed() < Duration::from_millis(500) {
             std::thread::sleep(Duration::from_millis(5));
         }
-        PauseGuard { paused }
+        PauseGuard {
+            paused,
+            programming: None,
+        }
     }
 }
 
@@ -1081,10 +1174,16 @@ const DEBUGGING: &str = "while the debugger uses it";
 /// Ends a pause when dropped.
 pub struct PauseGuard {
     paused: Vec<Arc<Session>>,
+    /// For program_board's: where it's listed, and its sessions.
+    programming: Option<(ProgrammingCalls, Arc<Programming>)>,
 }
 
 impl Drop for PauseGuard {
     fn drop(&mut self) {
+        if let Some((all, p)) = self.programming.take() {
+            all.lock().unwrap().retain(|x| !Arc::ptr_eq(x, &p));
+            self.paused.append(&mut p.paused.lock().unwrap());
+        }
         for s in &self.paused {
             s.pauses.fetch_sub(1, Ordering::SeqCst);
         }
@@ -1503,7 +1602,9 @@ mod tests {
         let name = computer.name().expect("the pty's name");
         computer.set_timeout(READ_SLICE).unwrap();
         let s = sessions();
-        let (id, _) = s.start(&name, Box::new(computer), 115_200, None).unwrap();
+        let (id, _) = s
+            .start(&name, Some(Box::new(computer)), 115_200, None)
+            .unwrap();
         // The board talks: read it, waiting for the whole line.
         board.write_all(b"Hello from your FPGA board\r\n").unwrap();
         let r = s
@@ -1603,7 +1704,9 @@ mod tests {
         // Opened: what was there is dropped.
         board.write_all(b"@reset\r\n@cdone:1\r\n").unwrap();
         let s = sessions();
-        let (id, _) = s.start(&name, Box::new(computer), baud, None).unwrap();
+        let (id, _) = s
+            .start(&name, Some(Box::new(computer)), baud, None)
+            .unwrap();
         board.write_all(b"one\r\n").unwrap();
         let r = s.read(&id, wait, Some(b"\r\n")).await.unwrap();
         assert_eq!(String::from_utf8_lossy(&r.bytes), "one\r\n");
@@ -1627,6 +1730,73 @@ mod tests {
         let r = s.read(&id, wait, Some(b"Hello\r\n")).await.unwrap();
         assert_eq!(String::from_utf8_lossy(&r.bytes), "Hello\r\n");
         s.close(&id).unwrap();
+    }
+
+    /// A session opened while program_board writes its board leaves the port
+    /// alone until that's done, and shows none of the programmer's messages;
+    /// another board's session opens as always.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_session_opened_while_programming_waits() {
+        use serialport::SerialPort;
+        let (mut board, computer) = serialport::TTYPort::pair().expect("a pty pair");
+        let name = computer.name().expect("the pty's name");
+        // Keeps the pty open while no session has it.
+        let _holder = std::fs::File::open(&name).unwrap();
+        drop(computer);
+        // macOS reopens a pty by name only without a baud rate (0).
+        let baud = if cfg!(target_os = "macos") {
+            0
+        } else {
+            115_200
+        };
+        let owner = |serial| {
+            let k = key(0x1d50, 0x602b, Some(serial));
+            Some(PortOwner {
+                device: k.clone(),
+                port_key: k,
+                interface: Some(1),
+            })
+        };
+        let s = sessions();
+        let programming = s.pause_device(Some(key(0x1d50, 0x602b, Some("OPEN1"))));
+        let (id, _) = s.open(&name, baud, owner("OPEN1")).unwrap();
+        let session = s.get(&id).unwrap();
+        board.write_all(b"@start\r\n@cdone:1\r\n").unwrap();
+        let r = s.read(&id, Duration::from_millis(200), None).await.unwrap();
+        assert!(!r.open && r.bytes.is_empty());
+        assert_eq!(r.events.len(), 1, "{:?}", r.events);
+        assert_eq!(r.events[0].kind, SerialEventKind::Paused);
+        let e = s.write(&id, b"x").unwrap_err();
+        assert!(e.message.contains(PROGRAMMING), "{}", e.message);
+        // Another board of the same kind isn't held.
+        let (_board2, computer2) = serialport::TTYPort::pair().expect("a pty pair");
+        let name2 = computer2.name().unwrap();
+        let (id2, _) = s
+            .start(&name2, Some(Box::new(computer2)), baud, owner("OPEN2"))
+            .unwrap();
+        assert!(s.get(&id2).unwrap().is_open());
+        s.close(&id2).unwrap();
+        // The board is written: the port opens, without what came before.
+        // It has no USB listing to be found by, so its name is kept.
+        drop(programming);
+        let r = s.read_event(&id, SerialEventKind::Resumed).await;
+        assert!(r.is_empty(), "{:?}", String::from_utf8_lossy(&r));
+        assert!(session.is_open());
+        assert_eq!(session.pauses.load(Ordering::SeqCst), 0);
+        board.write_all(b"Hello\r\n").unwrap();
+        let r = s
+            .read(&id, Duration::from_secs(5), Some(b"\r\n"))
+            .await
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&r.bytes), "Hello\r\n");
+        // The next write pauses it as any other, and a session closed while
+        // it's paused leaves nothing behind.
+        let programming = s.pause_device(Some(key(0x1d50, 0x602b, Some("OPEN1"))));
+        assert!(!session.is_open());
+        s.close(&id).unwrap();
+        drop(programming);
+        assert_eq!(Arc::strong_count(&session), 1);
     }
 
     /// A port that isn't listed is missing, not busy.
