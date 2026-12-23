@@ -833,9 +833,22 @@ button[hidden] { display: none; }
     return html;
   }
 
+  /** The element at a point: a name's text anywhere in its area, since
+   *  WebKit on Linux and Windows finds text only on its letters' strokes,
+   *  and between them gave the block, or nothing (found 2026-12-23). */
+  function elementAt(cx, cy) {
+    const el = document.elementFromPoint(cx, cy);
+    if (!el || !canvas.contains(el) || el.matches("text, .portbox, .hit, .wire, .junction")) return el;
+    for (const t of canvas.querySelectorAll("svg text:not(.buswidth)")) {
+      const r = t.getBoundingClientRect();
+      if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return t;
+    }
+    return el;
+  }
+
   /** The block at a point, with its model entry. */
   function blockAt(cx, cy) {
-    const el = document.elementFromPoint(cx, cy);
+    const el = elementAt(cx, cy);
     if (!el || !canvas.contains(el)) return null;
     const blk = el.closest("[data-block]");
     return blk ? (mod().blocks || {})[blk.dataset.block] || null : null;
@@ -844,7 +857,7 @@ button[hidden] { display: none; }
   /** The names at a point, to copy, as [what, name]: a block's (a module's
    *  and its instance's), a port's, a pin's or a signal's. */
   function namesAt(cx, cy) {
-    const t = document.elementFromPoint(cx, cy), m = mod();
+    const t = elementAt(cx, cy), m = mod();
     if (!t || !canvas.contains(t)) return [];
     const one = (n) => (n ? [["name", n]] : []);
     const sj = t.closest("[data-sj]");
