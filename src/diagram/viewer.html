@@ -108,7 +108,8 @@ button[hidden] { display: none; }
 .find input { width: 170px; font: 13px var(--font-ui); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
 .find input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .find .count { min-width: 72px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
-.find button { min-width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; }
+.find button { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; }
+.find button svg { width: 16px; height: 16px; }
 .find button:hover:not(:disabled) { background: var(--soft); }
 .find button:disabled { opacity: .4; cursor: default; }
 .note progress { width: 220px; margin-top: 10px; accent-color: var(--accent); }
@@ -153,8 +154,10 @@ button[hidden] { display: none; }
 <div class="find" id="find" role="search" hidden>
   <input id="findText" type="text" aria-label="Find in this module" placeholder="Find a name" autocomplete="off" autocapitalize="off" spellcheck="false">
   <span class="count" id="findCount" role="status"></span>
-  <button id="findPrev" aria-label="Previous match" title="Previous (Shift+Enter)">‹</button>
-  <button id="findNext" aria-label="Next match" title="Next (Enter)">›</button>
+  <!-- Up and down, as browsers' find has them (the user's request,
+       2026-12-23). -->
+  <button id="findPrev" aria-label="Previous match" title="Previous (Shift+Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+  <button id="findNext" aria-label="Next match" title="Next (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
   <button id="findClose" aria-label="Close" title="Close (Esc)">×</button>
 </div>
 <div class="pop" id="pop" hidden></div>
