@@ -466,6 +466,10 @@ const PROBE: Duration = Duration::from_millis(500);
 /// How often a closed port is tried again.
 const RETRY: Duration = Duration::from_millis(300);
 
+/// How long a pause waits, at most, for the sessions to let go of their
+/// ports. Opening a port, which it may have to wait for, can be slow.
+const LET_GO: Duration = Duration::from_secs(2);
+
 /// How long what arrives is ignored once a port is opened
 /// (discard_leftovers).
 const SETTLE: Duration = Duration::from_millis(100);
@@ -481,6 +485,11 @@ struct Session {
     /// The open port's handle for writing (the reader has its own); None
     /// while paused or gone.
     port: Mutex<Option<Box<dyn serialport::SerialPort>>>,
+    /// Whether the reader has the port, from before it starts opening it
+    /// until every handle is closed: `port` is None while it's being opened,
+    /// and a pause that went by it returned too soon, so a debugger opening
+    /// the port right after an upload found it busy (2026-12-24).
+    held: AtomicBool,
     inbox: Mutex<Inbox>,
     arrived: tokio::sync::Notify,
     /// How many pauses hold it now: program_board calls, and debug sessions
@@ -714,6 +723,7 @@ fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>
     let close = |s: &Session, reader: &mut Option<Box<dyn serialport::SerialPort>>| {
         reader.take();
         s.port.lock().unwrap().take();
+        s.held.store(false, Ordering::SeqCst);
     };
     while !s.closed.load(Ordering::SeqCst) {
         if s.pauses.load(Ordering::SeqCst) > 0 {
@@ -731,6 +741,13 @@ fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>
         }
         let Some(port) = reader.as_mut() else {
             let name = s.current_name();
+            // Held first, then the pauses looked at again: a pause starting
+            // now either is seen here or waits for this opening.
+            s.held.store(true, Ordering::SeqCst);
+            if s.pauses.load(Ordering::SeqCst) > 0 {
+                s.held.store(false, Ordering::SeqCst);
+                continue;
+            }
             match open_port(&name, s.baud).and_then(|p| Ok((p.try_clone()?, p))) {
                 Ok((writer, mut p)) => {
                     *s.port.lock().unwrap() = Some(writer);
@@ -761,6 +778,7 @@ fn read_loop(s: Arc<Session>, mut reader: Option<Box<dyn serialport::SerialPort>
                     never_opened = false;
                 }
                 Err(e) => {
+                    s.held.store(false, Ordering::SeqCst);
                     // The first opening's problem, such as a port another
                     // program holds: open_serial couldn't report it. Not a
                     // port that isn't there: the board is still starting.
@@ -965,6 +983,7 @@ impl Sessions {
             port_name: Mutex::new(name.to_string()),
             owner,
             port: Mutex::new(writer),
+            held: AtomicBool::new(opened),
             inbox: Mutex::new(Inbox::default()),
             arrived: tokio::sync::Notify::new(),
             pauses: AtomicUsize::new(0),
@@ -1157,7 +1176,7 @@ impl Sessions {
             s.pauses.fetch_add(1, Ordering::SeqCst);
         }
         let start = std::time::Instant::now();
-        while paused.iter().any(|s| s.is_open()) && start.elapsed() < Duration::from_millis(500) {
+        while paused.iter().any(|s| s.held.load(Ordering::SeqCst)) && start.elapsed() < LET_GO {
             std::thread::sleep(Duration::from_millis(5));
         }
         PauseGuard {
@@ -1729,6 +1748,42 @@ mod tests {
         drop(board);
         let r = s.read(&id, wait, Some(b"Hello\r\n")).await.unwrap();
         assert_eq!(String::from_utf8_lossy(&r.bytes), "Hello\r\n");
+        s.close(&id).unwrap();
+    }
+
+    /// A pause waits for a port that's being opened, not only for one that's
+    /// open: the debugger opens it as soon as the pause returns.
+    #[cfg(unix)]
+    #[test]
+    fn a_pause_waits_for_a_port_being_opened() {
+        let (_board, computer) = serialport::TTYPort::pair().expect("a pty pair");
+        let name = serialport::SerialPort::name(&computer).unwrap();
+        let s = sessions();
+        let (id, _) = s
+            .start(&name, Some(Box::new(computer)), 115_200, None)
+            .unwrap();
+        let session = s.get(&id).unwrap();
+        assert!(session.held.load(Ordering::SeqCst));
+        // An ordinary pause: the port is free when it returns.
+        drop(s.pause_port(&name));
+        assert!(!session.is_open());
+        // The reader stopped, in its place: opening the port takes 200 ms,
+        // with no handle to it yet.
+        session.closed.store(true, Ordering::SeqCst);
+        let reader = session.reader.lock().unwrap().take().unwrap();
+        reader.join().unwrap();
+        assert!(!session.held.load(Ordering::SeqCst));
+        session.held.store(true, Ordering::SeqCst);
+        let opening = session.clone();
+        let started = std::time::Instant::now();
+        let done = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            opening.held.store(false, Ordering::SeqCst);
+        });
+        let pause = s.pause_port(&name);
+        assert!(started.elapsed() >= Duration::from_millis(200));
+        done.join().unwrap();
+        drop(pause);
         s.close(&id).unwrap();
     }
 
