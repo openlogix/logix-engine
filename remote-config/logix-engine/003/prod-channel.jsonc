@@ -1,0 +1,38 @@
+// What Logix Engine on config 003 uses on the prod channel (Remote updates, in
+// the website repo's CLAUDE.md): the engine releases assign.jsonc lists under
+// prod, and every other channel without a file of its own here (dev, while
+// there's no dev-channel.jsonc). Every such engine reads this file from main,
+// so a change here reaches users without an engine release. Change it only by
+// pull request, saying why in a comment; the tests run with what it names. It
+// names only stable releases (prod ones), which are never deleted.
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-remote-config-v1.json",
+  // Logix Engine's own newest prod release, the one its users should have:
+  // the newest release on prod in assign.jsonc. Set it when promoting.
+  // 2026-12-24, config 003's first promotion (Milestone 8): Wizards.
+  "latest": {
+    "repo": "openlogix/logix-engine",
+    "release": "2026-12-23",
+    "file": "logix-engine-${PLATFORM}-${YYYYMMDD}.tgz"
+  },
+  "dependencies": {
+    // The FPGA tools: the YosysHQ OSS CAD Suite, openXC7, Verible, elkjs and
+    // Logix Viewer.
+    // 2026-12-24, config 003's first promotion (Milestone 8): the candidate
+    // tested in the freeze.
+    "logix-core": {
+      "repo": "openlogix/logix-core",
+      "release": "2026-12-23",
+      "file": "logix-core-${PLATFORM}-${YYYYMMDD}.tgz"
+    },
+
+    // The boards and FPGAs.
+    // 2026-12-24, config 003's first promotion (Milestone 8): the candidate
+    // tested in the freeze, with the Wizards.
+    "logix-catalog": {
+      "repo": "openlogix/logix-catalog",
+      "release": "2026-12-23",
+      "file": "logix-catalog-${YYYYMMDD}.tgz"
+    }
+  }
+}
