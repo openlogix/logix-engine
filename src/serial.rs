@@ -1765,8 +1765,9 @@ mod tests {
         let session = s.get(&id).unwrap();
         assert!(session.held.load(Ordering::SeqCst));
         // An ordinary pause: the port is free when it returns.
-        drop(s.pause_port(&name));
+        let pause = s.pause_port(&name);
         assert!(!session.is_open());
+        drop(pause);
         // The reader stopped, in its place: opening the port takes 200 ms,
         // with no handle to it yet.
         session.closed.store(true, Ordering::SeqCst);
