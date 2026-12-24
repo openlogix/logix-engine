@@ -29,9 +29,8 @@ says how it does it.
   [board format](https://www.openlogix.org/logix-catalog/model/). So you can
   start from a supported board's file, and a board you describe can be added
   to the supported boards for everyone, as it is.
-- Every tool that deals with boards (`build`, `lint`, `test`, `simulate`,
-  `diagram`, `program_board`, `list_devices`, `install_driver`,
-  `uninstall_driver`, `get_catalog` and `compare_boards`) takes the folder's
+- Every tool that deals with boards, such as `build`, `lint`, `test`,
+  `list_devices`, `program_board` and `get_catalog`, takes the folder's
   absolute path as `custom_boards_folder`. The engine keeps nothing between
   requests, so send the same folder with every request.
 - Its boards are used like the supported boards: `board` names one by its
@@ -196,9 +195,10 @@ design's pin file says where each signal goes.
 | `leds` | `pins` (bit 0 first), `active` | `"led": {"type": "leds", "pins": ["11", "37"], "active": "low"}` |
 | `rgb_led` | `red`, `green`, `blue`, `active` | `"rgb": {"type": "rgb_led", "red": "41", "green": "39", "blue": "40", "active": "low"}` |
 | `buttons`, `switches` | `pins`, `active` | `"btn": {"type": "buttons", "pins": ["10"], "active": "low"}` |
-| `uart` | `tx` (the FPGA's output), `rx` | `"uart": {"type": "uart", "tx": "9", "rx": "6"}` |
+| `uart` | `tx` (the FPGA's output), `rx`; optional `rts`, `cts`, and `usb_interface`, the USB interface that is the board's serial port | `"uart": {"type": "uart", "tx": "9", "rx": "6"}` |
 | `pmod` | `pins`: the 8 signal pins, 1 to 4 then 7 to 10 | `"pmod1": {"type": "pmod", "pins": ["4", "2", "47", "45", "3", "48", "46", "44"]}` |
 | `header` | `positions`: what each position is wired to | other connectors |
+| `led_matrix`, `spi_flash`, `usb_direct`, `unclassified` | see resource, in the [tool API](tool-api.md) | an LED matrix, an SPI flash memory, a USB port wired straight to the FPGA, and other wired pins |
 
 `active` is `high` or `low`: whether the LED lights, or the button reads,
 at a high or a low level. Leave it out if you don't know. Pins are named as

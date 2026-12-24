@@ -2,8 +2,9 @@
 //! lock file for as long as it is open, so that other Logix Engine processes
 //! can tell the board is in a session even while the session has the port
 //! closed, such as after the board restarted, until it opens it again.
-//! program_board and open_debug in another process then refuse that board
-//! (docs/debugger.md, Sessions in other programs).
+//! open_debug in another process then refuses that board; program_board
+//! doesn't check the lock today (docs/debugger.md, Sessions in other
+//! programs).
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::PathBuf;

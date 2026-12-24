@@ -327,9 +327,9 @@ Make a diagram of the design and open it.
 
 The engine draws the design as a schematic and opens it in a window of its own,
 Logix Diagrams:
-the counter's register, the adder that counts, and the pins.
+the counter's register, the RGB LED's driver and the pins.
 
-![The diagram of the blinky design: the clock, the counter and its adder, and the RGB LED's pins](images/diagram.png)
+![The diagram of the blinky design: the clock, the counter, the RGB LED's driver and its pins](images/diagram.png)
 
 Try it:
 
@@ -433,12 +433,13 @@ The agent lists what's connected, and how well each device matches your board.
     **AI prompt:**
 
     ```text
-    Write the udev rule my board needs, and tell me how to install it.
+    Let me use my board: add the udev rule it needs.
     ```
 
-    The agent writes a rule for your board's USB IDs only, and gives you the
-    commands that install it, which ask for your password (`sudo`). Then
-    unplug the board and plug it in again.
+    The agent explains what changes and asks you first; the rule covers your
+    board's USB IDs only. Then Linux asks for your password. If it can't show
+    a password dialog, such as over SSH, the agent gives you the commands to
+    run instead.
 
 Then:
 
@@ -631,9 +632,8 @@ Start each new design in its own folder, and start your agent there.
 
 - To remove the engine, delete your agent's folder in `.logix` in your home
   folder, `.logix/antigravity` or `.logix/claude-code`: it holds the engine
-  and its engine folder. On Windows, if the agent installed a WinUSB driver
-  for a board, ask it to remove it first. On Linux, if you installed a udev
-  rule for a board, delete its file in `/etc/udev/rules.d/` (with `sudo`).
+  and its engine folder. On Windows and Linux, if the agent installed
+  a driver or a udev rule for a board, ask it to remove it first.
 
 ## Install the engine yourself
 

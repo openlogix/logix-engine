@@ -1,12 +1,12 @@
 # Architecture
 
-The AI-proposed design for the engine. It follows the [requirements](requirements.md) and is one candidate design, open to change. [Tool API](tool-api.md) details its first operations.
+The engine's design. It follows the [requirements](requirements.md). [Tool API](tool-api.md) details its first operations.
 
 The engine is a single native executable, written in Rust, that exposes its operations as MCP tools over stdin/stdout. Every host launches it as a child process, either for a long session or for a single call. The FPGA work itself is done by proven open source tools that the engine downloads and drives.
 
-![Proposed architecture: hosts, engine layers, tools and shared folders](images/architecture.svg)
+![Architecture: hosts, engine layers, tools and shared folders](images/architecture.svg)
 
-**Figure 1.** Proposed architecture
+**Figure 1.** Architecture
 
 Local frontends connect to the engine directly. Remote frontends go through the optional network adapter layer.
 
@@ -41,7 +41,7 @@ All hosts launch the engine as a child process and use MCP over stdin/stdout. [T
 
 ## Technology selection
 
-**Table 3.** Proposed technologies
+**Table 3.** Technologies
 
 | Area | Choice | Reason |
 | --- | --- | --- |
@@ -51,10 +51,10 @@ All hosts launch the engine as a child process and use MCP over stdin/stdout. [T
 | Async runtime | Tokio | Runs an operation alongside its progress reporting and cancellation |
 | Synthesis | Yosys | Standard open source synthesis tool |
 | Place and route | nextpnr | Supports the main open FPGA families with IceStorm, Project Trellis and Apicula |
-| Simulation | Icarus Verilog, Verilator | Event-driven and fast compiled simulation |
+| Simulation | Icarus Verilog | Standard open source event-driven simulator |
 | Lint and format | Verilator, Verible | Mature open source checkers and formatter |
-| Board programming | openFPGALoader | Supports a wide range of boards and programmers |
-| Toolchain packages | Prebuilt per-platform builds, e.g. from OSS CAD Suite | Avoids building tools from source on user machines |
+| Board programming | openFPGALoader, iceprog, dfu-util, icesprog | openFPGALoader supports a wide range of boards and programmers; the others cover boards it doesn't |
+| Toolchain packages | One package, `logix-core`, of prebuilt tools: OSS CAD Suite, openXC7, Verible and elkjs | Avoids building tools from source on user machines |
 | In-browser toolchain | YoWASP | Yosys and nextpnr compiled to WebAssembly, for browser apps that run fully in the browser |
 | Network adapter (nice to have) | MCP over Streamable HTTP with OAuth | The standard MCP transport and authorization for remote frontends |
 
@@ -75,11 +75,11 @@ How the project tests the engine itself. Testing user designs is an engine featu
 - **Schema tests:** every tool's inputs and outputs are checked against the published schema.
 - **Golden tests:** the engine's own test designs, Verilog sources with a board ID kept with the engine's tests, are built for each FPGA family and their outputs compared with known-good results.
 - **Platform matrix:** CI runs the full suite on every supported platform and architecture.
-- **Hardware-in-the-loop tests:** check the engine's own board programming and on-board support on real boards. A lab computer on a supported platform runs them nightly, through a hardware test interface that can drive and observe the boards. The interface is still open.
+- **Hardware-in-the-loop tests:** check the engine's own board programming and on-board support on real boards. Developers run them by hand today; the goal is a lab computer that runs them nightly, through a hardware test interface that can drive and observe the boards.
 
 ## Distribution
 
-Per-platform binaries are published on GitHub Releases. PyPI and npm packages make the binary easy to install from Python and JavaScript projects, and a separate npm package holds the WebAssembly build. Each host bundles the engine version it needs.
+Per-platform binaries are published on GitHub Releases. A host downloads the engine release it needs, as Logix IDE does, or bundles it.
 
 ## Appendix: Code examples
 
