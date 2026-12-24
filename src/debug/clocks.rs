@@ -243,7 +243,7 @@ impl Clocks {
 
     /// A bit's clock root: back through buffers to where the clock comes
     /// from.
-    fn root(&self, mut bit: Bit) -> Bit {
+    pub(crate) fn root(&self, mut bit: Bit) -> Bit {
         for _ in 0..1000 {
             let Some((cell, port)) = self.driver.get(&bit) else {
                 return bit;
@@ -261,6 +261,12 @@ impl Clocks {
             }
         }
         bit
+    }
+
+    /// The cell that drives a net, and its output, when one does.
+    pub(crate) fn driver_of(&self, bit: Bit) -> Option<(&Value, &str)> {
+        let (cell, port) = self.driver.get(&bit)?;
+        Some((&self.cells[cell], port.as_str()))
     }
 
     /// A clock root's name, as a debug file's clock names it where it can.

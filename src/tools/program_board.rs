@@ -107,6 +107,11 @@ pub fn read_build(
             "The build record is damaged. Run build again.",
         ));
     }
+    if record.clock_check_failed {
+        return Err(ToolError::request(
+            "The last build failed its clock check. Build again without problems first.",
+        ));
+    }
     Ok((folder, record))
 }
 

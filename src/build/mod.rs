@@ -16,6 +16,7 @@
 //! API, so hosts can rely on them.
 
 pub mod clean;
+pub mod clocks;
 pub mod descriptions;
 pub mod parse;
 pub mod summary;
@@ -40,11 +41,14 @@ use parse::ResourceUsage;
 
 pub const MARKER: &str = ".logix-build";
 pub const RECORD: &str = "build-record.json";
+/// The names of the design's nets, from before synthesis.
+const NAMES: &str = "hardware.names.json";
 /// Every file a build makes, for any toolchain, deleted before a build
 /// runs again.
 pub const OUTPUTS: &[&str] = &[
     RECORD,
     "hardware.json",
+    NAMES,
     "hardware.asc",
     "hardware.config",
     "hardware.pnr.json",
@@ -77,32 +81,52 @@ pub fn bitstream_name(arch: Toolchain) -> &'static str {
 /// no I/O buffers, which nextpnr-xilinx refuses. `hierarchy` first, since
 /// modules are read lazily; `=` because selections skip black boxes. Other
 /// empty modules, such as a primitive's stub, stay black boxes.
-pub fn synth_script(fpga: &FpgaDefinition, top: &str, json: &Path) -> String {
+///
+/// Then, from the design as it was before synthesis, it writes `names`: the
+/// nets' names alone, flattened, since synthesis drops some of a net's
+/// names, which the clocks' report needs. That changes nothing in the
+/// netlist.
+pub fn synth_script(
+    fpga: &FpgaDefinition,
+    top: &str,
+    json: &Path,
+    names: &Path,
+    options: BuildOptions,
+) -> String {
     format!(
-        "hierarchy -top {top}; setattr -mod -unset blackbox ={top}; {}",
-        synth_command(fpga, top, json)
+        "hierarchy -top {top}; setattr -mod -unset blackbox ={top}; design -save source; {}; \
+         design -load source; delete */p:*; flatten; delete */c:*; write_json \"{}\"",
+        synth_command(fpga, top, json, options),
+        names.display()
     )
 }
 
 /// The toolchain's synthesis command.
-fn synth_command(fpga: &FpgaDefinition, top: &str, json: &Path) -> String {
+fn synth_command(fpga: &FpgaDefinition, top: &str, json: &Path, options: BuildOptions) -> String {
     let json = json.display();
+    // yosys uses DSP blocks for multiplications by default, except for
+    // iCE40.
+    let dsp = match (fpga.toolchain(), options.dsp) {
+        (Toolchain::Ice40, true) => " -dsp",
+        (Toolchain::Ice40, false) | (_, true) => "",
+        (_, false) => " -nodsp",
+    };
     match fpga.toolchain() {
-        Toolchain::Ice40 => format!("synth_ice40 -top {top} -json \"{json}\""),
-        Toolchain::Ecp5 => format!("synth_ecp5 -top {top} -json \"{json}\""),
+        Toolchain::Ice40 => format!("synth_ice40{dsp} -top {top} -json \"{json}\""),
+        Toolchain::Ecp5 => format!("synth_ecp5{dsp} -top {top} -json \"{json}\""),
         Toolchain::Gowin => {
             let family = match fpga.family.yosys_family() {
                 Some(f) => format!(" -family {f}"),
                 None => String::new(),
             };
-            format!("synth_gowin -top {top}{family}; write_json \"{json}\"")
+            format!("synth_gowin{dsp} -top {top}{family}; write_json \"{json}\"")
         }
         // -flatten, as the other families' synth commands do by default:
         // synth_xilinx keeps the hierarchy otherwise, and a tristate buffer
         // in a submodule (an I2C controller's open-drain lines) can't then
         // merge into the pin's IOBUF, which nextpnr-xilinx can't place.
         Toolchain::Openxc7 => {
-            format!("synth_xilinx -flatten -arch xc7 -top {top}; write_json \"{json}\"")
+            format!("synth_xilinx{dsp} -flatten -arch xc7 -top {top}; write_json \"{json}\"")
         }
     }
 }
@@ -256,6 +280,26 @@ pub fn pnr_package(arch: Toolchain) -> &'static str {
     }
 }
 
+/// The request's build options, as they take effect on its FPGA.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildOptions {
+    /// Use the FPGA's DSP blocks for multiplications.
+    pub dsp: bool,
+}
+
+impl BuildOptions {
+    /// The options for an FPGA: its own default where the request says
+    /// nothing, and never DSP blocks it doesn't have.
+    pub fn new(fpga: &FpgaDefinition, use_dsp: Option<bool>) -> Self {
+        BuildOptions {
+            dsp: match fpga.dsp_default() {
+                Some(default) => use_dsp.unwrap_or(default),
+                None => false,
+            },
+        }
+    }
+}
+
 /// A checked build request.
 #[derive(Debug, Clone)]
 pub struct BuildRequest {
@@ -268,6 +312,7 @@ pub struct BuildRequest {
     /// The real path of the build folder (it may not exist yet).
     pub build_folder: PathBuf,
     pub defines: BTreeMap<String, String>,
+    pub options: BuildOptions,
     /// Let the tools print more, without changing the result.
     pub verbose: bool,
 }
@@ -279,6 +324,9 @@ pub struct BuildResult {
     pub up_to_date: bool,
     pub resources_usage: BTreeMap<String, ResourceUsage>,
     pub timing: BTreeMap<String, f64>,
+    /// The design's clocks, by name and origin.
+    #[serde(default)]
+    pub clocks: clocks::DesignClocks,
     pub warnings: Vec<Diagnostic>,
 }
 
@@ -293,6 +341,10 @@ pub struct BuildRecord {
     pub board: ResolvedBoard,
     pub board_checksum: String,
     pub result: BuildResult,
+    /// The last build with this result failed its clock check, so
+    /// program_board refuses it.
+    #[serde(default)]
+    pub clock_check_failed: bool,
 }
 
 /// Reads a build record, if there is a valid one.
@@ -409,6 +461,7 @@ pub fn inputs_checksum(
         "source_files": req.source_files,
         "constraint_file": req.constraint_file,
         "defines": req.defines,
+        "options": req.options,
         "contents": contents,
     });
     Ok(hex::encode(Sha256::digest(key.to_string().as_bytes())))
@@ -624,7 +677,14 @@ pub async fn build(
         "-l".into(),
         out.join("synth.log").into(),
         "-p".into(),
-        synth_script(&req.board.fpga, &req.top_module, &out.join("hardware.json")).into(),
+        synth_script(
+            &req.board.fpga,
+            &req.top_module,
+            &out.join("hardware.json"),
+            &out.join(NAMES),
+            req.options,
+        )
+        .into(),
         "-DSYNTHESIZE".into(),
     ];
     args.extend(base);
@@ -664,7 +724,7 @@ pub async fn build(
     };
     let parsed = parse::parse_nextpnr(&pnr_out, &req.constraint_file);
     warnings.extend(parsed.warnings);
-    pnr.map_err(|e| design_error(e, parsed.errors))?;
+    pnr.map_err(|e| explain_dsp(design_error(e, parsed.errors), fpga.toolchain()))?;
 
     // Bitstream.
     phases.start("Packing bitstream");
@@ -685,6 +745,22 @@ pub async fn build(
     let (resources_usage, timing) = parse::parse_report(&report)
         .map_err(|e| ToolError::new(Category::Tool, format!("Can't read nextpnr's report: {e}")))?;
 
+    // Without the netlist (it was just written), the clocks keep the names
+    // nextpnr's nets give them, and no speeds.
+    let json = |name: &str| -> serde_json::Value {
+        fs::read_to_string(out.join(name))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    };
+    let clocks = clocks::design_clocks(
+        fpga.toolchain(),
+        &json("hardware.json"),
+        &json(NAMES),
+        &req.top_module,
+        &timing,
+    );
+
     // Verbose tools can print a warning more than once.
     let mut seen = std::collections::HashSet::new();
     warnings.retain(|w| seen.insert((w.file.clone(), w.line, w.text.clone())));
@@ -693,6 +769,7 @@ pub async fn build(
         up_to_date: false,
         resources_usage,
         timing,
+        clocks,
         warnings,
     };
     let record = BuildRecord {
@@ -701,10 +778,46 @@ pub async fn build(
         board_checksum: req.board.checksum(),
         board: req.board.clone(),
         result: result.clone(),
+        clock_check_failed: false,
     };
     write_record(out, &record)?;
     log::info!("Build in {} done", out.display());
     Ok(result)
+}
+
+/// Notes in the build record how the clock check went.
+pub fn set_clock_check(build_folder: &Path, failed: bool) -> Result<(), ToolError> {
+    match read_record(build_folder) {
+        Some(mut record) if record.clock_check_failed != failed => {
+            record.clock_check_failed = failed;
+            write_record(build_folder, &record)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// What place and route ran out of, when it failed for lack of room: the
+/// toolchain's name of the cells.
+pub fn out_of_cells(text: &str) -> Option<&str> {
+    const START: &str = "no BELs remaining to implement cell type '";
+    let rest = &text[text.find(START)? + START.len()..];
+    rest.split('\'').next()
+}
+
+/// Says in plain words that a design has more multiplications than the
+/// FPGA has DSP blocks, and what to do.
+fn explain_dsp(mut err: ToolError, toolchain: Toolchain) -> ToolError {
+    let text = format!("{}\n{}", err.message, err.details);
+    if err.category == Category::Design
+        && out_of_cells(&text).and_then(|c| summary::kind_name(toolchain, c))
+            == Some(summary::DSP_LABEL)
+    {
+        err.message = "The design needs more DSP blocks than the FPGA has. Build it without \
+             DSP blocks for multiplication, which makes multipliers from logic instead, or \
+             use fewer or smaller multiplications."
+            .into();
+    }
+    err
 }
 
 fn write_record(build_folder: &Path, record: &BuildRecord) -> Result<(), ToolError> {

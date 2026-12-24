@@ -148,6 +148,177 @@ fn boards_file(dir: &Path, name: &str, boards: &Value) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// The clock check: known speeds from the board's clock and a PLL, targets
+/// and margins, the names the design gives its clocks, and the failures.
+#[tokio::test]
+async fn checks_the_clocks_speeds() {
+    use logix_engine::build::clocks::{ClockResult, ClockSource};
+    use logix_engine::build::summary::ClockCheck;
+    let state = engine().await;
+    let (_tmp, src) = project();
+    // The top module's wire `fast` only connects two modules' ports, so
+    // synthesis drops its name.
+    std::fs::write(
+        src.join("main.v"),
+        r#"module main(input CLK, output LED0, output LED1);
+  wire fast;
+  pll pll_i(.clk_in(CLK), .clk_out(fast));
+  blink fast_i(.clk(fast), .led(LED0));
+  blink slow_i(.clk(CLK), .led(LED1));
+endmodule
+module blink(input clk, output led);
+  reg [23:0] cnt = 0;
+  always @(posedge clk) cnt <= cnt + 1;
+  assign led = cnt[23];
+endmodule
+module pll(input clk_in, output clk_out);
+  SB_PLL40_CORE #(.FEEDBACK_PATH("SIMPLE"), .DIVR(4'd0), .DIVF(7'd63), .DIVQ(3'd4),
+    .FILTER_RANGE(3'd1)) p (.REFERENCECLK(clk_in), .PLLOUTCORE(clk_out),
+    .RESETB(1'b1), .BYPASS(1'b0));
+endmodule
+"#,
+    )
+    .unwrap();
+    // Not asked for: the known speeds and default margins, no results.
+    let out = build_it(&state, &src, json!({})).await.unwrap();
+    assert_eq!(out.clock_check, ClockCheck::Off);
+    let clock = |out: &build::BuildOutput, name: &str| {
+        out.clocks_summary
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("no {name}: {:?}", out.clocks_summary))
+            .clone()
+    };
+    let (slow, fast) = (clock(&out, "CLK"), clock(&out, "fast"));
+    assert_eq!(
+        (slow.known_mhz, slow.known_from),
+        (Some(12.0), Some(ClockSource::Board))
+    );
+    assert_eq!(
+        (fast.known_mhz, fast.known_from),
+        (Some(48.0), Some(ClockSource::Pll))
+    );
+    assert_eq!((fast.margin_percent, fast.required_mhz), (20.0, Some(57.6)));
+    assert_eq!(fast.result, None);
+
+    // Asked for: checked on the same build, without building again.
+    let on = build_it(&state, &src, json!({"check_clocks": true}))
+        .await
+        .unwrap();
+    assert!(on.up_to_date);
+    assert_eq!(on.clock_check, ClockCheck::Passed);
+    assert_eq!(clock(&on, "fast").result, Some(ClockResult::Ok));
+
+    // Too slow, and a clock that isn't there: an error with the result.
+    let bad = json!({"check_clocks": true,
+        "clocks": {"fast": {"mhz": 2000, "margin_percent": 0}, "old": {"mhz": 1}}});
+    let err = build_it(&state, &src, bad).await.unwrap_err();
+    assert_eq!(err.category, logix_engine::errors::Category::Design);
+    assert_eq!(err.message, "2 clocks didn't pass the clock check.");
+    assert_eq!(
+        err.action.as_ref().unwrap().code,
+        logix_engine::errors::ActionCode::FixClocks
+    );
+    assert!(err.details.contains("target 2000 MHz. Too slow."));
+    let result: build::BuildOutput =
+        serde_json::from_value(err.data.unwrap()["build"].clone()).unwrap();
+    assert_eq!(result.clock_check, ClockCheck::Failed);
+    assert_eq!(result.unused_clocks, ["old"]);
+    assert_eq!(clock(&result, "fast").result, Some(ClockResult::TooSlow));
+    // Its bitstream can't be programmed, until a build passes again.
+    let folder = src.join("_build");
+    let failed = |f: &Path| {
+        logix_engine::build::read_record(f)
+            .unwrap()
+            .clock_check_failed
+    };
+    assert!(failed(&folder));
+    build_it(&state, &src, json!({"check_clocks": true}))
+        .await
+        .unwrap();
+    assert!(!failed(&folder));
+
+    for (clocks, text) in [
+        (json!({"fast": {"mhz": 0}}), "above 0"),
+        (json!({"fast": {"mhz": -5}}), "above 0"),
+        (json!({"fast": {"margin_percent": -1}}), "0 or more"),
+    ] {
+        let err = build_it(&state, &src, json!({"clocks": clocks}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.category, logix_engine::errors::Category::Request);
+        assert!(err.message.contains(text), "{}", err.message);
+    }
+}
+
+/// use_dsp: the FPGA's default, on, off, and too many for the FPGA.
+#[tokio::test]
+async fn multiplies_with_dsp_blocks_or_logic() {
+    let state = engine().await;
+    let (_tmp, src) = project();
+    let design = |n: usize| {
+        format!(
+            "module main(input CLK, output reg LED0, output LED1);
+  reg [{top}:0] s = 1;
+  reg [15:0] r [0:{last}];
+  reg [15:0] x;
+  integer i;
+  always @(posedge CLK) begin
+    s <= {{s[{top}-1:0], ~s[{top}]}};
+    x = 0;
+    for (i = 0; i < {n}; i = i + 1) begin
+      r[i] <= s[i*8+:8] * s[i*8+8+:8];
+      x = x ^ r[i];
+    end
+    LED0 <= ^x;
+  end
+  assign LED1 = 0;
+endmodule
+",
+            top = n * 8 + 7,
+            last = n - 1
+        )
+    };
+    std::fs::write(src.join("main.v"), design(2)).unwrap();
+    std::fs::write(
+        src.join("pins.pcf"),
+        "set_io LED0 39\nset_io LED1 40\nset_io CLK 35\n",
+    )
+    .unwrap();
+    let ask = |extra: Value| {
+        let mut v = json!({"board": "icesugar-1-5", "constraint_file": "pins.pcf"});
+        for (k, x) in extra.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    };
+    // Off by default on an iCE40 UltraPlus.
+    for (extra, used) in [
+        (json!({}), 0),
+        (json!({"use_dsp": true}), 2),
+        (json!({"use_dsp": false}), 0),
+    ] {
+        let out = build_it(&state, &src, ask(extra.clone())).await.unwrap();
+        assert_eq!(res(&out, "ICESTORM_DSP").used, used, "{extra}");
+    }
+    // The UP5K has 8.
+    std::fs::write(src.join("main.v"), design(9)).unwrap();
+    let err = build_it(&state, &src, ask(json!({"use_dsp": true})))
+        .await
+        .unwrap_err();
+    assert!(
+        err.message
+            .starts_with("The design needs more DSP blocks than the FPGA has."),
+        "{}",
+        err.message
+    );
+    // An FPGA without them: ignored.
+    std::fs::write(src.join("main.v"), design(2)).unwrap();
+    build_it(&state, &src, json!({"use_dsp": true}))
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn builds_then_is_up_to_date_until_an_input_changes() {
     let state = engine().await;
@@ -187,11 +358,7 @@ async fn builds_then_is_up_to_date_until_an_input_changes() {
     );
     assert!(res(&out, "SB_IO").description.is_some());
     assert!(out.report.starts_with("The design uses "), "{}", out.report);
-    assert!(
-        out.report.contains("Maximum clock speed: "),
-        "{}",
-        out.report
-    );
+    assert!(out.report.contains("Clock CLK: max "), "{}", out.report);
     assert!(
         out.report_summary.starts_with("Uses "),
         "{}",

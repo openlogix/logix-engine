@@ -451,6 +451,23 @@ pub struct FpgaDefinition {
 }
 
 impl FpgaDefinition {
+    /// Whether a build uses the FPGA's DSP blocks for multiplications by
+    /// default, or None for an FPGA without DSP blocks the tools can use:
+    /// iCE40 HX and LP and the smallest GW1N have none, and yosys doesn't
+    /// map multiplications to those of GW5A.
+    pub fn dsp_default(&self) -> Option<bool> {
+        match self.family {
+            // Off, as in yosys: few blocks, and slow ones.
+            Family::Ice40 => self.nextpnr_device.starts_with('u').then_some(false),
+            Family::Gw5a => None,
+            Family::Gw1n => {
+                let small = ["GW1N-1", "GW1NZ-1"];
+                (!small.contains(&self.packer_device.as_deref().unwrap_or(""))).then_some(true)
+            }
+            _ => Some(true),
+        }
+    }
+
     /// What the build depends on: the settings the synthesis, place and
     /// route and packing tools use. Names (part number, size) and the JTAG
     /// ID code don't change the bitstream, so changing them doesn't

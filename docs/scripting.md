@@ -58,7 +58,7 @@ python3 debug_example.py --engine /path/to/logix-engine \
 It builds into the design's `_build_debug` folder, so the normal build stays as it is, programs the board that `list_devices` matches to the build, prints a snapshot of the watched nets each second, pulses a one-bit driven net if `--pulse` names one, and always closes the session, even when something fails:
 
 ```
-Uses 13% of logic cells, max clock 19.4 MHz.
+Uses 13% of logic cells.
 The debugger uses about 272 LUTs (6%) and 248 flip-flops (5%) of the FPGA's 5280 logic cells.
     38 ms  main.speed = 0x16, main.level = 0x25, main.brightness = 0x02, main.direction = 0x0
   1047 ms  main.speed = 0x16, main.level = 0xa4, main.brightness = 0x34, main.direction = 0x0

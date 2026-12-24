@@ -236,6 +236,12 @@ pub struct CatalogFpga {
     /// The FPGA for people: its family, part number and size, such as
     /// "Lattice iCE40 ICE40HX4K-TQ144 (8k)".
     pub label: String,
+    /// Whether build uses the FPGA's DSP blocks, its built-in multipliers,
+    /// for multiplications when the request has no use_dsp. Omitted for an
+    /// FPGA without DSP blocks the tools can use, where use_dsp does
+    /// nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dsp_default: Option<bool>,
 }
 
 impl From<&FpgaDefinition> for CatalogFpga {
@@ -247,6 +253,7 @@ impl From<&FpgaDefinition> for CatalogFpga {
         };
         CatalogFpga {
             label: format!("{} {}{size}", f.family.full_label(), f.part_number),
+            dsp_default: f.dsp_default(),
             fpga: f.clone(),
         }
     }
@@ -503,6 +510,8 @@ mod tests {
         let fpga = &out["fpgas"]["ice40up5k-sg48"];
         assert_eq!(fpga["label"], "Lattice iCE40 ICE40UP5K-SG48 (5k)");
         assert_eq!(fpga["family"], "ice40");
+        // Its DSP blocks are off by default.
+        assert_eq!(fpga["dsp_default"], false);
     }
 
     #[test]
