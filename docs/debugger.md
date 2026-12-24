@@ -273,7 +273,7 @@ net = "main.u_ctrl.state"
   ```
 
   `net` is any net a watch entry could name, a list of one-bit nets
-  included (with a `name`); `pin` is one FPGA pin per bit, a string, or a
+  included (its `name` is optional); `pin` is one FPGA pin per bit, a string, or a
   list of them with the most significant bit's first, as in a combined
   bus. An empty string in a list leaves its bit off the pins, so
   `pin = ["21", "", "", ""]` shows only the most significant bit of a
@@ -518,9 +518,9 @@ change, and keeps the normal build untouched (R3).
 ```
  1. pre-pass (yosys): read user sources -> hierarchy, proc, flatten
                       -> expose read nets, expose -cut override nets
-                      -> write_rtlil    _build/debug/design_debug.il
- 2. generate:         _build/debug/debug_top.v  (user top + debugger + muxes)
-                      _build/debug/debug.pcf    (user constraints + UART pins;
+                      -> write_rtlil    _build/debug_src/design_debug.il
+ 2. generate:         _build/debug_src/debug_top.v  (user top + debugger + muxes)
+                      _build/debug_src/debug.pcf    (user constraints + UART pins;
                                                   debug.lpf on ECP5,
                                                   debug.cst on Gowin,
                                                   debug.xdc on Xilinx)
@@ -664,14 +664,9 @@ the boards. The catalog has no field for a bridge without a `uart` resource.
   (2026-12-17, on macOS, where it ran at 9600 only until the engine set
   speeds through termios there, 2026-12-13; requirements.md, Open
   questions).
-- **A USB serial bridge to the FPGA, no catalog `uart` yet** (likely, from
-  makers' documents): iCEBreaker, iCEstick, iCE40-HX8K breakout, Go Board,
-  IceZUM Alhambra, EDU-CIAA-FPGA, Alchitry Cu, Au and Au+, Arty A7-100T,
-  Arty S7-25 and S7-50, Basys 3, Cmod A7-35T, Nexys A7-50T and A7-100T,
-  ULX3S (all four, FT231X), Icepi Zero (FT231X), iCESugar nano (iCELink),
-  Tang Nano 1K and 4K (BL702, maybe as slow as the 9K's), Tang Primer 20K
-  Dock (BL616), ECP5 Versa (FT2232H), pico-ice (its RP2040's USB serial).
-  Adding their `uart` resources is catalog work, done as any catalog change.
+- **Catalog `uart`, not tested with the debugger** (40): every other board
+  with a `uart` resource in Logix Catalog, such as the iCEBreaker, iCEstick,
+  Basys 3 and ULX3S boards.
 - **Serial only to a processor, not the FPGA fabric** (5): PYNQ-Z1, PYNQ-Z2,
   Zybo Z7-10 and Z7-20, ZedBoard. Their USB UART goes to the Zynq's
   processor side; the debugger needs an adapter on a PMOD.
@@ -688,11 +683,10 @@ the boards. The catalog has no field for a bridge without a `uart` resource.
   Mini, Tang Nano (the first), Tang Primer 20K Lite (the core board alone),
   ThetaMachines ETH4K, ZXTRES, ZXTRES+ and ZXTRES++.
 
-Clocks: 79 of the 81 boards have a catalog clock, from 12 to 125 MHz, and
-every one of them can make 115200 baud within the build's 2%. The two with
-none, the pico-ice and the ODT IcyBlue Feather, have no clock pin in the
-catalog; they need a clock on a pin, with `clock_mhz` (not their internal
-oscillator, above).
+Clocks: every board but the ODT IcyBlue Feather has a catalog clock, from 12
+to 125 MHz, and every one of them can make 115200 baud within the build's 2%.
+The ODT IcyBlue Feather needs a clock on a pin, with `clock_mhz` (not its
+internal oscillator, above).
 
 ## Prior art
 
@@ -1068,14 +1062,12 @@ see the cost to-do under To do before porting.
   with its process ID in `<port>.pid` beside it, since on Windows other
   processes can't read a locked file) from `open_debug` until it closes or its program
   ends, also while the port itself is closed for a reconnect. Another
-  soft-agent program then refuses `open_debug` on that port, and
-  `program_board` for the board with that port, with a setup error naming
-  the process, before it programs anything: programming would put another
-  design, perhaps with another debug configuration, under the session.
-  `program_board` in the session's own program goes ahead, pausing the
-  session (Host side, Programming). The plain engine and
-  other programs don't see the lock; in the engine, `program_board` would
-  check it itself.
+  Logix Engine process then refuses `open_debug` on that port, with a setup
+  error naming the process. `program_board` in the session's own program
+  pauses the session (Host side, Programming). `program_board` in another
+  program doesn't check the lock today, so it can put another design under
+  the session, which the session notices by its build ID; programs other
+  than Logix Engine don't see the lock.
   `read_debug` reads watched and driven nets (since 2026-12-06): a driven
   net's entry gives the value the debugger drives, read back from the
   board, and `driven`; to see the design's own value, watch the net too
@@ -1133,9 +1125,7 @@ see the cost to-do under To do before porting.
   debugger's own Verilog, so a board with an older debugger is refused.
 - **Limits:** a READ reply is at most 255 bytes, so a build takes at most
   2040 bits of watched nets, driven values and enables together. A frame
-  that stops arriving is dropped after 25 to 50 byte times. The port isn't
-  locked against the engine's serial tools, so don't open both on one port.
-- **Progress:** `debug_build` reports no progress while it runs yet.
+  that stops arriving is dropped after 25 to 50 byte times.
 - **The toolbar:** one row, as in Logix Waveforms and Logix Diagrams, with no
   page name (the window title says it): the status, a badge whose click
   pauses or resumes the reads while it's Live, Paused or late (the user's
@@ -1208,6 +1198,8 @@ see the cost to-do under To do before porting.
   Host header, so other web pages can't reach the board through it. Its API
   is `GET /api/sessions`, `GET /api/state?session=` (the session's map, the
   host's drive values and a fresh snapshot) and `POST /api/write` (the
-  `write_debug` input). It polls at slightly irregular periods (about 4 per
-  second, 1 per second, or every 5 s), since a round period can match a
+  `write_debug` input), with `GET /api/about`, `GET /api/ports` and
+  `POST /api/port` for the About box and the Port menu. It polls at slightly
+  irregular periods (from about 50 per second to every 60 s, the user's
+  choice; about once a second by default), since a round period can match a
   design's own and show the same phase at every read.

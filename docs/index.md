@@ -28,11 +28,14 @@ MIT or Apache 2.0.
 | [Custom boards](custom-boards.md) | Adding a board that isn't one of the supported boards, step by step, by hand or with an AI agent |
 | [Tool API](tool-api.md) | Every tool, its inputs, outputs and errors, and recipes for frontend developers |
 | [Command line](command-line.md) | Launch arguments and logging |
+| [Debugging with an AI agent](debugging-with-ai.md) | How an AI agent debugs a design on the board |
+| [Scripting](scripting.md) | Using the engine from a script |
+| [Debugger](debugger.md) | The in-design debugger: its design and its file formats |
 | [Requirements](requirements.md) | Goals, platforms, capabilities, versioning, the error model, milestones and open questions |
 | [Architecture](architecture.md) | The design: components, technology choices, testing, distribution and host code examples |
 
 ## Get it
 
-Development builds are on the
-[Releases](https://github.com/openlogix/logix-engine/releases) page. The
-code is on [GitHub](https://github.com/openlogix/logix-engine).
+Download the [Latest release](https://github.com/openlogix/logix-engine/releases/latest),
+whose page has the install steps. Newer pre-releases are daily development
+builds. The code is on [GitHub](https://github.com/openlogix/logix-engine).

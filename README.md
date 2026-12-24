@@ -28,10 +28,12 @@ Available for macOS on Apple Silicon, Windows x64 and Linux x64.
 - **Milestone 2, done:** Logix IDE running on the engine, keeping every feature it had: lint, test, simulate, format, diagram, live tool output, and the same boards across the iCE40, ECP5, Gowin and Xilinx 7-series FPGA families. See [Acceptance and phasing](docs/requirements.md#acceptance-and-phasing).
 - **Milestone 3, released (2026-11-16):** the engine and Logix IDE on Windows.
 - **Milestone 4, released (2026-11-18):** the engine and Logix IDE on Linux.
-- **Milestone 5, released (2026-11-21):** Open Logix's own waveform viewer in place of GTKWave.
+- **Milestone 5, released (2026-11-21):** Open Logix's own waveform viewer.
 - **Milestone 6, released (2026-11-24):** cleanup and fixes, and the public launch.
+- **Milestone 7, released (2026-12-13):** the in-design debugger.
+- **Milestone 8, released (2026-12-24):** Wizards, which make design modules from the values you choose, such as a PLL.
 
-Daily development builds are on the [Releases](https://github.com/openlogix/logix-engine/releases) page.
+Download the [Latest release](https://github.com/openlogix/logix-engine/releases/latest), whose page has the install steps. Newer pre-releases are daily development builds.
 
 ## Documentation
 
@@ -41,9 +43,13 @@ The same docs are published at [www.openlogix.org/logix-engine](https://www.open
 | --- | --- |
 | [Tutorial: FPGA design with Logix Engine and an AI agent](docs/tutorial.md) | Step by step, with an AI agent such as Google Antigravity or Claude Code, from installing the engine to designing, testing and programming a board by prompts |
 | [Requirements](docs/requirements.md) | Goals and non-goals, supported platforms, required capabilities, file safety, versioning, error model, phasing and open questions |
-| [Architecture](docs/architecture.md) | The proposed design: components, technology choices, testing, distribution and host code examples |
+| [Architecture](docs/architecture.md) | The design: components, technology choices, testing, distribution and host code examples |
 | [Tool API](docs/tool-api.md) | The MCP tools, their inputs, outputs and errors |
 | [Command line](docs/command-line.md) | Launch arguments and logging |
+| [Custom boards](docs/custom-boards.md) | Adding a board that isn't one of the supported boards |
+| [Debugger](docs/debugger.md) | The in-design debugger: its design and its file formats |
+| [Debugging with an AI agent](docs/debugging-with-ai.md) | How an AI agent debugs a design on the board |
+| [Scripting](docs/scripting.md) | Using the engine from a script |
 
 ## Development
 
