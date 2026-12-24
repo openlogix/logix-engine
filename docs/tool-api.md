@@ -1373,8 +1373,8 @@ So code a Wizard made can be opened in its Wizard again, `run_wizard`'s `text` i
 //     "module_name": "pll",
 //     "input_mhz": 12,
 //     "output_mhz": 48,
-//     "simulation": "bypass",
-//     "pll_cell": "SB_PLL40_PAD"
+//     "pll_cell": "SB_PLL40_PAD",
+//     "simulation": "bypass"
 //   }
 // }
 // 12 MHz in, 48 MHz wanted, 48 MHz out.
@@ -1427,7 +1427,7 @@ Output:
       "wizard": "pll",
       "name": "PLL Wizard",
       "version": 4,
-      "parameters": { "module_name": "pll", "input_mhz": 12, "output_mhz": 48, "simulation": "bypass", "pll_cell": "SB_PLL40_PAD" },
+      "parameters": { "module_name": "pll", "input_mhz": 12, "output_mhz": 48, "pll_cell": "SB_PLL40_PAD", "simulation": "bypass" },
       "first_line": 1,
       "last_line": 45,
       "indent": "",
@@ -1493,7 +1493,7 @@ Output (shortened):
       "index": 0,
       "on": true,
       "module_name": "pll",
-      "code": { "wizard": "pll", "name": "PLL Wizard", "version": 4, "parameters": { "input_mhz": 12, "output_mhz": 48, "module_name": "pll", "pll_cell": "SB_PLL40_PAD", "simulation": "bypass" }, "first_line": 4, "last_line": 52, "indent": "", "edited": false },
+      "code": { "wizard": "pll", "name": "PLL Wizard", "version": 4, "parameters": { "module_name": "pll", "input_mhz": 12, "output_mhz": 48, "pll_cell": "SB_PLL40_PAD", "simulation": "bypass" }, "first_line": 4, "last_line": 52, "indent": "", "edited": false },
       "group": "clocks",
       "values": [ { "id": "input_mhz", "label": "Input", "text": "12 MHz" }, { "id": "output_mhz", "label": "Output", "text": "48 MHz" }, "..." ],
       "summary": "12 MHz → 48 MHz, SB_PLL40_PAD, Pass through",
