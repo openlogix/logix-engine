@@ -314,7 +314,10 @@ pub struct BuildRequest {
     pub defines: BTreeMap<String, String>,
     pub options: BuildOptions,
     /// Let the tools print more, without changing the result.
-    pub verbose: bool,
+    pub verbose_synthesis: bool,
+    pub verbose_pnr: bool,
+    /// Build even when nothing changed.
+    pub always_run: bool,
 }
 
 /// What a build returns (Table 7).
@@ -341,10 +344,10 @@ pub struct BuildRecord {
     pub board: ResolvedBoard,
     pub board_checksum: String,
     pub result: BuildResult,
-    /// The last build with this result failed its clock check, so
-    /// program_board refuses it.
+    /// The last build with this result failed its clock check or its
+    /// warnings (warnings_as_errors), so program_board refuses it.
     #[serde(default)]
-    pub clock_check_failed: bool,
+    pub checks_failed: bool,
 }
 
 /// Reads a build record, if there is a valid one.
@@ -617,7 +620,8 @@ pub async fn build(
     inputs.extend(find_data_files(&req.source_folder, &sources));
     let checksum = inputs_checksum(&req, &inputs, &core_id)?;
 
-    if let Some(record) = read_record(&req.build_folder)
+    if !req.always_run
+        && let Some(record) = read_record(&req.build_folder)
         && record.inputs_checksum == checksum
         && req.build_folder.join(&record.result.bitstream).is_file()
     {
@@ -670,7 +674,7 @@ pub async fn build(
     // Synthesis, run in the source folder so files are reported as given.
     phases.start("Synthesizing");
     let mut args: Vec<OsString> = Vec::new();
-    if !req.verbose {
+    if !req.verbose_synthesis {
         args.push("-q".into());
     }
     let base: [OsString; 5] = [
@@ -715,7 +719,7 @@ pub async fn build(
         fpga,
         &req.top_module,
         &req.source_folder.join(&req.constraint_file),
-        req.verbose,
+        req.verbose_pnr,
     );
     let pnr = run_step("placing and routing", pnr_tool, &pnr_bin, args, out, call).await;
     let pnr_out = match &pnr {
@@ -778,18 +782,18 @@ pub async fn build(
         board_checksum: req.board.checksum(),
         board: req.board.clone(),
         result: result.clone(),
-        clock_check_failed: false,
+        checks_failed: false,
     };
     write_record(out, &record)?;
     log::info!("Build in {} done", out.display());
     Ok(result)
 }
 
-/// Notes in the build record how the clock check went.
-pub fn set_clock_check(build_folder: &Path, failed: bool) -> Result<(), ToolError> {
+/// Notes in the build record whether the checks the request asks for failed.
+pub fn set_checks_failed(build_folder: &Path, failed: bool) -> Result<(), ToolError> {
     match read_record(build_folder) {
-        Some(mut record) if record.clock_check_failed != failed => {
-            record.clock_check_failed = failed;
+        Some(mut record) if record.checks_failed != failed => {
+            record.checks_failed = failed;
             write_record(build_folder, &record)
         }
         _ => Ok(()),

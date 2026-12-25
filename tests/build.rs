@@ -227,11 +227,7 @@ endmodule
     assert_eq!(clock(&result, "fast").result, Some(ClockResult::TooSlow));
     // Its bitstream can't be programmed, until a build passes again.
     let folder = src.join("_build");
-    let failed = |f: &Path| {
-        logix_engine::build::read_record(f)
-            .unwrap()
-            .clock_check_failed
-    };
+    let failed = |f: &Path| logix_engine::build::read_record(f).unwrap().checks_failed;
     assert!(failed(&folder));
     build_it(&state, &src, json!({"check_clocks": true}))
         .await
@@ -249,6 +245,138 @@ endmodule
         assert_eq!(err.category, logix_engine::errors::Category::Request);
         assert!(err.message.contains(text), "{}", err.message);
     }
+}
+
+/// warnings_as_errors: lint's warnings and the build's, alone and with a
+/// failed clock check.
+#[tokio::test]
+async fn warnings_fail_the_build_when_asked() {
+    use logix_engine::errors::{ActionCode, Category, Severity};
+    let state = engine().await;
+    let (_tmp, src) = project();
+    let folder = src.join("_build");
+    let failed = || {
+        logix_engine::build::read_record(&folder)
+            .unwrap()
+            .checks_failed
+    };
+    // No warnings: nothing to fail on.
+    let strict = json!({"warnings_as_errors": true, "lint": true});
+    let clean = build_it(&state, &src, strict.clone()).await.unwrap();
+    assert!(clean.diagnostics.is_empty(), "{:#?}", clean.diagnostics);
+
+    // A width mismatch, which only lint reports.
+    std::fs::write(
+        src.join("main.v"),
+        "module main(input CLK, output LED0, output LED1);
+  reg [3:0] n = 0;
+  wire [7:0] wide = 8'd1;
+  always @(posedge CLK) n <= n + wide;
+  assign LED0 = n[3];
+  assign LED1 = 0;
+endmodule
+",
+    )
+    .unwrap();
+    let relaxed = build_it(&state, &src, json!({"lint": true})).await.unwrap();
+    let count = relaxed.diagnostics.len();
+    assert!(count > 0);
+    assert!(!failed());
+    let err = build_it(&state, &src, strict).await.unwrap_err();
+    assert_eq!(err.category, Category::Design);
+    assert!(
+        err.message.ends_with("treated as an error.")
+            || err.message == format!("{count} warnings are treated as errors."),
+        "{}",
+        err.message
+    );
+    assert_eq!(err.action.as_ref().unwrap().code, ActionCode::FixWarnings);
+    // Still warnings, once each, with the whole result.
+    assert_eq!(err.diagnostics.len(), count);
+    assert!(
+        err.diagnostics
+            .iter()
+            .all(|d| d.severity == Severity::Warning)
+    );
+    let result: build::BuildOutput =
+        serde_json::from_value(err.data.unwrap()["build"].clone()).unwrap();
+    assert!(result.up_to_date);
+    assert!(failed());
+
+    // Without lint, there's no warning to fail on, and it can be programmed.
+    build_it(&state, &src, json!({"warnings_as_errors": true}))
+        .await
+        .unwrap();
+    assert!(!failed());
+
+    // A warning of the build itself: again on a build that's up to date.
+    std::fs::write(
+        src.join("main.v"),
+        "module main(input CLK, output LED0, output LED1);
+  wire nothing;
+  assign LED0 = nothing;
+  assign LED1 = CLK;
+endmodule
+",
+    )
+    .unwrap();
+    for up_to_date in [false, true] {
+        let err = build_it(&state, &src, json!({"warnings_as_errors": true}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.action.as_ref().unwrap().code, ActionCode::FixWarnings);
+        assert_eq!(err.data.unwrap()["build"]["up_to_date"], up_to_date);
+    }
+    // Both checks: one message, and the clocks' action.
+    let both = json!({"warnings_as_errors": true, "check_clocks": true,
+        "clocks": {"old": {"mhz": 1}}});
+    let err = build_it(&state, &src, both).await.unwrap_err();
+    assert!(
+        err.message.contains("clock check. ") && err.message.contains("treated as"),
+        "{}",
+        err.message
+    );
+    assert_eq!(err.action.unwrap().code, ActionCode::FixClocks);
+}
+
+/// verbose_synthesis and verbose_pnr: each its own tool's output, on a build
+/// that ran before too, with the same result.
+#[tokio::test]
+async fn one_tool_can_be_verbose() {
+    use logix_engine::progress::{OutputSink, ToolLine};
+    /// The tool of each line.
+    #[derive(Default)]
+    struct Tools(std::sync::Mutex<Vec<String>>);
+    impl OutputSink for Tools {
+        fn line(&self, line: &ToolLine) {
+            self.0.lock().unwrap().push(line.tool.to_string());
+        }
+    }
+    let state = engine().await;
+    let (_tmp, src) = project();
+    let run = async |extra: Value| {
+        let tools = Arc::new(Tools::default());
+        let mut c = Call::new(Arc::new(NoProgress), CancellationToken::new());
+        c.output = tools.clone();
+        let out = build::run(&state, request(&src, extra), &c).await.unwrap();
+        let tools = tools.0.lock().unwrap();
+        let count = |tool: &str| tools.iter().filter(|t| t.starts_with(tool)).count();
+        (count("yosys"), count("nextpnr"), out)
+    };
+    let quiet = run(json!({})).await;
+    let synthesis = run(json!({"verbose_synthesis": true})).await;
+    let pnr = run(json!({"verbose_pnr": true})).await;
+    assert!(synthesis.0 > quiet.0 + 50, "{} {}", synthesis.0, quiet.0);
+    assert_eq!(synthesis.1, quiet.1);
+    assert!(pnr.1 > quiet.1 + 10, "{} {}", pnr.1, quiet.1);
+    assert_eq!(pnr.0, quiet.0);
+    for (_, _, out) in [&synthesis, &pnr] {
+        assert!(!out.up_to_date);
+        assert_eq!(out.warnings, quiet.2.warnings);
+        assert_eq!(out.report, quiet.2.report);
+    }
+    // Quiet again: nothing to build.
+    assert!(run(json!({})).await.2.up_to_date);
 }
 
 /// use_dsp: the FPGA's default, on, off, and too many for the FPGA.

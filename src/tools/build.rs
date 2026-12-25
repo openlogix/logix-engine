@@ -33,7 +33,8 @@ impl EngineTool for Build {
         true to check the design with lint first, as an editor's Verify does: its problems \
         join the build's in diagnostics, without repeats, and never stop the build. \
         clocks_summary gives the speed each clock can reach and, when known, the speed it has; \
-        set check_clocks to true to fail the build when a clock is too slow. After a \
+        set check_clocks to true to fail the build when a clock is too slow, and \
+        warnings_as_errors to fail it on any warning. After a \
         successful build, program_board programs the bitstream into the board.";
     const READ_ONLY: bool = false;
     const OPEN_WORLD: bool = true;
@@ -150,6 +151,20 @@ pub struct BuildInput {
     /// are in clocks_summary even without check_clocks.
     #[serde(default)]
     pub clocks: BTreeMap<String, ClockTarget>,
+    /// Treat warnings as errors: the build is a design error (action
+    /// fix_warnings) when diagnostics would have a warning, the build's or,
+    /// with lint, lint's. The error's data.build holds the whole build
+    /// result. Ignored for a debug build. Defaults to false.
+    #[serde(default)]
+    pub warnings_as_errors: bool,
+    /// Let synthesis (yosys) print all it has to say, as verbose does for
+    /// every tool. The build then always runs, even with no changes since
+    /// the last one, so there's something to print. Defaults to false.
+    #[serde(default)]
+    pub verbose_synthesis: bool,
+    /// The same for place and route (nextpnr). Defaults to false.
+    #[serde(default)]
+    pub verbose_pnr: bool,
 }
 
 /// The build result.
@@ -369,7 +384,9 @@ pub fn check(input: BuildInput) -> Result<BuildRequest, ToolError> {
         constraint_file: input.constraint_file,
         build_folder,
         defines: input.defines,
-        verbose: input.verbose,
+        verbose_synthesis: input.verbose || input.verbose_synthesis,
+        verbose_pnr: input.verbose || input.verbose_pnr,
+        always_run: input.verbose_synthesis || input.verbose_pnr,
     })
 }
 
@@ -396,6 +413,7 @@ pub async fn run(
     });
     let targets = input.clocks.clone();
     let check_clocks = input.check_clocks;
+    let warnings_as_errors = input.warnings_as_errors;
     let request = check(input)?;
     let build_folder = request.build_folder.clone();
     let board_clocks = board_clock_pins(&request);
@@ -447,7 +465,14 @@ pub async fn run(
             || clocks
                 .iter()
                 .any(|c| c.result != Some(build::clocks::ClockResult::Ok)));
-    build::set_clock_check(&build_folder, failed)?;
+    let diagnostics = merge_diagnostics(linted, r.warnings.clone());
+    let warnings = if warnings_as_errors {
+        let is_warning = |d: &&Diagnostic| d.severity == crate::errors::Severity::Warning;
+        diagnostics.iter().filter(is_warning).count()
+    } else {
+        0
+    };
+    build::set_checks_failed(&build_folder, failed || warnings > 0)?;
     let clock_check = match (check_clocks, failed) {
         (false, _) => ClockCheck::Off,
         (true, false) => ClockCheck::Passed,
@@ -465,13 +490,13 @@ pub async fn run(
         bitstream: r.bitstream,
         board_variant,
         up_to_date: r.up_to_date,
-        diagnostics: merge_diagnostics(linted, r.warnings.clone()),
+        diagnostics,
         checked_files: checked,
         warnings: r.warnings,
         debug: None,
     };
-    if failed {
-        Err(clocks_failed(out))
+    if failed || warnings > 0 {
+        Err(checks_failed(out, warnings))
     } else {
         Ok(out)
     }
@@ -497,27 +522,42 @@ fn board_clock_pins(request: &BuildRequest) -> BTreeMap<String, f64> {
         .collect()
 }
 
-/// The error of a build that failed only its clock check: the report says
-/// what's wrong with each clock, and data.build is the whole result, for a
-/// host to show as it does a build's.
-fn clocks_failed(mut out: BuildOutput) -> ToolError {
+/// The error of a build that failed only what the request asks to check, its
+/// clocks or its warnings (how many count as errors): the report says what's
+/// wrong with each clock, and data.build is the whole result, for a host to
+/// show as it does a build's.
+fn checks_failed(mut out: BuildOutput, warnings: usize) -> ToolError {
     let n = out.unused_clocks.len()
         + out
             .clocks_summary
             .iter()
             .filter(|c| c.result != Some(build::clocks::ClockResult::Ok))
             .count();
-    let clocks = if n == 1 { "clock" } else { "clocks" };
-    let mut e = ToolError::new(
-        Category::Design,
-        format!("{n} {clocks} didn't pass the clock check."),
-    );
+    let clocks_failed = out.clock_check == ClockCheck::Failed;
+    let mut problems = Vec::new();
+    if clocks_failed {
+        let clocks = if n == 1 { "clock" } else { "clocks" };
+        problems.push(format!("{n} {clocks} didn't pass the clock check."));
+    }
+    match warnings {
+        0 => {}
+        1 => problems.push("1 warning is treated as an error.".into()),
+        _ => problems.push(format!("{warnings} warnings are treated as errors.")),
+    }
+    let mut e = ToolError::new(Category::Design, problems.join(" "));
     e.details = out.report.clone();
     e.diagnostics = out.diagnostics.clone();
-    e.action = Some(Action {
-        code: ActionCode::FixClocks,
-        description: "Make the design faster, or change the clocks' target speeds and margins."
-            .into(),
+    e.action = Some(if clocks_failed {
+        Action {
+            code: ActionCode::FixClocks,
+            description: "Make the design faster, or change the clocks' target speeds and margins."
+                .into(),
+        }
+    } else {
+        Action {
+            code: ActionCode::FixWarnings,
+            description: "Fix the warnings, or build without treating warnings as errors.".into(),
+        }
     });
     let mut data = serde_json::Map::new();
     data.insert("checked_files".into(), serde_json::json!(out.checked_files));

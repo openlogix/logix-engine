@@ -64,6 +64,8 @@ struct DebugBuildInput {
     build_folder: String,
     defines: BTreeMap<String, String>,
     verbose: bool,
+    verbose_synthesis: bool,
+    verbose_pnr: bool,
     use_dsp: Option<bool>,
     clocks: BTreeMap<String, crate::build::clocks::ClockTarget>,
 }
@@ -196,6 +198,8 @@ pub async fn run(
         build_folder: request.build_folder,
         defines: request.defines,
         verbose: request.verbose,
+        verbose_synthesis: request.verbose_synthesis,
+        verbose_pnr: request.verbose_pnr,
         use_dsp: request.use_dsp,
         clocks: request.clocks,
     };
@@ -396,10 +400,13 @@ pub async fn run(
         build_folder: out.to_string_lossy().to_string(),
         defines: BTreeMap::new(),
         verbose: input.verbose,
+        verbose_synthesis: input.verbose_synthesis,
+        verbose_pnr: input.verbose_pnr,
         lint: false,
         debug_file: None,
         use_dsp: input.use_dsp,
         check_clocks: false,
+        warnings_as_errors: false,
         clocks: input.clocks.clone(),
     };
     let mut build = match Box::pin(engine_build::run(state, inner, call)).await {

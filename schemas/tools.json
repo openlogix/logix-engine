@@ -6210,7 +6210,7 @@
   },
   {
     "name": "build",
-    "description": "Builds an FPGA design into a bitstream: synthesizes the Verilog or SystemVerilog sources, places and routes them on the board's FPGA using the constraint file, which maps top-level ports to pins (.pcf for iCE40, .lpf for ECP5, .cst for Gowin, .xdc for Xilinx), and packs the bitstream into the build folder. Give the source files explicitly; the engine doesn't search for them, though `include files are found next to the including file or in the source folder. A build with no changes since the last one returns at once with up_to_date set. The first build may download the toolchain package first, which takes a few minutes. Design problems come back as a design error with diagnostics at file and line. Set lint to true to check the design with lint first, as an editor's Verify does: its problems join the build's in diagnostics, without repeats, and never stop the build. clocks_summary gives the speed each clock can reach and, when known, the speed it has; set check_clocks to true to fail the build when a clock is too slow. After a successful build, program_board programs the bitstream into the board.",
+    "description": "Builds an FPGA design into a bitstream: synthesizes the Verilog or SystemVerilog sources, places and routes them on the board's FPGA using the constraint file, which maps top-level ports to pins (.pcf for iCE40, .lpf for ECP5, .cst for Gowin, .xdc for Xilinx), and packs the bitstream into the build folder. Give the source files explicitly; the engine doesn't search for them, though `include files are found next to the including file or in the source folder. A build with no changes since the last one returns at once with up_to_date set. The first build may download the toolchain package first, which takes a few minutes. Design problems come back as a design error with diagnostics at file and line. Set lint to true to check the design with lint first, as an editor's Verify does: its problems join the build's in diagnostics, without repeats, and never stop the build. clocks_summary gives the speed each clock can reach and, when known, the speed it has; set check_clocks to true to fail the build when a clock is too slow, and warnings_as_errors to fail it on any warning. After a successful build, program_board programs the bitstream into the board.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "BuildInput",
@@ -6321,6 +6321,21 @@
             "$ref": "#/$defs/ClockTarget"
           },
           "default": {}
+        },
+        "warnings_as_errors": {
+          "description": "Treat warnings as errors: the build is a design error (action\nfix_warnings) when diagnostics would have a warning, the build's or,\nwith lint, lint's. The error's data.build holds the whole build\nresult. Ignored for a debug build. Defaults to false.",
+          "type": "boolean",
+          "default": false
+        },
+        "verbose_synthesis": {
+          "description": "Let synthesis (yosys) print all it has to say, as verbose does for\nevery tool. The build then always runs, even with no changes since\nthe last one, so there's something to print. Defaults to false.",
+          "type": "boolean",
+          "default": false
+        },
+        "verbose_pnr": {
+          "description": "The same for place and route (nextpnr). Defaults to false.",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false,
@@ -7961,6 +7976,11 @@
               "description": "build with check_clocks: a clock is too slow, needs a target speed,\nor isn't in the design. data.build holds the build's result, whose\nclocks_summary and unused_clocks say which.",
               "type": "string",
               "const": "fix_clocks"
+            },
+            {
+              "description": "build with warnings_as_errors: the build has warnings, which are in\ndiagnostics. data.build holds the build's result.",
+              "type": "string",
+              "const": "fix_warnings"
             }
           ]
         },

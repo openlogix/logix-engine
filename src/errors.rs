@@ -99,6 +99,9 @@ pub enum ActionCode {
     /// or isn't in the design. data.build holds the build's result, whose
     /// clocks_summary and unused_clocks say which.
     FixClocks,
+    /// build with warnings_as_errors: the build has warnings, which are in
+    /// diagnostics. data.build holds the build's result.
+    FixWarnings,
 }
 
 /// A suggested action, with a code for the host and a description for people.
