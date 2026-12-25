@@ -6,7 +6,8 @@
 //! catalog and the request's own definitions), never against precomputed
 //! data, since hosts can define boards at any time.
 
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -311,8 +312,104 @@ pub struct Candidate<'a> {
 }
 
 /// Lists the connected USB devices, the ones the engine can't open
-/// included, sorted by vendor, product, bus and device.
+/// included, sorted by vendor, product, bus and device. Opens each one to
+/// read its names.
 pub fn scan() -> Result<Vec<Device>, ToolError> {
+    scan_with(KnownNames::default())
+}
+
+/// As scan, but opens only the devices whose names the last scan didn't
+/// read, for hosts that list the devices every few seconds: opening a
+/// device may get in the way of another program that uses it, such as one
+/// programming the board.
+pub fn scan_with_known_names() -> Result<Vec<Device>, ToolError> {
+    let known = LAST_NAMES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    scan_with(known)
+}
+
+/// What the device's strings say, read by opening it.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Names {
+    manufacturer: Option<String>,
+    product: Option<String>,
+    serial_number: Option<String>,
+    /// Every string the device has was read: false when one couldn't be,
+    /// such as while another program uses the device.
+    complete: bool,
+}
+
+/// A connected device, for as long as it stays plugged in: plugged in
+/// again, it usually gets another address.
+#[derive(Debug, Clone, PartialEq)]
+struct DeviceKey {
+    bus: u8,
+    address: u8,
+    ports: Vec<u8>,
+    vid: u16,
+    pid: u16,
+    release: Option<String>,
+}
+
+/// The names the last scan read (or knew), of the devices it could open.
+#[derive(Debug, Clone, Default)]
+struct KnownNames {
+    /// When that scan was; None for no scan.
+    at: Option<Instant>,
+    names: Vec<(DeviceKey, Names)>,
+}
+
+/// How old the last scan may be for its names to count. Some systems give
+/// a device plugged in the same port the same address again, so after a
+/// longer pause the device there may be another one with the same USB IDs.
+const KNOWN_NAMES_MAX_AGE: Duration = Duration::from_secs(10);
+
+static LAST_NAMES: Mutex<KnownNames> = Mutex::new(KnownNames {
+    at: None,
+    names: Vec::new(),
+});
+
+impl KnownNames {
+    /// A device's names, when the last scan was recent and read them all.
+    /// A device that couldn't be opened isn't known, so it's tried again:
+    /// it may have got its driver or udev rule meanwhile.
+    fn names(&self, key: &DeviceKey) -> Option<Names> {
+        if self.at?.elapsed() > KNOWN_NAMES_MAX_AGE {
+            return None;
+        }
+        let (_, names) = self.names.iter().find(|(k, _)| k == key)?;
+        names.complete.then(|| names.clone())
+    }
+}
+
+/// Opens a device and reads its names; None when it can't be opened.
+fn read_names(d: &rusb::Device<rusb::Context>, desc: &rusb::DeviceDescriptor) -> Option<Names> {
+    let timeout = Duration::from_millis(500);
+    let handle = d.open().ok()?;
+    let lang = handle
+        .read_languages(timeout)
+        .ok()
+        .and_then(|l| l.first().copied());
+    let mut complete = true;
+    // A string the device has no index for isn't missing.
+    let mut read = |index: Option<u8>| {
+        index?;
+        let text = lang.and_then(|lang| handle.read_string_descriptor(lang, index?, timeout).ok());
+        complete &= text.is_some();
+        text.map(|s| crate::text::to_text(&s))
+            .filter(|s| !s.is_empty())
+    };
+    let manufacturer = read(desc.manufacturer_string_index());
+    let product = read(desc.product_string_index());
+    let serial_number = read(desc.serial_number_string_index());
+    Some(Names {
+        manufacturer,
+        product,
+        serial_number,
+        complete,
+    })
+}
+
+fn scan_with(known: KnownNames) -> Result<Vec<Device>, ToolError> {
     use rusb::UsbContext;
     // A context of its own, not rusb's global one, whose start panics when
     // libusb can't start (such as on Linux without /dev/bus/usb, in a
@@ -325,30 +422,33 @@ pub fn scan() -> Result<Vec<Device>, ToolError> {
                 "Check that this program may access USB devices.",
             )
         })?;
-    let timeout = Duration::from_millis(500);
+    let mut read = Vec::new();
     let mut out = Vec::new();
     for d in list.iter() {
         let Ok(desc) = d.device_descriptor() else {
             continue;
         };
-        let (mut manufacturer, mut product, mut serial_number) = (None, None, None);
-        let mut reachable = false;
-        if let Ok(handle) = d.open() {
-            reachable = true;
-            let lang = handle
-                .read_languages(timeout)
-                .ok()
-                .and_then(|l| l.first().copied());
-            if let Some(lang) = lang {
-                let clean = |s: Option<String>| {
-                    s.map(|s| crate::text::to_text(&s))
-                        .filter(|s| !s.is_empty())
-                };
-                manufacturer = clean(handle.read_manufacturer_string(lang, &desc, timeout).ok());
-                product = clean(handle.read_product_string(lang, &desc, timeout).ok());
-                serial_number = clean(handle.read_serial_number_string(lang, &desc, timeout).ok());
-            }
+        let release = raw_release(&d);
+        let key = DeviceKey {
+            bus: d.bus_number(),
+            address: d.address(),
+            ports: d.port_numbers().unwrap_or_default(),
+            vid: desc.vendor_id(),
+            pid: desc.product_id(),
+            release: release.clone(),
+        };
+        let names = known.names(&key).or_else(|| read_names(&d, &desc));
+        let reachable = names.is_some();
+        let names = names.unwrap_or_default();
+        if reachable {
+            read.push((key, names.clone()));
         }
+        let Names {
+            manufacturer,
+            product,
+            serial_number,
+            ..
+        } = names;
         // The port path stays the same when the device is plugged in again
         // in the same port; the device number doesn't.
         let location = match d.port_numbers() {
@@ -374,7 +474,7 @@ pub fn scan() -> Result<Vec<Device>, ToolError> {
             location,
             reachable,
         );
-        device.release = raw_release(&d);
+        device.release = release;
         // Read from the descriptors the system already has, without opening
         // the device, so devices without a usable driver have them too.
         if let Ok(config) = d
@@ -390,6 +490,10 @@ pub fn scan() -> Result<Vec<Device>, ToolError> {
         }
         out.push(device);
     }
+    *LAST_NAMES.lock().unwrap_or_else(|e| e.into_inner()) = KnownNames {
+        at: Some(Instant::now()),
+        names: read,
+    };
     out.sort_by(|a, b| (&a.vid, &a.pid, a.bus, a.device).cmp(&(&b.vid, &b.pid, b.bus, b.device)));
     Ok(out)
 }
@@ -1157,6 +1261,57 @@ pub mod tests {
         assert!(!is_factory_default_name("Dual RS232-HS v2"));
     }
 
+    /// Names count only for the same device, read in full, by a recent scan.
+    #[test]
+    fn known_names_are_for_the_same_device_and_a_short_time() {
+        let key = DeviceKey {
+            bus: 1,
+            address: 7,
+            ports: vec![2, 1],
+            vid: 0x0403,
+            pid: 0x6010,
+            release: Some("0700".to_string()),
+        };
+        let names = Names {
+            product: Some("Alhambra II v1.0A".to_string()),
+            complete: true,
+            ..Names::default()
+        };
+        let known = |at, names| KnownNames {
+            at,
+            names: vec![(key.clone(), names)],
+        };
+        let now = Some(Instant::now());
+        assert_eq!(known(now, names.clone()).names(&key), Some(names.clone()));
+        // Plugged in again, in another port, or another device there.
+        for other in [
+            DeviceKey {
+                address: 8,
+                ..key.clone()
+            },
+            DeviceKey {
+                ports: vec![2, 2],
+                ..key.clone()
+            },
+            DeviceKey {
+                pid: 0x6014,
+                ..key.clone()
+            },
+        ] {
+            assert_eq!(known(now, names.clone()).names(&other), None);
+        }
+        // Read in part, such as while another program used the device.
+        let part = Names {
+            complete: false,
+            ..names.clone()
+        };
+        assert_eq!(known(now, part).names(&key), None);
+        // An old scan, or none.
+        let old = Instant::now().checked_sub(KNOWN_NAMES_MAX_AGE + Duration::from_secs(1));
+        assert_eq!(known(old, names.clone()).names(&key), None);
+        assert_eq!(known(None, names).names(&key), None);
+    }
+
     #[test]
     fn scanning_works_here() {
         // On Linux without USB (/dev/bus/usb, as on CI runners) libusb can't
@@ -1172,6 +1327,8 @@ pub mod tests {
         }
         // Elsewhere, checks libusb starts; the list depends on the machine.
         let devices = scan().unwrap();
+        // With the names just read, the same list.
+        assert_eq!(scan_with_known_names().unwrap(), devices);
         for d in &devices {
             assert_eq!(d.vid.len(), 4);
             assert!(d.id.starts_with("usb:"));

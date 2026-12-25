@@ -7282,6 +7282,11 @@
             "null"
           ],
           "default": null
+        },
+        "cached_names_ok": {
+          "description": "Whether the names of devices read by a scan in the last few seconds\nmay be used again, so that only newly connected devices are opened.\nFor a host that lists the devices every few seconds, such as to show\nwhether the board is connected: opening a device may get in the way\nof another program that uses it. Don't set it to choose a device to\nprogram. Defaults to false: every device's names are read now.",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false,
