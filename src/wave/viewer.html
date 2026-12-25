@@ -699,6 +699,37 @@ function suggestClock() {
   }
   return best && best.path;
 }
+// The clock's usual period: the middle one of all its periods.
+const usualPeriods = new Map();
+function usualPeriod() {
+  if (!usualPeriods.has(S.clock)) {
+    const E = S.edges, p = new Float64Array(E.length - 1);
+    for (let k = 1; k < E.length; k++) p[k - 1] = E[k] - E[k - 1];
+    usualPeriods.set(S.clock, p.sort()[p.length >> 1]);
+  }
+  return usualPeriods.get(S.clock);
+}
+// A clock that isn't steady, such as a strobe, leaves the ruler empty where
+// no round cycle falls: the edges on both sides of a gap, three usual
+// periods or more, are labeled too where their labels fit. Only real edges:
+// nothing is counted inside a gap.
+function gapMarks(round, X, W) {
+  const E = S.edges, wide = 3 * usualPeriod(), out = [];
+  const width = (label) => 4 + label.length * 6.7 + 8;
+  const taken = round.map((m) => [X(m.t), X(m.t) + width(m.label)]);
+  const add = (k) => {
+    const label = k.toLocaleString('en-US'), x = X(E[k]), end = x + width(label);
+    if (x < 0 || end > W || taken.some(([a, b]) => x < b && end > a)) return;
+    taken.push([x, end]); out.push({ t: E[k], label });
+  };
+  const gaps = [];
+  for (let k = Math.max(0, idx(E, S.start)); k < E.length && E[k] <= S.end; k++)
+    if ((k + 1 < E.length ? E[k + 1] : S.wave.end) - E[k] >= wide) gaps.push(k);
+  // The edge a gap follows first: its label has the gap to itself.
+  for (const k of gaps) add(k);
+  for (const k of gaps) if (k + 1 < E.length && E[k + 1] <= S.end) add(k + 1);
+  return out;
+}
 const canCount = () => !!S.clock && S.edges.length > 1;
 // Chooses the clock and counts its cycles (the picker, Count cycles of).
 function pickClock(path) {
@@ -1036,6 +1067,7 @@ function draw() {
   if (counting()) {
     const c0 = cyclePos(S.start), c1 = cyclePos(S.end), cstep = Math.max(1, niceStep(c1 - c0, W));
     for (let c = Math.max(0, Math.ceil(c0 / cstep) * cstep); c <= c1 && c < S.edges.length; c += cstep) marks.push({ t: S.edges[c], label: c.toLocaleString('en-US') });
+    marks.push(...gapMarks(marks, X, W));
   } else {
     for (let t = Math.ceil(S.start / step) * step; t <= S.end; t += step) marks.push({ t, label: fmtTime(t) });
   }
