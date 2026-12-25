@@ -30,7 +30,7 @@ test("a bit's menu only reads it", async ({ page }) => {
   await withBits(page);
   const its = await menuOf(page, page.locator("#names .nrow.bit").nth(2));
   expect(its.some((t) => /group|blank|Hide this signal|analog/.test(t))).toBe(false);
-  expect(its.some((t) => /Copy the name/.test(t))).toBe(true);
+  expect(its.some((t) => /Copy name/.test(t))).toBe(true);
   expect(its.some((t) => /each bit/.test(t))).toBe(false);
 });
 
