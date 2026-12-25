@@ -10,8 +10,10 @@ use serde::{Deserialize, Serialize};
 
 use super::{Call, EngineTool};
 use crate::board;
-use crate::build::{self, BuildRequest};
-use crate::errors::{Diagnostic, ToolError};
+use crate::build::clocks::ClockTarget;
+use crate::build::summary::{self, ClockCheck};
+use crate::build::{self, BuildOptions, BuildRequest};
+use crate::errors::{Action, ActionCode, Category, Diagnostic, ToolError};
 use crate::paths;
 use crate::progress::ProgressSink;
 use crate::state::EngineState;
@@ -29,7 +31,10 @@ impl EngineTool for Build {
         build may download the toolchain package first, which takes a few minutes. Design \
         problems come back as a design error with diagnostics at file and line. Set lint to \
         true to check the design with lint first, as an editor's Verify does: its problems \
-        join the build's in diagnostics, without repeats, and never stop the build. After a \
+        join the build's in diagnostics, without repeats, and never stop the build. \
+        clocks_summary gives the speed each clock can reach and, when known, the speed it has; \
+        set check_clocks to true to fail the build when a clock is too slow, and \
+        warnings_as_errors to fail it on any warning. After a \
         successful build, program_board programs the bitstream into the board.";
     const READ_ONLY: bool = false;
     const OPEN_WORLD: bool = true;
@@ -124,6 +129,42 @@ pub struct BuildInput {
     /// normal build.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debug_file: Option<String>,
+    /// Use the FPGA's DSP blocks, its built-in multipliers, for the
+    /// design's multiplications (true), or make them from logic (false).
+    /// Omitted means the FPGA's default, dsp_default in get_catalog's
+    /// fpgas. Ignored for an FPGA without DSP blocks (dsp_default is
+    /// omitted there).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_dsp: Option<bool>,
+    /// Check that the design's clocks are fast enough: the build is a
+    /// design error (action fix_clocks) when a clock can't reach its target
+    /// speed with its margin, when a clock's speed isn't known and clocks
+    /// gives no target, or when clocks names a clock the design doesn't
+    /// have. The error's data.build holds the whole build result. A debug
+    /// build isn't checked. Defaults to false.
+    #[serde(default)]
+    pub check_clocks: bool,
+    /// The clocks' targets, by the clock's name in clocks_summary, such as
+    /// {"clk_pll": {"mhz": 48, "margin_percent": 20}}. A clock not here
+    /// has the speed the engine knows it has (a board clock's, a PLL's or an
+    /// oscillator's) as its target, and a margin of 20 percent. The targets
+    /// are in clocks_summary even without check_clocks.
+    #[serde(default)]
+    pub clocks: BTreeMap<String, ClockTarget>,
+    /// Treat warnings as errors: the build is a design error (action
+    /// fix_warnings) when diagnostics would have a warning, the build's or,
+    /// with lint, lint's. The error's data.build holds the whole build
+    /// result. Ignored for a debug build. Defaults to false.
+    #[serde(default)]
+    pub warnings_as_errors: bool,
+    /// Let synthesis (yosys) print all it has to say, as verbose does for
+    /// every tool. The build then always runs, even with no changes since
+    /// the last one, so there's something to print. Defaults to false.
+    #[serde(default)]
+    pub verbose_synthesis: bool,
+    /// The same for place and route (nextpnr). Defaults to false.
+    #[serde(default)]
+    pub verbose_pnr: bool,
 }
 
 /// The build result.
@@ -153,18 +194,24 @@ pub struct BuildOutput {
     pub resources_summary: Vec<crate::build::summary::ResourceSummary>,
     /// The design's clocks, each with a plain name, usually the design's
     /// clock signal, such as "CLK" for the net CLK$SB_IO_IN_$glb_clk, the
-    /// net nextpnr reports, and the maximum frequency it can run at in MHz,
-    /// rounded to 0.01. A clock that misses its target isn't an error:
-    /// compare these with the design's needs.
+    /// net nextpnr reports, the maximum frequency it can run at in MHz,
+    /// rounded to 0.01, its target speed and margin, and with check_clocks
+    /// its result.
     pub clocks_summary: Vec<crate::build::summary::ClockSummary>,
+    /// The clock check: off (the request didn't ask for it), passed, failed
+    /// (only in a design error's data.build) or skipped (a debug build).
+    pub clock_check: ClockCheck,
+    /// The clocks the request gives targets for that the design doesn't
+    /// have, such as one renamed since.
+    pub unused_clocks: Vec<String>,
     /// The report for people, the preferred way to show a build's resource
     /// use to people, a line each: the main resource always, the
     /// others when used, then each clock, such as "The design uses 27 of
-    /// 7680 logic cells (1%)." and "Maximum clock speed: 194.4 MHz
-    /// (sys_clk).". Show it as is; its wording can change in any version.
+    /// 7680 logic cells (1%)." and "Clock sys_clk: max 194.4 MHz.", with
+    /// check_clocks also its target and result. Show it as is; its wording can change in any version.
     pub report: String,
     /// The report in one line, for a status bar, such as "Uses 1% of
-    /// logic cells, max clock 194.4 MHz." Empty when there's nothing to
+    /// logic cells." Empty when there's nothing to
     /// report.
     pub report_summary: String,
     /// Warnings from the build's tools.
@@ -220,6 +267,32 @@ pub fn check_defines(defines: &BTreeMap<String, String>) -> Result<(), ToolError
         if value.chars().any(char::is_control) {
             return Err(ToolError::request(format!(
                 "The value of define {name} must be a single line of text."
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Checks the clocks' targets: a speed above 0, a margin from 0 up.
+pub fn check_clock_targets(clocks: &BTreeMap<String, ClockTarget>) -> Result<(), ToolError> {
+    for (name, target) in clocks {
+        if name.is_empty() || name.chars().any(char::is_control) {
+            return Err(ToolError::request(format!(
+                "clocks: {name:?} isn't a clock's name."
+            )));
+        }
+        if let Some(mhz) = target.mhz
+            && !(mhz.is_finite() && mhz > 0.0 && mhz <= 10_000.0)
+        {
+            return Err(ToolError::request(format!(
+                "The target speed of clock {name}, {mhz} MHz, must be above 0 and at most 10000."
+            )));
+        }
+        if let Some(margin) = target.margin_percent
+            && !(margin.is_finite() && (0.0..=1000.0).contains(&margin))
+        {
+            return Err(ToolError::request(format!(
+                "The margin of clock {name}, {margin}%, must be 0 or more, and at most 1000."
             )));
         }
     }
@@ -289,6 +362,7 @@ pub fn check_build_folder(build_folder: &str, src: &Path) -> Result<PathBuf, Too
 pub fn check(input: BuildInput) -> Result<BuildRequest, ToolError> {
     check_top_module(&input.top_module)?;
     check_defines(&input.defines)?;
+    check_clock_targets(&input.clocks)?;
     let src = check_source_folder(&input.source_folder)?;
     let custom = crate::custom_boards::load(input.custom_boards_folder.as_deref())?;
     let board = board::resolve(&input.board, &input.board_variant, &custom)?;
@@ -302,6 +376,7 @@ pub fn check(input: BuildInput) -> Result<BuildRequest, ToolError> {
     check_constraint_extension(&board, &input.constraint_file)?;
     let build_folder = check_build_folder(&input.build_folder, &src)?;
     Ok(BuildRequest {
+        options: BuildOptions::new(&board.fpga, input.use_dsp),
         board,
         top_module: input.top_module,
         source_folder: src,
@@ -309,7 +384,9 @@ pub fn check(input: BuildInput) -> Result<BuildRequest, ToolError> {
         constraint_file: input.constraint_file,
         build_folder,
         defines: input.defines,
-        verbose: input.verbose,
+        verbose_synthesis: input.verbose || input.verbose_synthesis,
+        verbose_pnr: input.verbose || input.verbose_pnr,
+        always_run: input.verbose_synthesis || input.verbose_pnr,
     })
 }
 
@@ -334,7 +411,12 @@ pub async fn run(
         synthesize: true,
         verbose: input.verbose,
     });
+    let targets = input.clocks.clone();
+    let check_clocks = input.check_clocks;
+    let warnings_as_errors = input.warnings_as_errors;
     let request = check(input)?;
+    let build_folder = request.build_folder.clone();
+    let board_clocks = board_clock_pins(&request);
     let checked = super::checked_files(
         &request.source_folder,
         &request.source_files,
@@ -371,23 +453,120 @@ pub async fn run(
             return Err(e);
         }
     };
-    let summary = crate::build::summary::summarize(arch, &r.resources_usage);
-    let clocks = crate::build::summary::summarize_clocks(arch, &r.timing);
-    Ok(BuildOutput {
-        resources: crate::build::summary::resources(arch, &r.resources_usage),
-        report: crate::build::summary::report(&summary, &clocks),
-        report_summary: crate::build::summary::report_summary(&summary, &clocks),
-        resources_summary: summary,
+    let resources = summary::summarize(arch, &r.resources_usage);
+    let (clocks, unused) = summary::summarize_clocks(
+        &r.clocks,
+        &targets,
+        &|port| board_clocks.get(port).copied(),
+        check_clocks,
+    );
+    let failed = check_clocks
+        && (!unused.is_empty()
+            || clocks
+                .iter()
+                .any(|c| c.result != Some(build::clocks::ClockResult::Ok)));
+    let diagnostics = merge_diagnostics(linted, r.warnings.clone());
+    let warnings = if warnings_as_errors {
+        let is_warning = |d: &&Diagnostic| d.severity == crate::errors::Severity::Warning;
+        diagnostics.iter().filter(is_warning).count()
+    } else {
+        0
+    };
+    build::set_checks_failed(&build_folder, failed || warnings > 0)?;
+    let clock_check = match (check_clocks, failed) {
+        (false, _) => ClockCheck::Off,
+        (true, false) => ClockCheck::Passed,
+        (true, true) => ClockCheck::Failed,
+    };
+    let out = BuildOutput {
+        resources: summary::resources(arch, &r.resources_usage),
+        report: summary::report(&resources, &clocks, clock_check, &unused),
+        report_summary: summary::report_summary(&resources),
+        resources_summary: resources,
         clocks_summary: clocks,
+        clock_check,
+        unused_clocks: unused,
         commands: call.commands.take(),
         bitstream: r.bitstream,
         board_variant,
         up_to_date: r.up_to_date,
-        diagnostics: merge_diagnostics(linted, r.warnings.clone()),
+        diagnostics,
         checked_files: checked,
         warnings: r.warnings,
         debug: None,
-    })
+    };
+    if failed || warnings > 0 {
+        Err(checks_failed(out, warnings))
+    } else {
+        Ok(out)
+    }
+}
+
+/// The top-level ports on the board's clock pins, with each clock's MHz.
+fn board_clock_pins(request: &BuildRequest) -> BTreeMap<String, f64> {
+    let file = request.source_folder.join(&request.constraint_file);
+    // A file that can't be read is the build's error, not this one's.
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let board = &request.board;
+    let clocks: BTreeMap<&str, f64> = board
+        .resources
+        .values()
+        .filter_map(|r| match r {
+            crate::resources::Resource::Clock(c) => Some((c.pin.as_str(), c.mhz)),
+            _ => None,
+        })
+        .collect();
+    crate::debug::build::constraint_pins(board.fpga.toolchain(), &text)
+        .into_iter()
+        .filter_map(|(port, pin)| Some((port, *clocks.get(pin.as_str())?)))
+        .collect()
+}
+
+/// The error of a build that failed only what the request asks to check, its
+/// clocks or its warnings (how many count as errors): the report says what's
+/// wrong with each clock, and data.build is the whole result, for a host to
+/// show as it does a build's.
+fn checks_failed(mut out: BuildOutput, warnings: usize) -> ToolError {
+    let n = out.unused_clocks.len()
+        + out
+            .clocks_summary
+            .iter()
+            .filter(|c| c.result != Some(build::clocks::ClockResult::Ok))
+            .count();
+    let clocks_failed = out.clock_check == ClockCheck::Failed;
+    let mut problems = Vec::new();
+    if clocks_failed {
+        let clocks = if n == 1 { "clock" } else { "clocks" };
+        problems.push(format!("{n} {clocks} didn't pass the clock check."));
+    }
+    match warnings {
+        0 => {}
+        1 => problems.push("1 warning is treated as an error.".into()),
+        _ => problems.push(format!("{warnings} warnings are treated as errors.")),
+    }
+    let mut e = ToolError::new(Category::Design, problems.join(" "));
+    e.details = out.report.clone();
+    e.diagnostics = out.diagnostics.clone();
+    e.action = Some(if clocks_failed {
+        Action {
+            code: ActionCode::FixClocks,
+            description: "Make the design faster, or change the clocks' target speeds and margins."
+                .into(),
+        }
+    } else {
+        Action {
+            code: ActionCode::FixWarnings,
+            description: "Fix the warnings, or build without treating warnings as errors.".into(),
+        }
+    });
+    let mut data = serde_json::Map::new();
+    data.insert("checked_files".into(), serde_json::json!(out.checked_files));
+    // The error has its own list of commands.
+    let commands = std::mem::take(&mut out.commands);
+    data.insert("commands".into(), serde_json::json!(commands));
+    data.insert("build".into(), serde_json::json!(out));
+    e.data = Some(data);
+    e
 }
 
 /// A debug build (debug_file): lint the design's own sources first when
@@ -399,6 +578,8 @@ async fn debug_run(
     call: &Call,
 ) -> Result<BuildOutput, ToolError> {
     let debug_file = input.debug_file.take().unwrap_or_default();
+    let check_clocks = input.check_clocks;
+    check_clock_targets(&input.clocks)?;
     let mut linted = Vec::new();
     let mut after = None;
     if input.lint {
@@ -432,6 +613,13 @@ async fn debug_run(
     match crate::debug::build::run(state, input, debug_file, call).await {
         Ok(mut r) => {
             r.diagnostics = merge_diagnostics(linted, std::mem::take(&mut r.diagnostics));
+            if check_clocks {
+                r.clock_check = ClockCheck::Skipped;
+                r.report
+                    .push_str("\nThe clock speeds aren't checked in a debug build.");
+            }
+            // The debugger's top module has other clocks.
+            r.unused_clocks.clear();
             Ok(r)
         }
         Err(mut e) => {

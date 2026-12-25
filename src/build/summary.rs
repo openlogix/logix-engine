@@ -10,6 +10,9 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::clocks::{
+    ClockResult, ClockSource, ClockTarget, DEFAULT_MARGIN, DesignClocks, known_speed,
+};
 use super::parse::ResourceUsage;
 use crate::catalog::Toolchain;
 
@@ -95,6 +98,9 @@ pub fn resources(arch: Toolchain, usage: &BTreeMap<String, ResourceUsage>) -> Ve
     });
     list
 }
+
+/// The label of the DSP blocks, whose use is mostly multiplication.
+pub const DSP_LABEL: &str = "multipliers";
 
 /// The plain name of the resource a toolchain cell or site type belongs
 /// to, such as "RAM blocks" for ICESTORM_RAM; None for one not listed.
@@ -219,10 +225,16 @@ fn display_percent(used: u64, available: u64) -> Option<String> {
 }
 
 /// The build's report for people, a line each: the main resource always,
-/// the others when used, then each clock's maximum speed, such as "The
-/// design uses 27 of 7680 logic cells (1%)." and "Maximum clock speed:
-/// 194.4 MHz (sys_clk)." A share that isn't valid is left out.
-pub fn report(summary: &[ResourceSummary], clocks: &[ClockSummary]) -> String {
+/// the others when used, then each clock, such as "The design uses 27 of
+/// 7680 logic cells (1%)." and "Clock sys_clk: max 194.4 MHz." With the
+/// clock check on, each clock's line also gives its target and its result.
+/// A share that isn't valid is left out.
+pub fn report(
+    summary: &[ResourceSummary],
+    clocks: &[ClockSummary],
+    check: ClockCheck,
+    unused: &[String],
+) -> String {
     let mut lines: Vec<String> = Vec::new();
     for (i, s) in summary.iter().enumerate() {
         if i > 0 && s.used == 0 {
@@ -238,39 +250,86 @@ pub fn report(summary: &[ResourceSummary], clocks: &[ClockSummary]) -> String {
             s.used, s.available, s.label
         ));
     }
-    for c in clocks {
-        lines.push(format!(
-            "Maximum clock speed: {:.1} MHz ({}).",
-            c.max_mhz, c.name
-        ));
+    lines.extend(clocks.iter().map(clock_line));
+    if check == ClockCheck::Failed {
+        let names: Vec<&str> = clocks.iter().map(|c| c.name.as_str()).collect();
+        lines.extend(unused.iter().map(|n| unused_line(n, &names)));
     }
     lines.join("\n")
 }
 
+/// A frequency for people: at most two decimals, such as 12, 57.6 or 33.33.
+pub fn mhz_text(mhz: f64) -> String {
+    let t = format!("{mhz:.2}");
+    t.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// A clock's line in the report, such as "Clock clk: max 44.9 MHz." or,
+/// checked, "Clock pix_clk: max 50.2 MHz, target 48 MHz + 20% = 57.6 MHz.
+/// Too slow."
+pub fn clock_line(c: &ClockSummary) -> String {
+    let max = format!("Clock {}: max {:.1} MHz", c.name, c.max_mhz);
+    let Some(result) = c.result else {
+        return format!("{max}.");
+    };
+    let target = match (c.target_mhz, c.required_mhz) {
+        (Some(t), Some(r)) if c.margin_percent != 0.0 => format!(
+            ", target {} MHz + {}% = {} MHz",
+            mhz_text(t),
+            mhz_text(c.margin_percent),
+            mhz_text(r)
+        ),
+        (Some(t), _) => format!(", target {} MHz", mhz_text(t)),
+        _ => String::new(),
+    };
+    let result = match result {
+        ClockResult::Ok => "OK.",
+        ClockResult::TooSlow => "Too slow.",
+        ClockResult::SpeedRequired => "Speed required.",
+    };
+    format!("{max}{target}. {result}")
+}
+
+/// The line of a target whose clock the design doesn't have, with the
+/// clocks it has, since the clock may have a new name.
+pub fn unused_line(name: &str, clocks: &[&str]) -> String {
+    match clocks {
+        [] => format!("Clock {name}: not in the design, which has no clocks."),
+        [one] => format!("Clock {name}: not in the design, whose clock is {one}."),
+        many => format!(
+            "Clock {name}: not in the design, whose clocks are {}.",
+            many.join(", ")
+        ),
+    }
+}
+
 /// The build's report in one line, for a status bar: the main resource's
-/// share and the slowest clock, such as "Uses 1% of logic cells, max
-/// clock 194.4 MHz." Empty when there's nothing to report.
-pub fn report_summary(summary: &[ResourceSummary], clocks: &[ClockSummary]) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    if let Some(main) = summary.first() {
-        parts.push(match &main.display_percent {
-            Some(p) => format!("uses {p} of {}", main.label),
-            None => format!("uses {} {}", main.used, main.label),
-        });
+/// share, such as "Uses 1% of logic cells." Empty when there's nothing to
+/// report.
+pub fn report_summary(summary: &[ResourceSummary]) -> String {
+    match summary.first() {
+        Some(main) => match &main.display_percent {
+            Some(p) => format!("Uses {p} of {}.", main.label),
+            None => format!("Uses {} {}.", main.used, main.label),
+        },
+        None => String::new(),
     }
-    if let Some(slowest) = clocks.iter().map(|c| c.max_mhz).reduce(f64::min) {
-        parts.push(format!("max clock {slowest:.1} MHz"));
-    }
-    if parts.is_empty() {
-        return String::new();
-    }
-    let text = parts.join(", ");
-    let mut chars = text.chars();
-    let first = chars
-        .next()
-        .map(|c| c.to_uppercase().collect::<String>())
-        .unwrap_or_default();
-    format!("{first}{}.", chars.as_str())
+}
+
+/// The clock check's outcome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ClockCheck {
+    /// The request didn't ask for it.
+    Off,
+    /// Every clock has a target speed and reaches it with its margin, and
+    /// every target's clock is in the design.
+    Passed,
+    /// Something of that isn't so: the build fails.
+    Failed,
+    /// A debug build, which is never checked: the debugger's own logic can
+    /// slow the design's clocks down.
+    Skipped,
 }
 
 /// One clock of the design, with a plain name and its maximum frequency.
@@ -284,6 +343,31 @@ pub struct ClockSummary {
     pub net: String,
     /// The maximum frequency the clock can run at, in MHz.
     pub max_mhz: f64,
+    /// The speed the engine knows the clock has, in MHz: a board clock's
+    /// (from the board's data and the constraint file), what the FPGA's
+    /// PLLs and dividers make of one, or an oscillator's. Omitted when it
+    /// can't tell, such as for a clock made by a counter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known_mhz: Option<f64>,
+    /// Where known_mhz comes from: board, pll or oscillator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known_from: Option<ClockSource>,
+    /// The target speed in MHz: the request's, else known_mhz. Omitted when
+    /// there's neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_mhz: Option<f64>,
+    /// The safety margin in percent: the request's, else 20.
+    #[serde(default)]
+    pub margin_percent: f64,
+    /// The target speed with the margin, in MHz, rounded to 0.01: what
+    /// max_mhz is compared with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_mhz: Option<f64>,
+    /// How the clock did in the clock check: ok, too_slow or
+    /// speed_required (its speed isn't known and the request gives no
+    /// target). Omitted when the clocks aren't checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<ClockResult>,
 }
 
 /// A plain name for a clock net, per family, as the toolchains name the
@@ -315,21 +399,59 @@ pub fn clock_name(arch: Toolchain, net: &str) -> String {
     if name.is_empty() { net } else { name }.to_string()
 }
 
-/// The design's clocks with plain names, in the order of timing (by net).
-pub fn summarize_clocks(arch: Toolchain, timing: &BTreeMap<String, f64>) -> Vec<ClockSummary> {
-    timing
+/// The design's clocks with their targets, and the names of the targets
+/// whose clocks the design doesn't have. `port_mhz` gives the speed of the
+/// board clock on a top-level input's pin; `check` gives each its result.
+pub fn summarize_clocks(
+    clocks: &DesignClocks,
+    targets: &BTreeMap<String, ClockTarget>,
+    port_mhz: &dyn Fn(&str) -> Option<f64>,
+    check: bool,
+) -> (Vec<ClockSummary>, Vec<String>) {
+    // An input that isn't on a board clock's pin runs at its target speed,
+    // which gives the speeds of the PLLs it feeds.
+    let port = |p: &str| port_mhz(p).or_else(|| targets.get(p).and_then(|t| t.mhz));
+    let list = clocks
+        .reported
         .iter()
-        .map(|(net, mhz)| ClockSummary {
-            name: clock_name(arch, net),
-            net: net.clone(),
-            max_mhz: *mhz,
+        .map(|c| {
+            let board = |p: &str| if p == c.name { port_mhz(p) } else { port(p) };
+            let known = c.origin.as_ref().and_then(|o| known_speed(o, &board));
+            let target = targets.get(&c.name);
+            let target_mhz = target.and_then(|t| t.mhz).or(known.map(|k| k.0));
+            let margin = target
+                .and_then(|t| t.margin_percent)
+                .unwrap_or(DEFAULT_MARGIN);
+            let required = target_mhz.map(|t| (t * (100.0 + margin)).round() / 100.0);
+            ClockSummary {
+                name: c.name.clone(),
+                net: c.net.clone(),
+                max_mhz: c.max_mhz,
+                known_mhz: known.map(|k| k.0),
+                known_from: known.map(|k| k.1),
+                target_mhz,
+                margin_percent: margin,
+                required_mhz: required,
+                result: check.then_some(match required {
+                    None => ClockResult::SpeedRequired,
+                    Some(r) if c.max_mhz < r => ClockResult::TooSlow,
+                    Some(_) => ClockResult::Ok,
+                }),
+            }
         })
-        .collect()
+        .collect();
+    let unused = targets
+        .keys()
+        .filter(|n| !clocks.reported.iter().any(|c| c.name == **n) && !clocks.others.contains(n))
+        .cloned()
+        .collect();
+    (list, unused)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::build::clocks::ClockInfo;
 
     #[test]
     fn names_clocks_as_the_design_does() {
@@ -346,16 +468,89 @@ mod tests {
         // Nets that don't follow the pattern keep their name.
         assert_eq!(clock_name(Ecp5, "clk"), "clk");
         assert_eq!(clock_name(Ice40, "$glb$x"), "$glb$x");
+    }
 
-        let timing = BTreeMap::from([("CLK_IBUF_I_O".to_string(), 199.5)]);
+    fn clock(name: &str, max_mhz: f64) -> ClockInfo {
+        ClockInfo {
+            name: name.into(),
+            net: format!("{name}$net"),
+            max_mhz,
+            origin: None,
+        }
+    }
+
+    #[test]
+    fn clocks_are_checked_against_their_targets() {
+        use crate::build::clocks::{Origin, Start};
+        let from_clk = |factor: f64| {
+            Some(Origin {
+                start: Start::Port("clk".into()),
+                factor,
+                pll: factor != 1.0,
+            })
+        };
+        let design = DesignClocks {
+            reported: vec![
+                ClockInfo {
+                    origin: from_clk(1.0),
+                    ..clock("clk", 14.0)
+                },
+                ClockInfo {
+                    origin: from_clk(4.0),
+                    ..clock("pix_clk", 57.59)
+                },
+                clock("spi_clk", 88.0),
+                clock("tick", 10.0),
+            ],
+            others: vec!["quiet".into()],
+        };
+        let target = |mhz, margin_percent| ClockTarget {
+            mhz,
+            margin_percent,
+        };
+        let targets = BTreeMap::from([
+            ("clk".to_string(), target(None, Some(10.0))),
+            ("tick".to_string(), target(Some(10.0), Some(0.0))),
+            ("quiet".to_string(), target(Some(1.0), None)),
+            ("old".to_string(), target(Some(1.0), None)),
+        ]);
+        let board = |p: &str| (p == "clk").then_some(12.0);
+        let (clocks, unused) = summarize_clocks(&design, &targets, &board, true);
+        // A clock nextpnr gives no speed for is still in the design.
+        assert_eq!(unused, ["old"]);
+        let lines: Vec<String> = report(&[], &clocks, ClockCheck::Failed, &unused)
+            .lines()
+            .map(String::from)
+            .collect();
         assert_eq!(
-            summarize_clocks(Gowin, &timing),
-            [ClockSummary {
-                name: "CLK".into(),
-                net: "CLK_IBUF_I_O".into(),
-                max_mhz: 199.5
-            }]
+            lines,
+            [
+                "Clock clk: max 14.0 MHz, target 12 MHz + 10% = 13.2 MHz. OK.",
+                "Clock pix_clk: max 57.6 MHz, target 48 MHz + 20% = 57.6 MHz. Too slow.",
+                "Clock spi_clk: max 88.0 MHz. Speed required.",
+                "Clock tick: max 10.0 MHz, target 10 MHz. OK.",
+                "Clock old: not in the design, whose clocks are clk, pix_clk, spi_clk, tick.",
+            ]
         );
+        assert_eq!(clocks[1].known_from, Some(ClockSource::Pll));
+
+        // Without the check: the same targets, no results, no complaints.
+        let (clocks, unused) = summarize_clocks(&design, &targets, &board, false);
+        assert_eq!(clocks[1].required_mhz, Some(57.6));
+        assert!(clocks.iter().all(|c| c.result.is_none()));
+        let text = report(&[], &clocks, ClockCheck::Off, &unused);
+        assert_eq!(text.lines().count(), 4);
+        assert_eq!(text.lines().next(), Some("Clock clk: max 14.0 MHz."));
+
+        // An input on another pin runs at its target, and so do the PLLs
+        // it feeds; its own speed stays unknown.
+        let targets = BTreeMap::from([("clk".to_string(), target(Some(25.0), None))]);
+        let (clocks, _) = summarize_clocks(&design, &targets, &|_| None, true);
+        assert_eq!(
+            (clocks[0].known_mhz, clocks[0].target_mhz),
+            (None, Some(25.0))
+        );
+        assert_eq!(clocks[1].known_mhz, Some(100.0));
     }
 
     fn usage(pairs: &[(&str, u64, u64)]) -> BTreeMap<String, ResourceUsage> {
@@ -464,38 +659,27 @@ mod tests {
                 ("SB_IO", 2, 107),
             ]),
         );
-        let clocks = [
-            ClockSummary {
-                name: "sys_clk".into(),
-                net: "n1".into(),
-                max_mhz: 194.36,
-            },
-            ClockSummary {
-                name: "fast".into(),
-                net: "n2".into(),
-                max_mhz: 88.0,
-            },
-        ];
+        let design = DesignClocks {
+            reported: vec![clock("sys_clk", 194.36), clock("fast", 88.0)],
+            others: Vec::new(),
+        };
+        let (clocks, _) = summarize_clocks(&design, &BTreeMap::new(), &|_| None, false);
         assert_eq!(
-            report(&summary, &clocks),
+            report(&summary, &clocks, ClockCheck::Off, &[]),
             "The design uses 27 of 7680 logic cells (1%).\n\
              The design uses 2 of 107 I/O pins (2%).\n\
-             Maximum clock speed: 194.4 MHz (sys_clk).\n\
-             Maximum clock speed: 88.0 MHz (fast)."
+             Clock sys_clk: max 194.4 MHz.\n\
+             Clock fast: max 88.0 MHz."
         );
-        assert_eq!(
-            report_summary(&summary, &clocks),
-            "Uses 1% of logic cells, max clock 88.0 MHz."
-        );
+        assert_eq!(report_summary(&summary), "Uses 1% of logic cells.");
         // Invalid numbers: no share; nothing at all: empty.
         let bad = summarize(Toolchain::Ice40, &usage(&[("ICESTORM_LC", 9000, 7680)]));
         assert_eq!(
-            report(&bad, &[]),
+            report(&bad, &[], ClockCheck::Off, &[]),
             "The design uses 9000 of 7680 logic cells."
         );
-        assert_eq!(report_summary(&bad, &[]), "Uses 9000 logic cells.");
-        assert_eq!(report_summary(&[], &clocks[..1]), "Max clock 194.4 MHz.");
-        assert_eq!(report_summary(&[], &[]), "");
+        assert_eq!(report_summary(&bad), "Uses 9000 logic cells.");
+        assert_eq!(report_summary(&[]), "");
         // Whole percent, rounded up: something used is never "0%", and
         // "100%" only when all are used.
         let d = |u, a| display_percent(u, a);

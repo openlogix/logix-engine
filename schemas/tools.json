@@ -2671,6 +2671,13 @@
             "label": {
               "description": "The FPGA for people: its family, part number and size, such as\n\"Lattice iCE40 ICE40HX4K-TQ144 (8k)\".",
               "type": "string"
+            },
+            "dsp_default": {
+              "description": "Whether build uses the FPGA's DSP blocks, its built-in multipliers,\nfor multiplications when the request has no use_dsp. Omitted for an\nFPGA without DSP blocks the tools can use, where use_dsp does\nnothing.",
+              "type": [
+                "boolean",
+                "null"
+              ]
             }
           },
           "required": [
@@ -6203,7 +6210,7 @@
   },
   {
     "name": "build",
-    "description": "Builds an FPGA design into a bitstream: synthesizes the Verilog or SystemVerilog sources, places and routes them on the board's FPGA using the constraint file, which maps top-level ports to pins (.pcf for iCE40, .lpf for ECP5, .cst for Gowin, .xdc for Xilinx), and packs the bitstream into the build folder. Give the source files explicitly; the engine doesn't search for them, though `include files are found next to the including file or in the source folder. A build with no changes since the last one returns at once with up_to_date set. The first build may download the toolchain package first, which takes a few minutes. Design problems come back as a design error with diagnostics at file and line. Set lint to true to check the design with lint first, as an editor's Verify does: its problems join the build's in diagnostics, without repeats, and never stop the build. After a successful build, program_board programs the bitstream into the board.",
+    "description": "Builds an FPGA design into a bitstream: synthesizes the Verilog or SystemVerilog sources, places and routes them on the board's FPGA using the constraint file, which maps top-level ports to pins (.pcf for iCE40, .lpf for ECP5, .cst for Gowin, .xdc for Xilinx), and packs the bitstream into the build folder. Give the source files explicitly; the engine doesn't search for them, though `include files are found next to the including file or in the source folder. A build with no changes since the last one returns at once with up_to_date set. The first build may download the toolchain package first, which takes a few minutes. Design problems come back as a design error with diagnostics at file and line. Set lint to true to check the design with lint first, as an editor's Verify does: its problems join the build's in diagnostics, without repeats, and never stop the build. clocks_summary gives the speed each clock can reach and, when known, the speed it has; set check_clocks to true to fail the build when a clock is too slow, and warnings_as_errors to fail it on any warning. After a successful build, program_board programs the bitstream into the board.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "BuildInput",
@@ -6294,6 +6301,41 @@
             "string",
             "null"
           ]
+        },
+        "use_dsp": {
+          "description": "Use the FPGA's DSP blocks, its built-in multipliers, for the\ndesign's multiplications (true), or make them from logic (false).\nOmitted means the FPGA's default, dsp_default in get_catalog's\nfpgas. Ignored for an FPGA without DSP blocks (dsp_default is\nomitted there).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "check_clocks": {
+          "description": "Check that the design's clocks are fast enough: the build is a\ndesign error (action fix_clocks) when a clock can't reach its target\nspeed with its margin, when a clock's speed isn't known and clocks\ngives no target, or when clocks names a clock the design doesn't\nhave. The error's data.build holds the whole build result. A debug\nbuild isn't checked. Defaults to false.",
+          "type": "boolean",
+          "default": false
+        },
+        "clocks": {
+          "description": "The clocks' targets, by the clock's name in clocks_summary, such as\n{\"clk_pll\": {\"mhz\": 48, \"margin_percent\": 20}}. A clock not here\nhas the speed the engine knows it has (a board clock's, a PLL's or an\noscillator's) as its target, and a margin of 20 percent. The targets\nare in clocks_summary even without check_clocks.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ClockTarget"
+          },
+          "default": {}
+        },
+        "warnings_as_errors": {
+          "description": "Treat warnings as errors: the build is a design error (action\nfix_warnings) when diagnostics would have a warning, the build's or,\nwith lint, lint's. The error's data.build holds the whole build\nresult. Ignored for a debug build. Defaults to false.",
+          "type": "boolean",
+          "default": false
+        },
+        "verbose_synthesis": {
+          "description": "Let synthesis (yosys) print all it has to say, as verbose does for\nevery tool. The build then always runs, even with no changes since\nthe last one, so there's something to print. Defaults to false.",
+          "type": "boolean",
+          "default": false
+        },
+        "verbose_pnr": {
+          "description": "The same for place and route (nextpnr). Defaults to false.",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false,
@@ -6368,6 +6410,27 @@
             "path",
             "as"
           ]
+        },
+        "ClockTarget": {
+          "description": "A clock's target, in the build request.",
+          "type": "object",
+          "properties": {
+            "mhz": {
+              "description": "The clock's target speed in MHz. Omitted means the speed the engine\nknows it has: a board clock's, a PLL's output or an oscillator's.",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "margin_percent": {
+              "description": "The safety margin in percent: the clock must reach its target speed\nplus this share of it, such as 57.6 MHz for 48 MHz and 20. Omitted\nmeans 20.",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       }
     },
@@ -6404,18 +6467,29 @@
           }
         },
         "clocks_summary": {
-          "description": "The design's clocks, each with a plain name, usually the design's\nclock signal, such as \"CLK\" for the net CLK$SB_IO_IN_$glb_clk, the\nnet nextpnr reports, and the maximum frequency it can run at in MHz,\nrounded to 0.01. A clock that misses its target isn't an error:\ncompare these with the design's needs.",
+          "description": "The design's clocks, each with a plain name, usually the design's\nclock signal, such as \"CLK\" for the net CLK$SB_IO_IN_$glb_clk, the\nnet nextpnr reports, the maximum frequency it can run at in MHz,\nrounded to 0.01, its target speed and margin, and with check_clocks\nits result.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/ClockSummary"
           }
         },
+        "clock_check": {
+          "description": "The clock check: off (the request didn't ask for it), passed, failed\n(only in a design error's data.build) or skipped (a debug build).",
+          "$ref": "#/$defs/ClockCheck"
+        },
+        "unused_clocks": {
+          "description": "The clocks the request gives targets for that the design doesn't\nhave, such as one renamed since.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "report": {
-          "description": "The report for people, the preferred way to show a build's resource\nuse to people, a line each: the main resource always, the\nothers when used, then each clock, such as \"The design uses 27 of\n7680 logic cells (1%).\" and \"Maximum clock speed: 194.4 MHz\n(sys_clk).\". Show it as is; its wording can change in any version.",
+          "description": "The report for people, the preferred way to show a build's resource\nuse to people, a line each: the main resource always, the\nothers when used, then each clock, such as \"The design uses 27 of\n7680 logic cells (1%).\" and \"Clock sys_clk: max 194.4 MHz.\", with\ncheck_clocks also its target and result. Show it as is; its wording can change in any version.",
           "type": "string"
         },
         "report_summary": {
-          "description": "The report in one line, for a status bar, such as \"Uses 1% of\nlogic cells, max clock 194.4 MHz.\" Empty when there's nothing to\nreport.",
+          "description": "The report in one line, for a status bar, such as \"Uses 1% of\nlogic cells.\" Empty when there's nothing to\nreport.",
           "type": "string"
         },
         "warnings": {
@@ -6466,6 +6540,8 @@
         "resources",
         "resources_summary",
         "clocks_summary",
+        "clock_check",
+        "unused_clocks",
         "report",
         "report_summary",
         "warnings",
@@ -6599,6 +6675,54 @@
             "max_mhz": {
               "description": "The maximum frequency the clock can run at, in MHz.",
               "type": "number"
+            },
+            "known_mhz": {
+              "description": "The speed the engine knows the clock has, in MHz: a board clock's\n(from the board's data and the constraint file), what the FPGA's\nPLLs and dividers make of one, or an oscillator's. Omitted when it\ncan't tell, such as for a clock made by a counter.",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "known_from": {
+              "description": "Where known_mhz comes from: board, pll or oscillator.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ClockSource"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "target_mhz": {
+              "description": "The target speed in MHz: the request's, else known_mhz. Omitted when\nthere's neither.",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "margin_percent": {
+              "description": "The safety margin in percent: the request's, else 20.",
+              "type": "number",
+              "default": 0.0
+            },
+            "required_mhz": {
+              "description": "The target speed with the margin, in MHz, rounded to 0.01: what\nmax_mhz is compared with.",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "result": {
+              "description": "How the clock did in the clock check: ok, too_slow or\nspeed_required (its speed isn't known and the request gives no\ntarget). Omitted when the clocks aren't checked.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ClockResult"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "additionalProperties": false,
@@ -6606,6 +6730,71 @@
             "name",
             "net",
             "max_mhz"
+          ]
+        },
+        "ClockSource": {
+          "description": "Where a clock's known speed comes from.",
+          "oneOf": [
+            {
+              "description": "One of the board's clocks, on an FPGA pin.",
+              "type": "string",
+              "const": "board"
+            },
+            {
+              "description": "A PLL or a clock divider in the FPGA.",
+              "type": "string",
+              "const": "pll"
+            },
+            {
+              "description": "An oscillator in the FPGA.",
+              "type": "string",
+              "const": "oscillator"
+            }
+          ]
+        },
+        "ClockResult": {
+          "description": "How a clock did in the clock check.",
+          "oneOf": [
+            {
+              "description": "It reaches its target speed with the margin.",
+              "type": "string",
+              "const": "ok"
+            },
+            {
+              "description": "It doesn't.",
+              "type": "string",
+              "const": "too_slow"
+            },
+            {
+              "description": "Its speed isn't known and the request gives no target.",
+              "type": "string",
+              "const": "speed_required"
+            }
+          ]
+        },
+        "ClockCheck": {
+          "description": "The clock check's outcome.",
+          "oneOf": [
+            {
+              "description": "The request didn't ask for it.",
+              "type": "string",
+              "const": "off"
+            },
+            {
+              "description": "Every clock has a target speed and reaches it with its margin, and\nevery target's clock is in the design.",
+              "type": "string",
+              "const": "passed"
+            },
+            {
+              "description": "Something of that isn't so: the build fails.",
+              "type": "string",
+              "const": "failed"
+            },
+            {
+              "description": "A debug build, which is never checked: the debugger's own logic can\nslow the design's clocks down.",
+              "type": "string",
+              "const": "skipped"
+            }
           ]
         },
         "Diagnostic": {
@@ -7782,6 +7971,16 @@
               "description": "debug build: one of the debug file's settings is wrong, such as an\nuplink whose tx and rx are the same pin, a clock that isn't in the\ndesign or a net the debugger can't watch or drive. data.setting says\nwhich: \"uplink\" (the UART and baud), \"clock\" (the clock and its\nfrequency) or \"nets\" (the nets to watch and drive). The host lets the\nuser fix it there. Errors in the design itself have no action.",
               "type": "string",
               "const": "fix_debug_file"
+            },
+            {
+              "description": "build with check_clocks: a clock is too slow, needs a target speed,\nor isn't in the design. data.build holds the build's result, whose\nclocks_summary and unused_clocks say which.",
+              "type": "string",
+              "const": "fix_clocks"
+            },
+            {
+              "description": "build with warnings_as_errors: the build has warnings, which are in\ndiagnostics. data.build holds the build's result.",
+              "type": "string",
+              "const": "fix_warnings"
             }
           ]
         },

@@ -148,6 +148,305 @@ fn boards_file(dir: &Path, name: &str, boards: &Value) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// The clock check: known speeds from the board's clock and a PLL, targets
+/// and margins, the names the design gives its clocks, and the failures.
+#[tokio::test]
+async fn checks_the_clocks_speeds() {
+    use logix_engine::build::clocks::{ClockResult, ClockSource};
+    use logix_engine::build::summary::ClockCheck;
+    let state = engine().await;
+    let (_tmp, src) = project();
+    // The top module's wire `fast` only connects two modules' ports, so
+    // synthesis drops its name.
+    std::fs::write(
+        src.join("main.v"),
+        r#"module main(input CLK, output LED0, output LED1);
+  wire fast;
+  pll pll_i(.clk_in(CLK), .clk_out(fast));
+  blink fast_i(.clk(fast), .led(LED0));
+  blink slow_i(.clk(CLK), .led(LED1));
+endmodule
+module blink(input clk, output led);
+  reg [23:0] cnt = 0;
+  always @(posedge clk) cnt <= cnt + 1;
+  assign led = cnt[23];
+endmodule
+module pll(input clk_in, output clk_out);
+  SB_PLL40_CORE #(.FEEDBACK_PATH("SIMPLE"), .DIVR(4'd0), .DIVF(7'd63), .DIVQ(3'd4),
+    .FILTER_RANGE(3'd1)) p (.REFERENCECLK(clk_in), .PLLOUTCORE(clk_out),
+    .RESETB(1'b1), .BYPASS(1'b0));
+endmodule
+"#,
+    )
+    .unwrap();
+    // Not asked for: the known speeds and default margins, no results.
+    let out = build_it(&state, &src, json!({})).await.unwrap();
+    assert_eq!(out.clock_check, ClockCheck::Off);
+    let clock = |out: &build::BuildOutput, name: &str| {
+        out.clocks_summary
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("no {name}: {:?}", out.clocks_summary))
+            .clone()
+    };
+    let (slow, fast) = (clock(&out, "CLK"), clock(&out, "fast"));
+    assert_eq!(
+        (slow.known_mhz, slow.known_from),
+        (Some(12.0), Some(ClockSource::Board))
+    );
+    assert_eq!(
+        (fast.known_mhz, fast.known_from),
+        (Some(48.0), Some(ClockSource::Pll))
+    );
+    assert_eq!((fast.margin_percent, fast.required_mhz), (20.0, Some(57.6)));
+    assert_eq!(fast.result, None);
+
+    // Asked for: checked on the same build, without building again.
+    let on = build_it(&state, &src, json!({"check_clocks": true}))
+        .await
+        .unwrap();
+    assert!(on.up_to_date);
+    assert_eq!(on.clock_check, ClockCheck::Passed);
+    assert_eq!(clock(&on, "fast").result, Some(ClockResult::Ok));
+
+    // Too slow, and a clock that isn't there: an error with the result.
+    let bad = json!({"check_clocks": true,
+        "clocks": {"fast": {"mhz": 2000, "margin_percent": 0}, "old": {"mhz": 1}}});
+    let err = build_it(&state, &src, bad).await.unwrap_err();
+    assert_eq!(err.category, logix_engine::errors::Category::Design);
+    assert_eq!(err.message, "2 clocks didn't pass the clock check.");
+    assert_eq!(
+        err.action.as_ref().unwrap().code,
+        logix_engine::errors::ActionCode::FixClocks
+    );
+    assert!(err.details.contains("target 2000 MHz. Too slow."));
+    let result: build::BuildOutput =
+        serde_json::from_value(err.data.unwrap()["build"].clone()).unwrap();
+    assert_eq!(result.clock_check, ClockCheck::Failed);
+    assert_eq!(result.unused_clocks, ["old"]);
+    assert_eq!(clock(&result, "fast").result, Some(ClockResult::TooSlow));
+    // Its bitstream can't be programmed, until a build passes again.
+    let folder = src.join("_build");
+    let failed = |f: &Path| logix_engine::build::read_record(f).unwrap().checks_failed;
+    assert!(failed(&folder));
+    build_it(&state, &src, json!({"check_clocks": true}))
+        .await
+        .unwrap();
+    assert!(!failed(&folder));
+
+    for (clocks, text) in [
+        (json!({"fast": {"mhz": 0}}), "above 0"),
+        (json!({"fast": {"mhz": -5}}), "above 0"),
+        (json!({"fast": {"margin_percent": -1}}), "0 or more"),
+    ] {
+        let err = build_it(&state, &src, json!({"clocks": clocks}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.category, logix_engine::errors::Category::Request);
+        assert!(err.message.contains(text), "{}", err.message);
+    }
+}
+
+/// warnings_as_errors: lint's warnings and the build's, alone and with a
+/// failed clock check.
+#[tokio::test]
+async fn warnings_fail_the_build_when_asked() {
+    use logix_engine::errors::{ActionCode, Category, Severity};
+    let state = engine().await;
+    let (_tmp, src) = project();
+    let folder = src.join("_build");
+    let failed = || {
+        logix_engine::build::read_record(&folder)
+            .unwrap()
+            .checks_failed
+    };
+    // No warnings: nothing to fail on.
+    let strict = json!({"warnings_as_errors": true, "lint": true});
+    let clean = build_it(&state, &src, strict.clone()).await.unwrap();
+    assert!(clean.diagnostics.is_empty(), "{:#?}", clean.diagnostics);
+
+    // A width mismatch, which only lint reports.
+    std::fs::write(
+        src.join("main.v"),
+        "module main(input CLK, output LED0, output LED1);
+  reg [3:0] n = 0;
+  wire [7:0] wide = 8'd1;
+  always @(posedge CLK) n <= n + wide;
+  assign LED0 = n[3];
+  assign LED1 = 0;
+endmodule
+",
+    )
+    .unwrap();
+    let relaxed = build_it(&state, &src, json!({"lint": true})).await.unwrap();
+    let count = relaxed.diagnostics.len();
+    assert!(count > 0);
+    assert!(!failed());
+    let err = build_it(&state, &src, strict).await.unwrap_err();
+    assert_eq!(err.category, Category::Design);
+    assert!(
+        err.message.ends_with("treated as an error.")
+            || err.message == format!("{count} warnings are treated as errors."),
+        "{}",
+        err.message
+    );
+    assert_eq!(err.action.as_ref().unwrap().code, ActionCode::FixWarnings);
+    // Still warnings, once each, with the whole result.
+    assert_eq!(err.diagnostics.len(), count);
+    assert!(
+        err.diagnostics
+            .iter()
+            .all(|d| d.severity == Severity::Warning)
+    );
+    let result: build::BuildOutput =
+        serde_json::from_value(err.data.unwrap()["build"].clone()).unwrap();
+    assert!(result.up_to_date);
+    assert!(failed());
+
+    // Without lint, there's no warning to fail on, and it can be programmed.
+    build_it(&state, &src, json!({"warnings_as_errors": true}))
+        .await
+        .unwrap();
+    assert!(!failed());
+
+    // A warning of the build itself: again on a build that's up to date.
+    std::fs::write(
+        src.join("main.v"),
+        "module main(input CLK, output LED0, output LED1);
+  wire nothing;
+  assign LED0 = nothing;
+  assign LED1 = CLK;
+endmodule
+",
+    )
+    .unwrap();
+    for up_to_date in [false, true] {
+        let err = build_it(&state, &src, json!({"warnings_as_errors": true}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.action.as_ref().unwrap().code, ActionCode::FixWarnings);
+        assert_eq!(err.data.unwrap()["build"]["up_to_date"], up_to_date);
+    }
+    // Both checks: one message, and the clocks' action.
+    let both = json!({"warnings_as_errors": true, "check_clocks": true,
+        "clocks": {"old": {"mhz": 1}}});
+    let err = build_it(&state, &src, both).await.unwrap_err();
+    assert!(
+        err.message.contains("clock check. ") && err.message.contains("treated as"),
+        "{}",
+        err.message
+    );
+    assert_eq!(err.action.unwrap().code, ActionCode::FixClocks);
+}
+
+/// verbose_synthesis and verbose_pnr: each its own tool's output, on a build
+/// that ran before too, with the same result.
+#[tokio::test]
+async fn one_tool_can_be_verbose() {
+    use logix_engine::progress::{OutputSink, ToolLine};
+    /// The tool of each line.
+    #[derive(Default)]
+    struct Tools(std::sync::Mutex<Vec<String>>);
+    impl OutputSink for Tools {
+        fn line(&self, line: &ToolLine) {
+            self.0.lock().unwrap().push(line.tool.to_string());
+        }
+    }
+    let state = engine().await;
+    let (_tmp, src) = project();
+    let run = async |extra: Value| {
+        let tools = Arc::new(Tools::default());
+        let mut c = Call::new(Arc::new(NoProgress), CancellationToken::new());
+        c.output = tools.clone();
+        let out = build::run(&state, request(&src, extra), &c).await.unwrap();
+        let tools = tools.0.lock().unwrap();
+        let count = |tool: &str| tools.iter().filter(|t| t.starts_with(tool)).count();
+        (count("yosys"), count("nextpnr"), out)
+    };
+    let quiet = run(json!({})).await;
+    let synthesis = run(json!({"verbose_synthesis": true})).await;
+    let pnr = run(json!({"verbose_pnr": true})).await;
+    assert!(synthesis.0 > quiet.0 + 50, "{} {}", synthesis.0, quiet.0);
+    assert_eq!(synthesis.1, quiet.1);
+    assert!(pnr.1 > quiet.1 + 10, "{} {}", pnr.1, quiet.1);
+    assert_eq!(pnr.0, quiet.0);
+    for (_, _, out) in [&synthesis, &pnr] {
+        assert!(!out.up_to_date);
+        assert_eq!(out.warnings, quiet.2.warnings);
+        assert_eq!(out.report, quiet.2.report);
+    }
+    // Quiet again: nothing to build.
+    assert!(run(json!({})).await.2.up_to_date);
+}
+
+/// use_dsp: the FPGA's default, on, off, and too many for the FPGA.
+#[tokio::test]
+async fn multiplies_with_dsp_blocks_or_logic() {
+    let state = engine().await;
+    let (_tmp, src) = project();
+    let design = |n: usize| {
+        format!(
+            "module main(input CLK, output reg LED0, output LED1);
+  reg [{top}:0] s = 1;
+  reg [15:0] r [0:{last}];
+  reg [15:0] x;
+  integer i;
+  always @(posedge CLK) begin
+    s <= {{s[{top}-1:0], ~s[{top}]}};
+    x = 0;
+    for (i = 0; i < {n}; i = i + 1) begin
+      r[i] <= s[i*8+:8] * s[i*8+8+:8];
+      x = x ^ r[i];
+    end
+    LED0 <= ^x;
+  end
+  assign LED1 = 0;
+endmodule
+",
+            top = n * 8 + 7,
+            last = n - 1
+        )
+    };
+    std::fs::write(src.join("main.v"), design(2)).unwrap();
+    std::fs::write(
+        src.join("pins.pcf"),
+        "set_io LED0 39\nset_io LED1 40\nset_io CLK 35\n",
+    )
+    .unwrap();
+    let ask = |extra: Value| {
+        let mut v = json!({"board": "icesugar-1-5", "constraint_file": "pins.pcf"});
+        for (k, x) in extra.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    };
+    // Off by default on an iCE40 UltraPlus.
+    for (extra, used) in [
+        (json!({}), 0),
+        (json!({"use_dsp": true}), 2),
+        (json!({"use_dsp": false}), 0),
+    ] {
+        let out = build_it(&state, &src, ask(extra.clone())).await.unwrap();
+        assert_eq!(res(&out, "ICESTORM_DSP").used, used, "{extra}");
+    }
+    // The UP5K has 8.
+    std::fs::write(src.join("main.v"), design(9)).unwrap();
+    let err = build_it(&state, &src, ask(json!({"use_dsp": true})))
+        .await
+        .unwrap_err();
+    assert!(
+        err.message
+            .starts_with("The design needs more DSP blocks than the FPGA has."),
+        "{}",
+        err.message
+    );
+    // An FPGA without them: ignored.
+    std::fs::write(src.join("main.v"), design(2)).unwrap();
+    build_it(&state, &src, json!({"use_dsp": true}))
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn builds_then_is_up_to_date_until_an_input_changes() {
     let state = engine().await;
@@ -187,11 +486,7 @@ async fn builds_then_is_up_to_date_until_an_input_changes() {
     );
     assert!(res(&out, "SB_IO").description.is_some());
     assert!(out.report.starts_with("The design uses "), "{}", out.report);
-    assert!(
-        out.report.contains("Maximum clock speed: "),
-        "{}",
-        out.report
-    );
+    assert!(out.report.contains("Clock CLK: max "), "{}", out.report);
     assert!(
         out.report_summary.starts_with("Uses "),
         "{}",

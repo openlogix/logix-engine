@@ -95,6 +95,13 @@ pub enum ActionCode {
     /// frequency) or "nets" (the nets to watch and drive). The host lets the
     /// user fix it there. Errors in the design itself have no action.
     FixDebugFile,
+    /// build with check_clocks: a clock is too slow, needs a target speed,
+    /// or isn't in the design. data.build holds the build's result, whose
+    /// clocks_summary and unused_clocks say which.
+    FixClocks,
+    /// build with warnings_as_errors: the build has warnings, which are in
+    /// diagnostics. data.build holds the build's result.
+    FixWarnings,
 }
 
 /// A suggested action, with a code for the host and a description for people.

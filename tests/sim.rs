@@ -299,6 +299,44 @@ fn test_input(src: &Path, extra: Value) -> test::TestInput {
     serde_json::from_value(with(v, extra)).expect("a valid test input")
 }
 
+/// The request's defines, used by the testbench itself: one with a value and
+/// one without.
+#[tokio::test]
+async fn defines_reach_the_testbench() {
+    let state = engine().await;
+    let (_tmp, src) = project();
+    std::fs::write(
+        src.join("main_tb.v"),
+        "module main_tb;
+  integer i = 0;
+  initial begin
+    $dumpvars(0, main_tb);
+    repeat (`TIMES) i = i + 1;
+    $display(\"counted %0d\", i);
+`ifdef VERBOSE
+    $display(\"verbose\");
+`endif
+    $finish;
+  end
+endmodule
+",
+    )
+    .unwrap();
+    let run = async |defines: Value| {
+        let input = test_input(&src, json!({"defines": defines}));
+        let out = test::run(&state, input, &call()).await.unwrap();
+        (out.passed, out.testbenches[0].output.clone())
+    };
+    let (passed, output) = run(json!({"TIMES": "3", "VERBOSE": ""})).await;
+    assert!(passed, "{output}");
+    assert!(output.contains("counted 3\nverbose"), "{output}");
+    // Another value, and the one without a value left out.
+    let (passed, output) = run(json!({"TIMES": "5"})).await;
+    assert!(passed, "{output}");
+    assert!(output.contains("counted 5"), "{output}");
+    assert!(!output.contains("verbose"), "{output}");
+}
+
 /// A testbench in a subfolder that reads a data file relative to the source
 /// folder, checks LOGIX_SIM, and fails with $fatal when `fail` is set.
 fn sub_tb(fail: bool) -> String {
