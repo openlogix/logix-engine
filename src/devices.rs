@@ -787,6 +787,15 @@ pub fn unreachable_action() -> Action {
     }
 }
 
+/// What to do about a device that has its driver but that Windows can't
+/// open yet (driver_texts::not_open_yet).
+pub fn not_open_yet_action() -> Action {
+    Action {
+        code: ActionCode::ConnectBoard,
+        description: crate::driver_texts::NOT_OPEN_YET_FIX.into(),
+    }
+}
+
 /// Finds the device a device ID names among the connected devices. The ID
 /// must come from list_devices on this computer; the device must still be on
 /// the same port, with the same USB IDs and serial number. Errors: a request

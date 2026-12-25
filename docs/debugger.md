@@ -666,13 +666,19 @@ the boards. The catalog has no field for a bridge without a `uart` resource.
   questions).
 - **Catalog `uart`, not tested with the debugger** (40): every other board
   with a `uart` resource in Logix Catalog, such as the iCEBreaker, iCEstick,
-  Basys 3 and ULX3S boards.
+  Basys 3 and ULX3S boards. The ULX3S boards, Icepi Zero, UPduino 3.0 and
+  3.1 and VSDSquadron FPGA Mini use the same single-channel FTDI chip to
+  program the board and as its serial port. On Windows the port is gone
+  while WinUSB is installed, which programming needs, so the debugger can't
+  use it there (tool-api.md, Drivers on Windows). On Linux, iceprog (the
+  UPduino and VSDSquadron boards) leaves it gone until the board is plugged
+  in again.
 - **Serial only to a processor, not the FPGA fabric** (5): PYNQ-Z1, PYNQ-Z2,
   Zybo Z7-10 and Z7-20, ZedBoard. Their USB UART goes to the Zynq's
   processor side; the debugger needs an adapter on a PMOD.
 - **No USB serial bridge** (likely): native-USB boards programmed by DFU
   (Fomu, OrangeCrab 25F and 85F, iCEBreaker bitsy v0 and v1, ButterStick),
-  single-channel FT232H boards (UPduino 3.0 and 3.1, VSDSquadron FM, FPGA101,
+  single-channel FT232H boards without a `uart` resource (FPGA101,
   ARICE1, ODT IcyBlue Feather), and Colorlight 5A-75B and 5A-75E (no USB).
   They need an adapter.
 - **Unknown, check the board's schematic** (the rest, 26): ALINX AX7035,

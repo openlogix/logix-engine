@@ -7691,6 +7691,10 @@
               "description": "Whether the programmer can use the device as it is. On Windows: true\nwith WinUSB, and with libusbK or libusb0, which older guides\ninstalled. On Linux: whether the engine can open the device. False\nmeans install_driver first.",
               "type": "boolean"
             },
+            "shares_serial_port": {
+              "description": "On Windows, whether the device's only USB interface both programs\nthe board and is its serial port (a single-channel FTDI chip, such\nas the FT232H or FT231X): while WinUSB is installed, the board has\nno serial port, and uninstall_driver gives it back. Omitted when\nfalse.",
+              "type": "boolean"
+            },
             "label": {
               "description": "For people, what the device needs, in a sentence: \"the WinUSB\ndriver\" or \"a udev rule\". The texts below are for people too, the\nsame for every frontend; none names a frontend, its menus or its\nbuttons (crate::driver_texts).",
               "type": "string"
@@ -8687,6 +8691,10 @@
               "description": "Whether the programmer can use the device as it is. On Windows: true\nwith WinUSB, and with libusbK or libusb0, which older guides\ninstalled. On Linux: whether the engine can open the device. False\nmeans install_driver first.",
               "type": "boolean"
             },
+            "shares_serial_port": {
+              "description": "On Windows, whether the device's only USB interface both programs\nthe board and is its serial port (a single-channel FTDI chip, such\nas the FT232H or FT231X): while WinUSB is installed, the board has\nno serial port, and uninstall_driver gives it back. Omitted when\nfalse.",
+              "type": "boolean"
+            },
             "label": {
               "description": "For people, what the device needs, in a sentence: \"the WinUSB\ndriver\" or \"a udev rule\". The texts below are for people too, the\nsame for every frontend; none names a frontend, its menus or its\nbuttons (crate::driver_texts).",
               "type": "string"
@@ -9074,6 +9082,10 @@
               "description": "Whether the programmer can use the device as it is. On Windows: true\nwith WinUSB, and with libusbK or libusb0, which older guides\ninstalled. On Linux: whether the engine can open the device. False\nmeans install_driver first.",
               "type": "boolean"
             },
+            "shares_serial_port": {
+              "description": "On Windows, whether the device's only USB interface both programs\nthe board and is its serial port (a single-channel FTDI chip, such\nas the FT232H or FT231X): while WinUSB is installed, the board has\nno serial port, and uninstall_driver gives it back. Omitted when\nfalse.",
+              "type": "boolean"
+            },
             "label": {
               "description": "For people, what the device needs, in a sentence: \"the WinUSB\ndriver\" or \"a udev rule\". The texts below are for people too, the\nsame for every frontend; none names a frontend, its menus or its\nbuttons (crate::driver_texts).",
               "type": "string"
@@ -9358,6 +9370,10 @@
             },
             "ready": {
               "description": "Whether the programmer can use the device as it is. On Windows: true\nwith WinUSB, and with libusbK or libusb0, which older guides\ninstalled. On Linux: whether the engine can open the device. False\nmeans install_driver first.",
+              "type": "boolean"
+            },
+            "shares_serial_port": {
+              "description": "On Windows, whether the device's only USB interface both programs\nthe board and is its serial port (a single-channel FTDI chip, such\nas the FT232H or FT231X): while WinUSB is installed, the board has\nno serial port, and uninstall_driver gives it back. Omitted when\nfalse.",
               "type": "boolean"
             },
             "label": {

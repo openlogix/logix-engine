@@ -385,7 +385,7 @@ pub fn run_with_drivers(
                 Some(devices::match_level(&d, usb))
             }
         };
-        let driver = drivers.and_then(|lookup| {
+        let mut driver = drivers.and_then(|lookup| {
             driver_status(&d, &matches, &boards, build_variant.as_ref(), lookup)
         });
         // The build's level is raised as the device's other matches are.
@@ -404,6 +404,11 @@ pub fn run_with_drivers(
             }
             _ => matches,
         };
+        if let Some(driver) = &mut driver {
+            driver.single_interface = !d.composite;
+            driver.shares_serial_port =
+                shares_serial_port(&d, &matches, input.board.as_deref(), &known);
+        }
         if d.reachable {
             d.driver = driver;
             d.likely_boards = devices::likely_boards(&matches);
@@ -411,6 +416,7 @@ pub fn run_with_drivers(
             d.build_match = build_match;
             out.devices.push(d);
         } else if !matches.is_empty() || build_match.is_some() {
+            let not_open_yet = crate::driver_texts::not_open_yet(driver.as_ref());
             out.unreachable.push(UnreachableDevice {
                 id: d.id,
                 kind: d.kind,
@@ -421,8 +427,20 @@ pub fn run_with_drivers(
                 bus: d.bus,
                 device: d.device,
                 boards: matches,
-                action: devices::unreachable_action(),
-                fix: crate::driver_texts::fix(),
+                action: if not_open_yet {
+                    devices::not_open_yet_action()
+                } else {
+                    devices::unreachable_action()
+                },
+                fix: if not_open_yet {
+                    format!(
+                        "{} {}",
+                        crate::driver_texts::NOT_OPEN_YET,
+                        crate::driver_texts::NOT_OPEN_YET_FIX
+                    )
+                } else {
+                    crate::driver_texts::fix()
+                },
                 note: String::new(),
                 rank: 0,
                 driver,
@@ -611,9 +629,13 @@ fn status_for(
         ),
         (0, Some(u)) => status(
             StatusCode::Unreachable,
-            format!("The {board_name} was found but can't be opened. {}", u.fix)
-                .trim_end()
-                .to_string(),
+            if crate::driver_texts::not_open_yet(u.driver.as_ref()) {
+                format!("The {board_name} was found, but {}", u.fix)
+            } else {
+                format!("The {board_name} was found but can't be opened. {}", u.fix)
+                    .trim_end()
+                    .to_string()
+            },
             Vec::new(),
             Some(u.action.clone()),
         ),
@@ -717,6 +739,38 @@ fn driver_status(
         interface,
         &lookup(&d.vid, &d.pid, interface, d.composite),
     ))
+}
+
+/// USB IDs of FTDI's chips with one channel (FT232R, FT232H and the FT-X
+/// series, such as the FT231X), which has WinUSB or a serial port, never
+/// both.
+const SINGLE_CHANNEL_FTDI: &[&str] = &["6001", "6014", "6015"];
+
+/// Whether the device is a board's own single-channel FTDI chip that is
+/// also its serial port (DriverStatus::shares_serial_port): the chosen
+/// board, else any the device may be, has a UART and is programmed through
+/// its own USB port. An adapter with the same chip isn't the board's port.
+fn shares_serial_port(
+    d: &Device,
+    matches: &[BoardMatch],
+    chosen: Option<&str>,
+    known: &std::collections::BTreeMap<&str, crate::board::KnownBoard>,
+) -> bool {
+    if d.composite || d.vid != "0403" || !SINGLE_CHANNEL_FTDI.contains(&d.pid.as_str()) {
+        return false;
+    }
+    let chosen = chosen.filter(|c| matches.iter().any(|m| m.board == *c));
+    matches
+        .iter()
+        .filter(|m| chosen.is_none_or(|c| m.board == c))
+        .any(|m| {
+            m.variants.iter().any(|v| v.selector.connection == "usb")
+                && known.get(m.board.as_str()).is_some_and(|b| {
+                    b.resources
+                        .values()
+                        .any(|r| matches!(r, crate::resources::Resource::Uart(_)))
+                })
+        })
 }
 
 /// A device a driver tool acts on, with what it needs.
@@ -1013,6 +1067,58 @@ mod tests {
 
         let (out, _) = list_on_windows(vec![alhambra], Some("winusb"));
         assert!(out.devices[0].driver.as_ref().unwrap().ready);
+    }
+
+    // The UPduino's FT232H has one channel: its serial port is gone while
+    // WinUSB is installed. The Alhambra II's FT2232H has two.
+    #[test]
+    fn on_windows_a_single_channel_board_shares_its_serial_port() {
+        let shares = |d: Device| {
+            let (out, _) = list_on_windows(vec![d], Some("winusb"));
+            out.devices[0].driver.clone().unwrap().shares_serial_port
+        };
+        let mut alhambra = device("0403", "6010", Some("Alhambra II v1.0A"), None, 2);
+        alhambra.composite = true;
+        assert!(!shares(alhambra));
+        assert!(shares(device(
+            "0403",
+            "6014",
+            Some("UPduino v3.1c"),
+            None,
+            2
+        )));
+        assert!(shares(device(
+            "0403",
+            "6015",
+            Some("ULX3S FPGA 12K v3.0.3"),
+            None,
+            2
+        )));
+        // A board without a UART in its data.
+        assert!(!shares(device(
+            "0403",
+            "6014",
+            Some("Digilent Adept USB Device"),
+            None,
+            2
+        )));
+    }
+
+    // With its driver installed, it only needs a moment or a replug.
+    #[test]
+    fn on_windows_a_device_with_its_driver_may_not_open_yet() {
+        let mut d = device("0403", "6010", None, None, 5);
+        d.reachable = false;
+        d.composite = true;
+        let (out, _) = list_on_windows(vec![d], Some("winusb"));
+        let u = &out.unreachable[0];
+        assert!(u.driver.as_ref().unwrap().ready);
+        assert_eq!(u.action, devices::not_open_yet_action());
+        let s = status_for(0, Some(u), "Alhambra II", &Seen::default());
+        assert_eq!(
+            s.message,
+            "The Alhambra II was found, but Windows can't open it yet. Wait a few seconds and try again. If that doesn't help, unplug the board and plug it in again."
+        );
     }
 
     #[test]

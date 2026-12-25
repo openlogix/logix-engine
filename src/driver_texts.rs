@@ -139,15 +139,24 @@ fn add_question(status: &DriverStatus, who: &str) -> Consent {
         Some(name) => format!(" Right now Windows uses {name} for it."),
         None => String::new(),
     };
+    let mut steps = vec![
+        "Windows asks whether Logix Engine may make changes to your device. Choose Yes.".into(),
+        "It takes a minute or two.".into(),
+    ];
+    if status.shares_serial_port {
+        steps.push("This board programs the FPGA and has its serial port on the same USB connection. While this driver is installed, the serial port isn't available. Remove the driver to use it.".into());
+    } else if !status.single_interface {
+        steps.push("Only the part of the board that programs the FPGA changes. Its other parts, such as a serial port, keep working as before.".into());
+    }
+    steps.extend([
+        "Other connected boards of the same kind get the driver too.".into(),
+        "If Windows asks you to restart, try unplugging the board and plugging it in again first."
+            .into(),
+    ]);
     Consent {
         title: "Install the board's USB driver?".into(),
         lead: format!("To program {who}, Windows needs to use the WinUSB driver for it.{now}"),
-        steps: vec![
-            "Windows asks whether Logix Engine may make changes to your device. Choose Yes.".into(),
-            "It takes a minute or two.".into(),
-            "Only the part of the board that programs the FPGA changes. Its other parts, such as a serial port, keep working as before.".into(),
-            "Other connected boards of the same kind get the driver too.".into(),
-        ],
+        steps,
         note: Some("You can remove the driver later.".into()),
         confirm: "Install Driver".into(),
         busy: "Installing the board's driver, which may take a minute or two…".into(),
@@ -173,16 +182,20 @@ fn remove_question(status: &DriverStatus, who: &str) -> Consent {
             cancelled: "Cancelled: the udev rule wasn't removed.".into(),
         };
     }
+    let mut steps = vec![
+        "Windows asks whether Logix Engine may make changes to your device. Choose Yes.".into(),
+        "Other connected boards of the same kind get their original driver back too.".into(),
+    ];
+    if status.shares_serial_port {
+        steps.push("The board's serial port is available again after this. You may need to unplug the board and plug it in again.".into());
+    }
+    steps.push("To program the board again, install WinUSB again.".into());
     Consent {
         title: "Remove the board's USB driver?".into(),
         lead: format!(
             "This restores the original Windows driver for {who}, if it had one, so the board maker's own tools can use it again."
         ),
-        steps: vec![
-            "Windows asks whether Logix Engine may make changes to your device. Choose Yes.".into(),
-            "Other connected boards of the same kind get their original driver back too.".into(),
-            "To program the board again, install WinUSB again.".into(),
-        ],
+        steps,
         note: None,
         confirm: "Remove Driver".into(),
         busy: "Removing the board's driver…".into(),
@@ -256,6 +269,19 @@ pub fn fix() -> String {
     }
 }
 
+/// Whether a device the engine can't open has its driver already
+/// (Windows): it's usually still setting the device up, such as just after
+/// the board was plugged in.
+pub fn not_open_yet(driver: Option<&DriverStatus>) -> bool {
+    driver.is_some_and(|d| d.needed != UDEV_RULE && d.ready)
+}
+
+/// What a device with its driver (not_open_yet) is waiting for.
+pub const NOT_OPEN_YET: &str = "Windows can't open it yet.";
+
+/// What to do about it, for people and AI agents alike.
+pub const NOT_OPEN_YET_FIX: &str = "Wait a few seconds and try again. If that doesn't help, unplug the board and plug it in again.";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -328,6 +354,35 @@ mod tests {
             winusb(None).state,
             "Driver: needs WinUSB on USB interface 0 to program the board (it has no driver now)."
         );
+    }
+
+    #[test]
+    fn windows_says_what_happens_to_the_serial_port() {
+        let texts = |shares: bool, single: bool| {
+            let mut s = crate::drivers::status(0, &[Some("ftdibus".into())]);
+            (s.shares_serial_port, s.single_interface) = (shares, single);
+            fill(&mut s, "the UPduino v3.1");
+            let mut ready = crate::drivers::status(0, &[Some("winusb".into())]);
+            (ready.shares_serial_port, ready.single_interface) = (shares, single);
+            fill(&mut ready, "the UPduino v3.1");
+            (
+                s.add.unwrap().steps.join(" "),
+                ready.remove.unwrap().steps.join(" "),
+            )
+        };
+        let keeps = "Its other parts, such as a serial port, keep working as before.";
+        let gone = "While this driver is installed, the serial port isn't available.";
+        let back = "The board's serial port is available again after this.";
+        // Several interfaces: the others keep their drivers.
+        let (add, remove) = texts(false, false);
+        assert!(add.contains(keeps) && !add.contains(gone) && !remove.contains(back));
+        // One interface, which is the serial port too.
+        let (add, remove) = texts(true, true);
+        assert!(!add.contains(keeps) && add.contains(gone) && remove.contains(back));
+        // One interface and no serial port, such as a DFU bootloader.
+        let (add, remove) = texts(false, true);
+        assert!(!add.contains("serial port") && !remove.contains("serial port"));
+        assert!(add.contains("If Windows asks you to restart"));
     }
 
     #[test]
