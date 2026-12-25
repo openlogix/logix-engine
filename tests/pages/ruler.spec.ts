@@ -1,7 +1,9 @@
 // Zooming and moving along in time on the time ruler, as on the waves (the
 // user's request, 2026-12-22). A click there still places the cursor.
 import { test, expect, type Page } from "@playwright/test";
-import { hostCalls, open } from "./helpers";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { PAGES, hostCalls, open } from "./helpers";
 
 type View = { start: number; end: number; cursor: number | null; marker: number | null };
 const span = (v: View) => v.end - v.start;
@@ -106,4 +108,49 @@ test("a click on the time ruler places the cursor, Shift+click the marker, also 
   near(end.marker, 0.75);
   near(end.cursor, 0.25);
   expect(end.start).toBe(v.start);
+});
+
+/** Records the ruler's labels as they're drawn; the returned function gives the last drawing's, left to right. */
+async function rulerLabels(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __labels: { text: string; x: number; end: number }[] };
+    w.__labels = [];
+    const proto = CanvasRenderingContext2D.prototype;
+    const fillRect = proto.fillRect, fillText = proto.fillText;
+    // The ruler's drawing starts by clearing it.
+    proto.fillRect = function (x, y, width, height) {
+      if (this.canvas.id === "ruler" && x === 0 && y === 0) w.__labels = [];
+      return fillRect.call(this, x, y, width, height);
+    };
+    proto.fillText = function (text, x, y) {
+      if (this.canvas.id === "ruler") w.__labels.push({ text, x, end: x + this.measureText(text).width });
+      return fillText.call(this, text, x, y);
+    };
+  });
+  return () => page.evaluate(() =>
+    [...(window as unknown as { __labels: { text: string; x: number; end: number }[] }).__labels].sort((a, b) => a.x - b.x));
+}
+
+test("a clock with large gaps has the edges around them labeled too, and no labels overlap", async ({ page }) => {
+  const labels = await rulerLabels(page);
+  // led_on as a strobe: four pulses, a gap, one alone, a gap, four more.
+  const plain = fs.readFileSync(path.join(PAGES, "plain.html"), "utf8");
+  const edges = "function risingEdges(v) {";
+  expect(plain).toContain(edges);
+  const strobe = "[.1, .12, .14, .16, .3, .6, .62, .64, .66].map((f) => Math.round(f * S.wave.end))";
+  fs.writeFileSync(path.join(PAGES, "strobe.html"), plain.replace(edges, `${edges} if (v.name === "led_on") return ${strobe};`));
+  const { errors } = await open(page, "strobe");
+  await page.locator("#tbCycles").click();
+  // A steady clock: round numbers only, evenly apart.
+  const steady = (await labels()).map((l) => Number(l.text.replace(/,/g, "")));
+  expect(steady.length).toBeGreaterThan(2);
+  expect(new Set(steady.slice(1).map((n, i) => n - steady[i])).size).toBe(1);
+  await page.locator("#clockPick").click();
+  await page.getByRole("menuitem", { name: /Other signals/ }).click();
+  await page.getByRole("menuitem", { name: /^led_on/ }).click();
+  const drawn = await labels();
+  // The edges on both sides of each gap, and none made up inside one.
+  expect(drawn.map((l) => l.text)).toEqual(["0", "3", "4", "5", "8"]);
+  for (let i = 1; i < drawn.length; i++) expect(drawn[i].x).toBeGreaterThan(drawn[i - 1].end);
+  expect(errors).toEqual([]);
 });
