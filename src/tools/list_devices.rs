@@ -81,6 +81,14 @@ pub struct ListDevicesInput {
     /// Omitted means no board.
     #[serde(default)]
     pub board: Option<String>,
+    /// Whether the names of devices read by a scan in the last few seconds
+    /// may be used again, so that only newly connected devices are opened.
+    /// For a host that lists the devices every few seconds, such as to show
+    /// whether the board is connected: opening a device may get in the way
+    /// of another program that uses it. Don't set it to choose a device to
+    /// program. Defaults to false: every device's names are read now.
+    #[serde(default)]
+    pub cached_names_ok: bool,
 }
 
 /// The connected devices.
@@ -773,6 +781,7 @@ pub fn locate(
         display_paths: None,
         build_folder,
         board: board.clone(),
+        cached_names_ok: false,
     };
     let mut out = run_with_drivers(input, move || Ok(scanned), cfg!(windows).then_some(drivers))?;
     if cfg!(target_os = "linux") {
@@ -814,7 +823,12 @@ pub fn locate(
 }
 
 pub fn run(_state: &EngineState, input: ListDevicesInput) -> Result<ListDevicesOutput, ToolError> {
-    run_with(input, devices::scan)
+    let scan = if input.cached_names_ok {
+        devices::scan_with_known_names
+    } else {
+        devices::scan
+    };
+    run_with(input, scan)
 }
 
 #[cfg(test)]

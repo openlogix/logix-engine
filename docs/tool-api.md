@@ -942,6 +942,7 @@ Hosts show the level, in their own words, and compare levels (weak < possible < 
 | `display_paths` | display paths | No | How to name paths in what people read. Omitted means as the request gave them (see Display paths) |
 | `build_folder` | build folder path | No | A successful build's folder. When given, only the devices that fit the build's board in its board variant are listed, in `devices` and `unreachable`, each with `build_match`, strongest first: the devices `program_board` can program that build into. Their `boards` then hold the build's board alone (since 2026-12-02; they listed every board with the device's USB IDs). The board comes from the build record, so it works for custom boards too |
 | `board` | board ID | No | The board the user has chosen, such as the one selected in a frontend's toolbar (a catalog board or one in `custom_boards_folder`). A device that may be it is named as it in `who`, in its `driver` texts and in `note`, `status` says whether it's connected, and, without `build_folder`, devices (and unreachable ones) are listed in this order: those that may be this board, then those that may be other boards, then the rest, in scan order within each. Omitted means none |
+| `cached_names_ok` | true/false | No | Whether the names of devices read by a scan in the last 10 seconds may be used again, so only newly connected devices are opened. For a host that lists the devices every few seconds: opening a device may get in the way of another program that uses it. Leave it out when the user chooses a device to program. Defaults to false |
 
 **Table 12.** list_devices tool outputs
 
@@ -2185,7 +2186,7 @@ Logic that every frontend would need and that doesn't depend on a frontend's own
 
 ### Show whether the board is connected
 
-1. Call `list_devices` every few seconds while the status is on screen, and pause while a task uses the board. The Logix Engine has no device-change notification, so the frontend polls.
+1. Call `list_devices` with `cached_names_ok` every few seconds while the status is on screen, and pause while a task uses the board. It then opens only newly connected devices, so it can go on while another program is in front, or uses a board. The Logix Engine has no device-change notification, so the frontend polls.
 2. Call it with `board`, the selected board, and show `status`: "Detected" for `connected` and `several`, and "Not detected" otherwise (a board programmed through its own bootloader may be plugged in and running its design); Upload then checks. To check the selected board variant too, look for it in the device's `boards`. In a list of devices, name each device's `likely_boards`, then its `other_boards`, and order `devices` and `unreachable` together by `rank`. No USB match proves which board is plugged in.
 3. When `status` is `unreachable`, show its message and `action` instead, and each unreachable device's `note` (which ends with its `fix`, such as adding a udev rule); offer `install_driver` when its `driver` isn't `ready` (below). A device seen but not usable is a common reason a board "isn't found".
 4. When the project's custom boards folder has a problem, `custom_boards_problem` has it: show it as you show the folder's problems elsewhere. The devices are still listed, matched against the catalog only.
