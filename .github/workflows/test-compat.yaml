@@ -47,6 +47,7 @@ jobs:
     outputs:
       releases: ${{ steps.releases.outputs.releases }}
       channels: ${{ steps.releases.outputs.channels }}
+      exclude: ${{ steps.macs.outputs.exclude }}
     steps:
       - name: Check out the code
         uses: actions/checkout@v7
@@ -57,6 +58,15 @@ jobs:
         with:
           product: logix-engine
           since: ${{ env.COMPAT_SINCE }}
+
+      # The macOS jobs run daily, by hand and when the prod configs or a
+      # workflow change, not for a dev config: GitHub often has too few Macs.
+      - name: Choose the macOS jobs
+        id: macs
+        uses: openlogix/.github/actions/plan-macs@main
+        with:
+          kind: compat
+          macs: macos-15
 
   test-compat:
     name: test-compat (${{ matrix.release }}, ${{ matrix.os }}, ${{ matrix.channel }})
@@ -69,6 +79,7 @@ jobs:
         release: ${{ fromJSON(needs.plan.outputs.releases) }}
         os: [macos-15, windows-2025, ubuntu-22.04]
         channel: ${{ fromJSON(needs.plan.outputs.channels) }}
+        exclude: ${{ fromJSON(needs.plan.outputs.exclude) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:

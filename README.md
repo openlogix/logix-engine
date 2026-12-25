@@ -13,6 +13,7 @@
 [![engine-compat](https://img.shields.io/github/actions/workflow/status/openlogix/logix-engine/test-compat.yaml?branch=main&label=engine-compat)](https://github.com/openlogix/logix-engine/actions/workflows/test-compat.yaml)
 [![engine-build](https://img.shields.io/github/actions/workflow/status/openlogix/logix-engine/build-pre-release.yaml?branch=main&label=engine-build)](https://github.com/openlogix/logix-engine/actions/workflows/build-pre-release.yaml)
 [![engine-docs](https://img.shields.io/github/actions/workflow/status/openlogix/logix-engine/publish-docs.yaml?branch=main&label=engine-docs)](https://github.com/openlogix/logix-engine/actions/workflows/publish-docs.yaml)
+[![engine-restarts](https://img.shields.io/github/actions/workflow/status/openlogix/logix-engine/restart-lost-jobs.yaml?branch=main&label=engine-restarts)](https://github.com/openlogix/logix-engine/actions/workflows/restart-lost-jobs.yaml)
 
 **[Main page](https://www.openlogix.org/engine/)** · [Docs](https://www.openlogix.org/logix-engine/) · GitHub (here)
 
