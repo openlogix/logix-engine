@@ -1,0 +1,32 @@
+# Restarts the jobs GitHub cancelled because it had no free runner, which
+# happens to macOS jobs ("not acquired by Runner"). Real failures stay red.
+# The rules are the shared action's (openlogix/.github, restart-lost-jobs).
+
+name: restart-lost-jobs
+
+on:
+  # When a run of a workflow with macOS jobs ends: a run can be restarted
+  # only then.
+  workflow_run:
+    workflows: [test, test-compat, build-pre-release]
+    types: [completed]
+  # And twice an hour, for what the above missed.
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: restart-lost-jobs
+  cancel-in-progress: false
+
+jobs:
+  restart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Restart the lost jobs
+        uses: openlogix/.github/actions/restart-lost-jobs@main
