@@ -117,12 +117,15 @@ pub fn read_build(
 
 /// A refusal of a device that needs its driver (Windows) or a udev rule
 /// (Linux) first, with what the frontend needs to offer the fix: the
-/// device's who and driver (its texts and the question to ask, see
-/// list_devices), in data. Other errors as they are.
+/// device's who, driver (its texts and the question to ask, see
+/// list_devices) and fix (what to do, for people; the action is for AI
+/// agents), in data. A device that has its driver only isn't open yet, and
+/// the error says so. Other errors as they are.
 fn with_driver(
     error: ToolError,
     input: &ProgramBoardInput,
     connected: &[devices::Device],
+    board_name: &str,
 ) -> ToolError {
     use crate::errors::ActionCode;
     let fixable = matches!(
@@ -132,6 +135,7 @@ fn with_driver(
     if !fixable {
         return error;
     }
+    let error = error.with_data("fix", crate::driver_texts::fix());
     let scanned = connected.to_vec();
     let find = super::install_driver::lookup();
     match super::list_devices::locate(
@@ -143,6 +147,14 @@ fn with_driver(
         &find,
     ) {
         Ok(located) => match located.driver {
+            Some(driver) if crate::driver_texts::not_open_yet(Some(&driver)) => {
+                let action = devices::not_open_yet_action();
+                ToolError::setup(format!(
+                    "The {board_name} was found, but {}",
+                    crate::driver_texts::NOT_OPEN_YET
+                ))
+                .with_action(action.code, action.description)
+            }
             Some(driver) => error
                 .with_data("who", &located.who)
                 .with_data("driver", driver),
@@ -150,6 +162,35 @@ fn with_driver(
         },
         Err(_) => error,
     }
+}
+
+/// How often, and how many times, to look again for a device that has its
+/// driver but that Windows can't open yet, such as just after it was
+/// plugged in: about 3 seconds.
+const OPEN_AGAIN_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+const OPEN_AGAIN_TIMES: u32 = 6;
+
+/// Looks again, up to `times`, until the device `id` can be opened: it and
+/// every connected device then. None when it never could. Its ID may have
+/// changed, since its serial number can be read only now.
+async fn wait_until_open(
+    id: &str,
+    times: u32,
+    every: std::time::Duration,
+    mut scan: impl FnMut() -> Result<Vec<Device>, ToolError>,
+) -> Option<(Device, Vec<Device>)> {
+    for _ in 0..times {
+        tokio::time::sleep(every).await;
+        let Ok(connected) = scan() else { continue };
+        let open = connected
+            .iter()
+            .find(|d| d.reachable && super::list_devices::same_device(&d.id, id))
+            .cloned();
+        if let Some(d) = open {
+            return Some((d, connected));
+        }
+    }
+    None
 }
 
 pub async fn run_with(
@@ -210,10 +251,26 @@ pub async fn run_with_programmers(
         }
     }
     phases.start("Finding device");
-    let connected = scan()?;
+    let mut connected = scan()?;
     let device = match devices::find(&connected, &input.device, &board.name) {
         Ok(d) => d,
-        Err(e) => return Err(with_driver(e, &input, &connected)),
+        Err(e) => {
+            let e = with_driver(e, &input, &connected, &board.name);
+            if e.action != Some(devices::not_open_yet_action()) {
+                return Err(e);
+            }
+            let found = wait_until_open(
+                &input.device,
+                OPEN_AGAIN_TIMES,
+                OPEN_AGAIN_EVERY,
+                devices::scan,
+            );
+            let Some((device, now)) = found.await else {
+                return Err(e);
+            };
+            connected = now;
+            device
+        }
     };
     if !devices::matches(&device, &variant.usb) {
         return Err(ToolError::request(format!(
@@ -461,4 +518,31 @@ pub async fn run(
 fn device_name(d: &Device) -> String {
     let name = d.product.as_deref().unwrap_or("The device");
     format!("{name} ({}:{})", d.vid, d.pid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::devices::tests::device;
+
+    // Just plugged in: Windows opens it a moment later, and its serial
+    // number, so its ID, is known only then.
+    #[tokio::test]
+    async fn waits_until_the_device_can_be_opened() {
+        let mut locked = device("0403", "6014", None, None, 5);
+        locked.reachable = false;
+        let open = device("0403", "6014", Some("UPduino v3.1c"), Some("A1"), 5);
+        assert_ne!(locked.id, open.id);
+        let every = std::time::Duration::ZERO;
+        let mut scans = 0;
+        let found = wait_until_open(&locked.id, 6, every, || {
+            scans += 1;
+            Ok(vec![if scans < 3 { &locked } else { &open }.clone()])
+        })
+        .await;
+        assert_eq!(found.unwrap().0.id, open.id);
+        assert_eq!(scans, 3);
+        let never = wait_until_open(&locked.id, 6, every, || Ok(vec![locked.clone()])).await;
+        assert!(never.is_none());
+    }
 }

@@ -84,6 +84,18 @@ pub struct DriverStatus {
     /// installed. On Linux: whether the engine can open the device. False
     /// means install_driver first.
     pub ready: bool,
+    /// On Windows, whether the device's only USB interface both programs
+    /// the board and is its serial port (a single-channel FTDI chip, such
+    /// as the FT232H or FT231X): while WinUSB is installed, the board has
+    /// no serial port, and uninstall_driver gives it back. Omitted when
+    /// false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shares_serial_port: bool,
+    /// Whether the device has only one USB interface, so installing its
+    /// driver leaves no other part as it was.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub single_interface: bool,
     /// For people, what the device needs, in a sentence: "the WinUSB
     /// driver" or "a udev rule". The texts below are for people too, the
     /// same for every frontend; none names a frontend, its menus or its
