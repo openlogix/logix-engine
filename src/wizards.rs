@@ -726,6 +726,10 @@ pub struct Output {
     /// makes, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub results: Vec<WizardResult>,
+    /// Other values for a parameter that would do better, for people to
+    /// pick from, such as exact frequencies near one the PLL can't make.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub better_values: Vec<BetterValues>,
     /// Lines the user should read, such as a frequency outside the PLL's
     /// range.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -759,6 +763,20 @@ pub struct WizardResult {
     /// the one asked for: hosts show it emphasized.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub emphasize: bool,
+}
+
+/// Other values a Wizard suggests for one of its parameters.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BetterValues {
+    /// The parameter's ID, such as output_mhz.
+    pub parameter: String,
+    /// What the values are, for people, such as "Exact nearby".
+    pub label: String,
+    /// The values, in order: each can be given as the parameter's.
+    pub values: Vec<Value>,
+    /// Their unit, such as MHz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
 }
 
 /// Runs a Wizard for a board with the parameters given (the others take
@@ -801,6 +819,7 @@ pub fn run(
                 file: Some(name.clone()),
                 instantiation: None,
                 results: Vec::new(),
+                better_values: Vec::new(),
                 warnings: Vec::new(),
                 module_name: None,
                 module_text: text.trim_end_matches(['\n', '\r']).to_string(),
@@ -1097,6 +1116,33 @@ pub(crate) mod tests {
         assert_eq!(upgrade(&w, &ctx, &saved, 1).unwrap_err(), "too old");
         let e = upgrade(&w, &ctx, &saved, current + 1).unwrap_err();
         assert!(e.contains("newer"), "{e}");
+    }
+
+    #[test]
+    fn better_values_pass_through() {
+        let (_, board, ctx) = icesugar_setup();
+        let made = |more: &str| {
+            let w = scripted(&format!(
+                "function available() {{ return null; }}
+                 function defaults() {{ return {{}}; }}
+                 function run() {{ return {{ text: 'x\\n'{more} }}; }}"
+            ));
+            run(&w, &ctx, &board, &BTreeMap::new()).unwrap()
+        };
+        let out = made(
+            ", better_values: [{ parameter: 'clock_mhz', label: 'Exact nearby', \
+             values: [48, 49.5], unit: 'MHz' }]",
+        );
+        let s = &out.better_values[0];
+        assert_eq!(
+            (s.parameter.as_str(), s.label.as_str()),
+            ("clock_mhz", "Exact nearby")
+        );
+        assert_eq!(s.values, [serde_json::json!(48), serde_json::json!(49.5)]);
+        assert_eq!(s.unit.as_deref(), Some("MHz"));
+        // None: the field is left out.
+        let none = serde_json::to_value(made("")).unwrap();
+        assert!(none.get("better_values").is_none());
     }
 
     fn script(code: &str, calls: &[(&str, Vec<String>)]) -> Result<Vec<Value>, String> {
