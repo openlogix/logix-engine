@@ -24,6 +24,7 @@ test("a narrower bus shows the bits it has; a 1-bit signal isn't expanded or ana
 
 test("a clock that's gone gives way to the likely one, with a note", async ({ page }) => {
   const { errors } = await open(page, "stale-clock");
+  await page.locator("#tbCycles").click();
   await expect(page.locator("#clockPick")).toContainText("clk");
   await expect(page.locator(".toast, #toast")).toContainText("morse_tb.old_clock");
   expect(errors).toEqual([]);

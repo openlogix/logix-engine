@@ -2,7 +2,9 @@
 // picker's Other signals, and menus that act on a whole selection (R60);
 // the user's rules, 2026-11-22.
 import { test, expect } from "@playwright/test";
-import { open, rows, row, menuOf, showSignal } from "./helpers";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { PAGES, open, rows, row, menuOf, showSignal } from "./helpers";
 
 test("Count cycles is offered for clock-like signals only", async ({ page }) => {
   await open(page, "plain");
@@ -24,12 +26,46 @@ test("Count cycles is offered for clock-like signals only", async ({ page }) => 
 
 test("the clock picker lists likely clocks, and Other signals the rest", async ({ page }) => {
   await open(page, "plain");
+  await page.locator("#tbCycles").click();
   await page.locator("#clockPick").click();
   const likely = await page.locator(".ctx .it").allTextContents();
   expect(likely.some((t) => /clk/.test(t))).toBe(true);
   expect(likely.some((t) => /led_on/.test(t))).toBe(false);
   await page.getByRole("menuitem", { name: /Other signals/ }).click();
   await expect(page.locator(".ctx .ttl")).toHaveText("Count the cycles of");
+  await page.getByRole("menuitem", { name: /^led_on/ }).click();
+  await expect(page.locator("#tbCycles")).toHaveClass(/on/);
+  await expect(page.locator("#clockPick")).toContainText("led_on");
+});
+
+test("the clock picker shows only while counting cycles", async ({ page }) => {
+  await open(page, "plain");
+  const pick = page.locator("#clockPick");
+  await expect(pick).toBeHidden();
+  await page.locator("#tbCycles").click();
+  await expect(pick).toBeVisible();
+  await expect(pick).toContainText("clk");
+  await page.locator("#tbTime").click();
+  await expect(pick).toBeHidden();
+  // Count cycles of, in a signal's menu, shows it too.
+  await menuOf(page, row(page, "clk"));
+  await page.getByRole("menuitem", { name: /Count cycles of clk/ }).click();
+  await expect(pick).toBeVisible();
+});
+
+test("with no signal that looks like a clock, Cycles asks which one to count", async ({ page }) => {
+  // As in a run whose signals don't look like clocks.
+  const plain = fs.readFileSync(path.join(PAGES, "plain.html"), "utf8");
+  const looks = "function looksLikeClock(v) {";
+  expect(plain).toContain(looks);
+  fs.writeFileSync(path.join(PAGES, "no-clock.html"), plain.replace(looks, `${looks} return false;`));
+  await open(page, "no-clock");
+  await expect(page.locator("#clockPick")).toBeHidden();
+  await page.locator("#tbCycles").click();
+  await expect(page.locator(".ctx .ttl")).toHaveText("Count the cycles of");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#tbTime")).toHaveClass(/on/);
+  await page.locator("#tbCycles").click();
   await page.getByRole("menuitem", { name: /^led_on/ }).click();
   await expect(page.locator("#tbCycles")).toHaveClass(/on/);
   await expect(page.locator("#clockPick")).toContainText("led_on");

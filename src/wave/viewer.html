@@ -59,8 +59,6 @@ button { font: inherit; color: inherit; }
 .clock-pick #clockName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .clock-pick .clk-ico svg { width: 14px; height: 14px; display: block; color: var(--accent); }
 .clock-pick .dd { width: 12px; height: 12px; flex: none; color: var(--muted); }
-.clock-pick.idle { color: var(--muted); }
-.clock-pick.idle .clk-ico svg { color: var(--muted); }
 .pill { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); padding: 3px 8px; border-radius: 999px; }
 /* One toolbar across the window: the testbench's name is in the window's
    title, so the page has no name or icon of its own (R43). */
@@ -327,7 +325,7 @@ button { font: inherit; color: inherit; }
       <button id="tbTime" title="Show time">Time</button>
       <button id="tbCycles" title="Count the clock's cycles">Cycles</button>
     </div>
-    <button class="btn clock-pick" id="clockPick" title="The clock whose cycles are counted"><span class="clk-ico"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span id="clockName">No clock</span><svg class="dd" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="btn clock-pick" id="clockPick" hidden title="The clock whose cycles are counted"><span class="clk-ico"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span id="clockName">No clock</span><svg class="dd" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="fail-chip" id="failChip" hidden title="Show the first failed check"><span class="dot"></span><span id="failText">Failed check</span></button>
     <!-- Kept together, so they wrap as one group in a narrow window. -->
     <div class="right">
@@ -631,8 +629,8 @@ function niceStep(span, px) {
 // Two controls in the toolbar (the user's design, 2026-11-21): Time | Cycles
 // switches the time base, and the clock picker chooses the clock. S.clock is
 // always a clock when the run has one (the likely clock at first, then the
-// one chosen), shown by the picker even while time shows, so it's never a
-// hidden choice; S.cycles is the switch.
+// one chosen); S.cycles is the switch. The picker shows only while counting
+// (the user's request, 2026-12-23): it does nothing for time.
 function risingEdges(v) {
   const d = S.wave.data.get(v.id), out = [];
   for (let k = 1; k < d.t.length; k++) if (d.v[k] === '1' && d.v[k - 1] === '0') out.push(d.t[k]);
@@ -711,7 +709,8 @@ function pickClock(path) {
 }
 // The switch: Time or Cycles of the clock.
 function setCycles(on) {
-  if (on && !canCount()) { toast('This run has no clock to count: choose a signal in the clock picker, Other signals.'); return; }
+  // No likely clock: choosing a signal to count, if any, turns it on.
+  if (on && !canCount()) { const r = $('#tbCycles').getBoundingClientRect(); otherClockMenu(r.left, r.bottom + 4, []); return; }
   S.cycles = on; renderRows();
 }
 // The picker's list: the likely clocks, 1-bit signals that toggle, a name
@@ -749,12 +748,14 @@ function otherClockMenu(x, y, likely) {
 // The toolbar's switch and picker, as the state is.
 function renderTimeBase() {
   $('#tbTime').classList.toggle('on', !counting()); $('#tbCycles').classList.toggle('on', counting());
-  $('#tbCycles').disabled = !canCount();
-  $('#tbCycles').title = canCount() ? `Count the cycles of ${shortName(S.clock)}` : 'This run has no clock to count';
+  const any = canCount() || S.wave.vars.some((v) => isClockable(v) && risingEdges(v).length >= 2);
+  $('#tbCycles').disabled = !any;
+  $('#tbCycles').title = canCount() ? `Count the cycles of ${shortName(S.clock)}`
+    : any ? 'Count the cycles of a signal you choose' : 'This run has no clock to count';
   const pick = $('#clockPick');
   $('#clockName').textContent = S.clock ? shortName(S.clock) : 'No clock';
-  pick.classList.toggle('idle', !counting());
-  pick.title = S.clock ? `Clock: ${S.clock}. Choose another clock.` : 'No clock found. Choose a signal: Other signals.';
+  pick.hidden = !counting();
+  pick.title = `Clock: ${S.clock}. Choose another clock.`;
 }
 $('#tbTime').addEventListener('click', () => setCycles(false));
 $('#tbCycles').addEventListener('click', () => setCycles(true));
@@ -1324,7 +1325,7 @@ function scaleTip(t) {
   if (counting()) return `<b>Clock cycles</b> of <code>${esc(clockName())}</code><div>Counted on its rising edges; cycle 0 is the first.</div><div>At the pointer: ${esc(at)}</div><div class="how">Time, in the toolbar: back to time. The clock picker: another clock.</div>`;
   return `<b>Time</b>, in ${esc(unitFor()[0])}<div>At the pointer: ${esc(at)}</div><div class="how">${S.clock
     ? `Cycles, in the toolbar: count the cycles of <code>${esc(clockName())}</code> instead.`
-    : 'This run has no clock to count. Choose a signal in the clock picker: Other signals.'}</div>`;
+    : 'No signal here looks like a clock. Cycles, in the toolbar: count the cycles of a signal you choose.'}</div>`;
 }
 // Dragging the ruler moves along in time, as dragging the waves does; the
 // click that ends a drag doesn't move the cursor. `pan.moved` stays until
@@ -2113,7 +2114,7 @@ function rowMenu(i, t, x, y) {
   const at = t != null ? t : S.cursor;
   const val = at != null ? fmt(valueAt(r.v, at), r.v.width, r.radix) : null;
   const copyItems = [
-    { label: 'Copy the name', act: () => copyText(r.v.path) },
+    { label: 'Copy name', act: () => copyText(r.v.path) },
     { label: val != null ? `Copy the value (${val.length > 14 ? val.slice(0, 13) + '…' : val})` : 'Copy the value', disabled: val == null, act: () => copyText(val) },
   ];
   if (r.v.bitOf) {
