@@ -3491,6 +3491,13 @@
             "$ref": "#/$defs/WizardResult"
           }
         },
+        "better_values": {
+          "description": "Other values for a parameter that would do better, for people to\npick from, such as exact frequencies near one the PLL can't make.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BetterValues"
+          }
+        },
         "warnings": {
           "description": "Lines the user should read, such as a frequency outside the PLL's\nrange.",
           "type": "array",
@@ -3546,6 +3553,37 @@
             "id",
             "label",
             "value"
+          ]
+        },
+        "BetterValues": {
+          "description": "Other values a Wizard suggests for one of its parameters.",
+          "type": "object",
+          "properties": {
+            "parameter": {
+              "description": "The parameter's ID, such as output_mhz.",
+              "type": "string"
+            },
+            "label": {
+              "description": "What the values are, for people, such as \"Exact nearby\".",
+              "type": "string"
+            },
+            "values": {
+              "description": "The values, in order: each can be given as the parameter's.",
+              "type": "array",
+              "items": true
+            },
+            "unit": {
+              "description": "Their unit, such as MHz.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "parameter",
+            "label",
+            "values"
           ]
         }
       }
