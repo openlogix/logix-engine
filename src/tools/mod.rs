@@ -10,10 +10,12 @@ pub mod close_viewers;
 pub mod compare_boards;
 pub mod diagram;
 pub mod download_packages;
+pub mod edit_constraint_file;
 pub mod edit_wizards_file;
 pub mod find_name_uses;
 pub mod find_wizard_code;
 pub mod format;
+pub mod get_board_pins;
 pub mod get_catalog;
 pub mod get_engine_info;
 pub mod get_fpga_pins;
@@ -22,6 +24,7 @@ pub mod install_driver;
 pub mod lint;
 pub mod list_devices;
 pub mod list_nets;
+pub mod list_ports;
 pub mod open_waveform;
 pub mod program_board;
 pub mod run_wizard;
@@ -211,6 +214,9 @@ pub fn all_definitions() -> Vec<Tool> {
         definition::<get_catalog::GetCatalog>(),
         definition::<compare_boards::CompareBoards>(),
         definition::<get_fpga_pins::GetFpgaPins>(),
+        definition::<get_board_pins::GetBoardPins>(),
+        definition::<list_ports::ListPorts>(),
+        definition::<edit_constraint_file::EditConstraintFile>(),
         definition::<get_wizards::GetWizards>(),
         definition::<run_wizard::RunWizard>(),
         definition::<find_wizard_code::FindWizardCode>(),
@@ -331,10 +337,12 @@ pub async fn call(
     use compare_boards::CompareBoards;
     use diagram::Diagram;
     use download_packages::DownloadPackages;
+    use edit_constraint_file::EditConstraintFile;
     use edit_wizards_file::EditWizardsFile;
     use find_name_uses::FindNameUses;
     use find_wizard_code::FindWizardCode;
     use format::Format;
+    use get_board_pins::GetBoardPins;
     use get_catalog::GetCatalog;
     use get_engine_info::GetEngineInfo;
     use get_fpga_pins::GetFpgaPins;
@@ -343,6 +351,7 @@ pub async fn call(
     use lint::Lint;
     use list_devices::ListDevices;
     use list_nets::ListNets;
+    use list_ports::ListPorts;
     use open_waveform::OpenWaveform;
     use program_board::ProgramBoard;
     use run_wizard::RunWizard;
@@ -570,6 +579,36 @@ pub async fn call(
             with_commands(
                 match parse_input::<GetFpgaPins>(arguments) {
                     Ok(input) => get_fpga_pins::run(state, input, call).await,
+                    Err(e) => Err(e),
+                },
+                call,
+            ),
+        ),
+        GetBoardPins::NAME => to_call_result(
+            display,
+            with_commands(
+                match parse_input::<GetBoardPins>(arguments) {
+                    Ok(input) => get_board_pins::run(state, input, call).await,
+                    Err(e) => Err(e),
+                },
+                call,
+            ),
+        ),
+        ListPorts::NAME => to_call_result(
+            display,
+            with_commands(
+                match parse_input::<ListPorts>(arguments) {
+                    Ok(input) => list_ports::run(state, input, call).await,
+                    Err(e) => Err(e),
+                },
+                call,
+            ),
+        ),
+        EditConstraintFile::NAME => to_call_result(
+            display,
+            with_commands(
+                match parse_input::<EditConstraintFile>(arguments) {
+                    Ok(input) => edit_constraint_file::run(state, input, call).await,
                     Err(e) => Err(e),
                 },
                 call,

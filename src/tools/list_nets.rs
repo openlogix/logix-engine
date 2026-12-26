@@ -353,6 +353,57 @@ pub(crate) async fn design(
         .filter_map(|(_, r)| Some((r["pin"].as_str()?.to_string(), r["mhz"].as_f64()?)))
         .collect();
 
+    let json = elaborate(
+        state,
+        call,
+        toolchain,
+        &src,
+        &Elaborated {
+            tool: ListNets::NAME,
+            top_module: &input.top_module,
+            source_files: &input.source_files,
+            defines: &input.defines,
+            debug: true,
+        },
+    )
+    .await?;
+    let mut nets = nets(&json, &input.top_module);
+    place(&mut nets, &input.top_module, &pins, &clocks);
+    let resources = serde_json::to_value(&board.resources).unwrap_or_default();
+    let core = state.packages.core_dir()?;
+    let fpga = board.fpga.clone();
+    // Unpacking a Gowin database takes a moment: off the async threads.
+    let package = tokio::task::spawn_blocking(move || crate::fpga_pins::read(&core, &fpga))
+        .await
+        .map_err(|e| ToolError::engine(format!("list_nets failed: {e}")))??;
+    let board_pins = board_pins(&resources, &pins, &package);
+    Ok(Design {
+        nets,
+        board_pins,
+        uarts: uarts(&resources),
+        pins,
+        board_name: board.name.clone(),
+    })
+}
+
+/// A design to read and elaborate, for the tool that asks.
+pub(crate) struct Elaborated<'a> {
+    pub tool: &'a str,
+    pub top_module: &'a str,
+    pub source_files: &'a [String],
+    pub defines: &'a BTreeMap<String, String>,
+    /// As in a debug build (LOGIX_DEBUG defined), for its nets.
+    pub debug: bool,
+}
+
+/// The design read and elaborated by yosys, flattened, as its JSON.
+pub(crate) async fn elaborate(
+    state: &EngineState,
+    call: &Call,
+    toolchain: crate::catalog::Toolchain,
+    src: &std::path::Path,
+    design: &Elaborated<'_>,
+) -> Result<serde_json::Value, ToolError> {
     let needed = state
         .packages
         .needing_download(&[crate::packages::CORE])
@@ -373,12 +424,13 @@ pub(crate) async fn design(
     // (`wire en = 1'b0;`, `wire a = b;`) gets a buffer cell, so it keeps bits
     // of its own and its own loads. Without it, yosys merges it into what
     // sets it, and a constant net looks as if nothing read it, though the
-    // debug build can drive it.
+    // debug build can drive it. Then setattr: yosys marks a module with
+    // nothing in it but ports a black box, and would leave it out.
     let script = format!(
         "read_verilog -lib {cells}; hierarchy -top {top}; proc -noopt; flatten; \
-         insbuf; select {top}; write_json -selected \"{json}\"",
+         insbuf; setattr -mod -unset blackbox ={top}; select {top}; write_json -selected \"{json}\"",
         cells = cells_sim(toolchain),
-        top = input.top_module,
+        top = design.top_module,
         json = json_path.to_string_lossy()
     );
     let mut args: Vec<OsString> = vec![
@@ -386,18 +438,21 @@ pub(crate) async fn design(
         "-p".into(),
         script.into(),
         "-DSYNTHESIZE".into(),
-        // As in a debug build, whose nets these are.
-        "-DLOGIX_DEBUG".into(),
     ];
-    for (name, value) in &input.defines {
+    if design.debug {
+        args.push("-DLOGIX_DEBUG".into());
+    }
+    for (name, value) in design.defines {
         args.push(format!("-D{name}={value}").into());
     }
-    args.extend(input.source_files.iter().map(OsString::from));
+    args.extend(design.source_files.iter().map(OsString::from));
     let program = crate::commands::program_in(&bin, "yosys");
-    let run = crate::runner::run_tool(&program, &args, &src, &bin, &call.cancel)
+    let run = crate::runner::run_tool(&program, &args, src, &bin, &call.cancel)
         .await
         .map_err(|e| match e {
-            crate::runner::RunError::Cancelled => ToolError::cancelled("list_nets was cancelled."),
+            crate::runner::RunError::Cancelled => {
+                ToolError::cancelled(format!("{} was cancelled.", design.tool))
+            }
             crate::runner::RunError::Spawn(e) => ToolError::setup(format!("Can't run yosys: {e}")),
         })?;
     if !run.status.success() {
@@ -412,24 +467,7 @@ pub(crate) async fn design(
             format!("yosys couldn't read the design:\n{tail}"),
         ));
     }
-    let json = read_json(&json_path)?;
-    let mut nets = nets(&json, &input.top_module);
-    place(&mut nets, &input.top_module, &pins, &clocks);
-    let resources = serde_json::to_value(&board.resources).unwrap_or_default();
-    let core = state.packages.core_dir()?;
-    let fpga = board.fpga.clone();
-    // Unpacking a Gowin database takes a moment: off the async threads.
-    let package = tokio::task::spawn_blocking(move || crate::fpga_pins::read(&core, &fpga))
-        .await
-        .map_err(|e| ToolError::engine(format!("list_nets failed: {e}")))??;
-    let board_pins = board_pins(&resources, &pins, &package);
-    Ok(Design {
-        nets,
-        board_pins,
-        uarts: uarts(&resources),
-        pins,
-        board_name: board.name.clone(),
-    })
+    read_json(&json_path)
 }
 
 /// The board's FPGA pins (board_pins): those of its resources, then the
@@ -545,7 +583,7 @@ fn place(
 }
 
 /// The top module's named nets in yosys's JSON, named from the top module.
-fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
+pub(crate) fn nets(json: &serde_json::Value, top: &str) -> Vec<Net> {
     let module = &json["modules"][top];
     let domains = Clocks::new(module, top);
     let mut nets: Vec<Net> = module["netnames"]

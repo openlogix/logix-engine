@@ -6,6 +6,7 @@
 #![allow(clippy::result_large_err)]
 
 pub mod board;
+pub mod board_pins;
 pub mod build;
 pub mod catalog;
 pub mod commands;
@@ -28,6 +29,7 @@ pub mod names;
 pub mod output_rules;
 pub mod packages;
 pub mod paths;
+pub mod pin_file;
 pub mod program;
 pub mod programmers;
 pub mod progress;
