@@ -53,8 +53,6 @@ pub struct SimLibrary {
     pub lint_files: Vec<PathBuf>,
     /// Macros Icarus needs for the models, as -D arguments.
     pub defines: Vec<String>,
-    /// Macros Verilator needs for the models, as -D arguments.
-    pub lint_defines: Vec<String>,
     /// Verilator warnings to turn off in the model files besides its lint
     /// group, which is always off there. Warnings in the models aren't the
     /// user's to fix.
@@ -68,13 +66,15 @@ impl SimLibrary {
         match board.fpga.toolchain() {
             Toolchain::Ice40 => {
                 let dir = package_dir.join("share/yosys/ice40");
-                let defines = vec!["-DNO_ICE40_DEFAULT_ASSIGNMENTS".to_string()];
                 SimLibrary {
                     files: vec![dir.join("cells_sim.v")],
                     lint_files: vec![dir.join("cells_sim.v")],
                     include_dir: dir,
-                    lint_defines: defines.clone(),
-                    defines,
+                    // Not NO_ICE40_DEFAULT_ASSIGNMENTS, for simulators without
+                    // SystemVerilog's input defaults: with it, an input a
+                    // design leaves unconnected, such as a RAM's clock
+                    // enable, is x instead of its default.
+                    defines: vec![],
                     verilator_rules_off: vec!["COMBDLY"],
                 }
             }
@@ -86,7 +86,6 @@ impl SimLibrary {
                     include_dir: dir,
                     // Per https://github.com/YosysHQ/yosys/issues/5668.
                     defines: vec!["-DNO_INCLUDES".into()],
-                    lint_defines: vec![],
                     // duplicate modules from the models' includes, a
                     // width mismatch in a model, and the models' partial pin
                     // lists.
@@ -104,7 +103,6 @@ impl SimLibrary {
                     lint_files,
                     include_dir: dir,
                     defines: vec![],
-                    lint_defines: vec![],
                     // timing blocks the models carry, and modules
                     // the black boxes declare again.
                     verilator_rules_off: vec!["SPECIFYIGN", "MODDUP"],
@@ -119,7 +117,6 @@ impl SimLibrary {
                     lint_files: vec![dir.join("cells_sim.v"), dir.join("cells_xtra.v")],
                     include_dir: dir,
                     defines: vec![],
-                    lint_defines: vec![],
                     // timing blocks the models carry.
                     verilator_rules_off: vec!["SPECIFYIGN"],
                 }

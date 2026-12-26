@@ -1138,6 +1138,54 @@ endmodule
 "#;
 
 #[tokio::test]
+async fn ice40_inputs_left_unconnected_have_their_defaults() {
+    // As on the FPGA: a LUT's inputs are 0, and a RAM's clock enables 1.
+    let state = engine().await;
+    let (_tmp, src) = project();
+    std::fs::write(
+        src.join("main.v"),
+        r#"
+module main (input clk, output lut, output [15:0] data);
+  SB_LUT4 #(.LUT_INIT(16'h0001)) lut4 (.O(lut), .I0(1'b0));
+  SB_RAM40_4K #(.WRITE_MODE(0), .READ_MODE(0)) ram (
+    .RDATA(data), .RADDR(11'd3), .RCLK(clk), .RE(1'b1),
+    .WADDR(11'd3), .WCLK(clk), .WE(1'b1), .WDATA(16'hBEEF), .MASK(16'h0000)
+  );
+endmodule
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("main_tb.v"),
+        r#"
+module main_tb;
+  reg clk = 0;
+  wire lut;
+  wire [15:0] data;
+  main dut(.clk(clk), .lut(lut), .data(data));
+  always #5 clk = ~clk;
+  initial begin
+    #100;
+    if (lut !== 1'b1) $fatal(1, "lut is %b", lut);
+    if (data !== 16'hBEEF) $fatal(1, "data is %h", data);
+    $finish;
+  end
+endmodule
+"#,
+    )
+    .unwrap();
+    let files = json!({"source_files": ["main.v"]});
+    let out = lint::run(&state, lint_input(&src, files.clone()), &call())
+        .await
+        .unwrap();
+    assert!(out.passed, "{:#?}", out.diagnostics);
+    let out = test::run(&state, test_input(&src, files), &call())
+        .await
+        .unwrap();
+    assert!(out.passed, "{out:#?}");
+}
+
+#[tokio::test]
 async fn ecp5_lint_test_and_simulate_use_the_ecp5_models() {
     let state = engine().await;
     let (_tmp, src) = project();
