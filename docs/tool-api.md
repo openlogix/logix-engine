@@ -671,7 +671,7 @@ Output:
 
 ## find_name_uses tool
 
-`find_name_uses` finds every use of a name of a design, for renaming it: a signal, port, parameter, module, instance, function or named block. A host gives the project's Verilog files and the place of any use of the name, such as the editor's cursor, and gets every place to change. It writes no files and runs no FPGA tools.
+`find_name_uses` finds every use of a name of a design, for renaming it: a signal, port, parameter, module, instance, function or named block. A host gives the project's Verilog files and the place of any use of the name, such as the editor's cursor, or a port of the top module by its name, and gets every place to change. It writes no files and runs no FPGA tools.
 
 It follows what the name means, not its text. Another module's signal of the same name isn't a use, while a port's uses include the connections to it (`.clk(...)`), wherever its module is used, and the paths of testbenches (`dut.count`). Both sides of every `` `ifdef `` are read, so code that is off is found too. With `constraint_file`, `debug_file` and `view_files`, the uses in those files are found as well: the ports in the pin file, and the paths in the debug file and the waveform views.
 
@@ -683,8 +683,9 @@ It follows what the name means, not its text. Another module's signal of the sam
 | --- | --- | --- | --- |
 | `source_folder` | absolute path | Yes | The folder with the files |
 | `source_files` | list of relative paths | Yes | All the project's Verilog and SystemVerilog files, testbenches and the Wizards file included. A use in a file left out isn't found. The files they include are read too |
-| `file` | relative path | Yes | The file with the place: one of the files given |
-| `line`, `column` | integers | Yes | The place, both starting at 1, the column in characters: anywhere in the name, or right after it |
+| `file` | relative path | With `line` and `column` | The file with the place: one of the files given |
+| `line`, `column` | integers | With `file` | The place, both starting at 1, the column in characters: anywhere in the name, or right after it |
+| `port` | string | Without a place | Instead of a place, a port of the top module by its name, without a range, such as `led`: for a host that shows the ports, not the code, such as in a pin form. It needs `top_module` |
 | `new_name` | string | No | The new name, to check it: `problem` says why it can't be used |
 | `top_module` | string | No | The design's top module: its ports are the names in `constraint_file`, and its own name is refused |
 | `constraint_file` | relative path | No | The pin file (`.pcf`, `.lpf`, `.cst` or `.xdc`). It needs `top_module` |
@@ -2411,7 +2412,7 @@ Save the open files, then call `find_name_uses` with every project file and the 
 
 ### Show the pin file as a form
 
-Call `get_board_pins` for the board, `list_ports` for the design (again as its files change; when the design doesn't parse, keep the ports you had and say so), and `edit_constraint_file` with the pin file's text and the ports, without operations, to read it. Show a row for each bit: its pin, by its first place's name, its `settings_text` and its `problems`; then the entries that aren't in the design. When the user picks a pin or a setting, send the text with that one operation, put the text it returns in the editor as one undoable edit, and show the entries it returns. The text stays the only copy, so the form and a text editor can take turns.
+Call `get_board_pins` for the board, `list_ports` for the design (again as its files change; when the design doesn't parse, keep the ports you had and say so), and `edit_constraint_file` with the pin file's text and the ports, without operations, to read it. Show a row for each bit: its pin, by its first place's name, its `settings_text` and its `problems`; then the entries that aren't in the design. When the user picks a pin or a setting, send the text with that one operation, put the text it returns in the editor as one undoable edit, and show the entries it returns. The text stays the only copy, so the form and a text editor can take turns. To rename a port from the form, call `find_name_uses` with its name as `port` ([Rename a name](#rename-a-name)).
 
 ### Show a Serial Monitor
 

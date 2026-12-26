@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::build::{check_source_file, check_source_folder};
 use super::{Call, EngineTool};
 use crate::errors::ToolError;
-use crate::names::{NameKind, NameUse, Names, OtherFiles, Query, Source};
+use crate::names::{NameKind, NameUse, Names, OtherFiles, Query, Source, Wanted};
 use crate::state::EngineState;
 
 pub struct FindNameUses;
@@ -17,7 +17,7 @@ impl EngineTool for FindNameUses {
     const DESCRIPTION: &'static str = "Finds every use of a name of a design, for renaming it: \
         a signal, port, parameter, module, instance, function or named block. Give the \
         project's Verilog files, testbenches included, and the place of any use of the name \
-        (file, line, column). It follows the name's meaning, not its text: another module's \
+        (file, line, column), or port for a port of the top module by its name. It follows the name's meaning, not its text: another module's \
         signal of the same name isn't a use, while a port's uses include the connections to \
         it (.clk(...)) and testbench paths (dut.count). With constraint_file, debug_file and \
         view_files, the uses in those files are found too. To rename, replace the name at \
@@ -40,15 +40,23 @@ pub struct FindNameUsesInput {
     /// out isn't found. Files they include are read too.
     #[schemars(length(min = 1))]
     pub source_files: Vec<String>,
-    /// The file with the place, one of the files given.
-    pub file: String,
+    /// The file with the place, one of the files given. Give file, line and
+    /// column, or port.
+    #[serde(default)]
+    pub file: Option<String>,
     /// The place's line, from 1.
+    #[serde(default)]
     #[schemars(range(min = 1))]
-    pub line: u32,
+    pub line: Option<u32>,
     /// The place's column, from 1, in characters: anywhere in the name, or
     /// right after it.
+    #[serde(default)]
     #[schemars(range(min = 1))]
-    pub column: u32,
+    pub column: Option<u32>,
+    /// Instead of a place: a port of the top module, by its name without a
+    /// range, such as led. It needs top_module.
+    #[serde(default)]
+    pub port: Option<String>,
     /// The new name, to check it: problem says why it can't be used.
     #[serde(default)]
     pub new_name: Option<String>,
@@ -108,9 +116,18 @@ fn find(input: FindNameUsesInput) -> Result<FindNameUsesOutput, ToolError> {
     if input.source_files.is_empty() {
         return Err(ToolError::request("source_files is empty."));
     }
-    if input.line == 0 || input.column == 0 {
-        return Err(ToolError::request("line and column start at 1."));
-    }
+    let wanted = match (&input.file, input.line, input.column, &input.port) {
+        (Some(_), Some(0), Some(_), None) | (Some(_), Some(_), Some(0), None) => {
+            return Err(ToolError::request("line and column start at 1."));
+        }
+        (Some(file), Some(line), Some(column), None) => Wanted::At { file, line, column },
+        (None, None, None, Some(port)) => Wanted::Port(port),
+        _ => {
+            return Err(ToolError::request(
+                "Give the name's place (file, line and column) or port.",
+            ));
+        }
+    };
     let read = |field: &str, f: &String| {
         check_source_file(&folder, field, f)?;
         // As every tool reads them: bytes that aren't UTF-8, such as in a
@@ -142,9 +159,7 @@ fn find(input: FindNameUsesInput) -> Result<FindNameUsesOutput, ToolError> {
     let names = Names::read(&sources, &others, input.top_module.as_deref());
     let found = names
         .find(&Query {
-            file: &input.file,
-            line: input.line,
-            column: input.column,
+            wanted,
             top_module: input.top_module.as_deref(),
             wizards_file: input.wizards_file.as_deref(),
         })

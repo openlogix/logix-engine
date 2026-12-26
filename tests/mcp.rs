@@ -308,6 +308,28 @@ async fn find_name_uses_reads_the_project_and_names_what_it_refuses() {
             "problem": "The module main already uses the name led.",
         })
     );
+    // The same port by its name.
+    let by_port = |port: &str| {
+        json!({
+            "source_folder": src, "source_files": ["main.v"], "port": port,
+            "top_module": "main", "constraint_file": "pins.pcf",
+        })
+    };
+    let result = call(&client, "find_name_uses", by_port("clk")).await;
+    let found = result.structured_content.unwrap();
+    assert_eq!(found["name"], "clk");
+    assert_eq!(found["uses"].as_array().unwrap().len(), 3);
+    let result = call(&client, "find_name_uses", by_port("sw")).await;
+    let error = result.structured_content.unwrap();
+    assert_eq!(error["message"], "main has no port named sw.");
+    let mut both = by_port("clk");
+    both["file"] = json!("main.v");
+    let result = call(&client, "find_name_uses", both).await;
+    let error = result.structured_content.unwrap();
+    assert_eq!(
+        error["message"],
+        "Give the name's place (file, line and column) or port."
+    );
     let result = call(&client, "find_name_uses", ask(8, "top")).await;
     assert_eq!(result.is_error, Some(true));
     let error = result.structured_content.unwrap();

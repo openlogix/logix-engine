@@ -6930,7 +6930,7 @@
   },
   {
     "name": "find_name_uses",
-    "description": "Finds every use of a name of a design, for renaming it: a signal, port, parameter, module, instance, function or named block. Give the project's Verilog files, testbenches included, and the place of any use of the name (file, line, column). It follows the name's meaning, not its text: another module's signal of the same name isn't a use, while a port's uses include the connections to it (.clk(...)) and testbench paths (dut.count). With constraint_file, debug_file and view_files, the uses in those files are found too. To rename, replace the name at each use; new_name checks the new one first (problem). A name whose uses can't all be told, such as one a macro's text uses, is a request error with the reason, so a rename is never half done. It writes no files.",
+    "description": "Finds every use of a name of a design, for renaming it: a signal, port, parameter, module, instance, function or named block. Give the project's Verilog files, testbenches included, and the place of any use of the name (file, line, column), or port for a port of the top module by its name. It follows the name's meaning, not its text: another module's signal of the same name isn't a use, while a port's uses include the connections to it (.clk(...)) and testbench paths (dut.count). With constraint_file, debug_file and view_files, the uses in those files are found too. To rename, replace the name at each use; new_name checks the new one first (problem). A name whose uses can't all be told, such as one a macro's text uses, is a request error with the reason, so a rename is never half done. It writes no files.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "FindNameUsesInput",
@@ -6949,18 +6949,38 @@
           "minItems": 1
         },
         "file": {
-          "description": "The file with the place, one of the files given.",
-          "type": "string"
+          "description": "The file with the place, one of the files given. Give file, line and\ncolumn, or port.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         },
         "line": {
           "description": "The place's line, from 1.",
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null,
           "minimum": 1
         },
         "column": {
           "description": "The place's column, from 1, in characters: anywhere in the name, or\nright after it.",
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null,
           "minimum": 1
+        },
+        "port": {
+          "description": "Instead of a place: a port of the top module, by its name without a\nrange, such as led. It needs top_module.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         },
         "new_name": {
           "description": "The new name, to check it: problem says why it can't be used.",
@@ -7014,10 +7034,7 @@
       "additionalProperties": false,
       "required": [
         "source_folder",
-        "source_files",
-        "file",
-        "line",
-        "column"
+        "source_files"
       ]
     },
     "outputSchema": {

@@ -1227,11 +1227,21 @@ fn pin_file_ports(source: &Source) -> Vec<Token<'_>> {
 
 // --- Finding -----------------------------------------------------------------
 
-/// Where the name is, and the project's facts the answer depends on.
+/// Which name is meant.
+pub enum Wanted<'a> {
+    /// The one at a place in one of the files.
+    At {
+        file: &'a str,
+        line: u32,
+        column: u32,
+    },
+    /// This port of the top module.
+    Port(&'a str),
+}
+
+/// The name, and the project's facts the answer depends on.
 pub struct Query<'a> {
-    pub file: &'a str,
-    pub line: u32,
-    pub column: u32,
+    pub wanted: Wanted<'a>,
     pub top_module: Option<&'a str>,
     pub wizards_file: Option<&'a str>,
 }
@@ -1305,38 +1315,65 @@ impl<'a> Names<'a> {
         }
     }
 
-    /// The name at a place and its uses, or why it can't be renamed.
-    pub fn find(&self, q: &Query) -> Result<Found, String> {
-        let (text, file) = self
+    /// The name at a place, and what it names.
+    fn at(&self, file: &str, line: u32, column: u32) -> Result<(&str, &Key), String> {
+        let (text, index) = self
             .sources
             .iter()
             .chain(&self.others.constraint)
             .chain(&self.others.debug)
             .chain(&self.others.views)
             .zip(0..)
-            .find(|(s, _)| s.name == q.file)
+            .find(|(s, _)| s.name == file)
             .map(|(s, i)| (s.text.as_str(), i))
-            .ok_or_else(|| format!("{} isn't one of the files given.", q.file))?;
-        let line = text.lines().nth(q.line as usize - 1).unwrap_or("");
+            .ok_or_else(|| format!("{file} isn't one of the files given."))?;
+        let shown = text.lines().nth(line as usize - 1).unwrap_or("");
         // The identifier the place is in, or right after.
-        let at = q.column as usize - 1;
+        let at = column as usize - 1;
         let word = IDENTIFIER
-            .find_iter(line)
-            .map(|m| (line[..m.start()].chars().count(), m.as_str()))
+            .find_iter(shown)
+            .map(|m| (shown[..m.start()].chars().count(), m.as_str()))
             .find(|(start, w)| (*start..=*start + w.len()).contains(&at));
         let Some((start, name)) = word else {
             return Err("There's no name there.".into());
         };
-        let cant = |why: &str| format!("Can't rename {name}: {why}");
         if is_keyword(name) {
             return Err(format!("{name} is a word of the Verilog language."));
         }
-        let Some(key) = self.design.at.get(&(file, q.line, start as u32 + 1)) else {
-            return Err(match self.design.unsure.get(name) {
-                Some(why) => cant(why),
+        match self.design.at.get(&(index, line, start as u32 + 1)) {
+            Some(key) => Ok((name, key)),
+            None => Err(match self.design.unsure.get(name) {
+                Some(why) => format!("Can't rename {name}: {why}"),
                 None => format!("{name} isn't a name this design declares."),
-            });
+            }),
+        }
+    }
+
+    /// A port of the top module.
+    fn port(&self, name: &str, top: Option<&str>) -> Result<(&str, &Key), String> {
+        let top = top.ok_or("port needs top_module.")?;
+        let (scope, _) = self
+            .design
+            .modules
+            .get(top)
+            .ok_or_else(|| format!("There's no module named {top}."))?;
+        if self.design.scopes[*scope].names.get(name) != Some(&NameKind::Port) {
+            return Err(format!("{top} has no port named {name}."));
+        }
+        let wanted = Key::Name(*scope, name.to_string());
+        match self.design.uses.get_key_value(&wanted) {
+            Some((key @ Key::Name(_, name), _)) => Ok((name, key)),
+            _ => Err(format!("{top} has no port named {name}.")),
+        }
+    }
+
+    /// The name asked for and its uses, or why it can't be renamed.
+    pub fn find(&self, q: &Query) -> Result<Found, String> {
+        let (name, key) = match q.wanted {
+            Wanted::At { file, line, column } => self.at(file, line, column)?,
+            Wanted::Port(name) => self.port(name, q.top_module)?,
         };
+        let cant = |why: &str| format!("Can't rename {name}: {why}");
         let (kind, module) = match key {
             Key::Module(_) => (NameKind::Module, None),
             Key::Name(s, n) => {

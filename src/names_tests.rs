@@ -33,9 +33,11 @@ fn ask(files: &[(&str, &str)], others: OtherFiles, name: &str, n: usize) -> Resu
     let before = &files[0].1[..m.start()];
     let line_start = before.rfind('\n').map_or(0, |i| i + 1);
     Names::read(&sources, &others, Some("main")).find(&Query {
-        file: files[0].0,
-        line: before.matches('\n').count() as u32 + 1,
-        column: before[line_start..].chars().count() as u32 + 1,
+        wanted: Wanted::At {
+            file: files[0].0,
+            line: before.matches('\n').count() as u32 + 1,
+            column: before[line_start..].chars().count() as u32 + 1,
+        },
         top_module: Some("main"),
         wizards_file: Some("wizards.sv"),
     })
@@ -419,5 +421,38 @@ fn checks_the_new_name() {
             .new_name_problem(&module, "main_tb")
             .unwrap()
             .contains("already a module")
+    );
+}
+
+#[test]
+fn a_port_of_the_top_module_by_its_name() {
+    let by_name = |main: &str, port: &str| {
+        let sources = sources(&[("main.v", main), ("blinker.v", BLINKER), ("main_tb.v", TB)]);
+        let others = OtherFiles::default();
+        Names::read(&sources, &others, Some("main")).find(&Query {
+            wanted: Wanted::Port(port),
+            top_module: Some("main"),
+            wizards_file: None,
+        })
+    };
+    let files = [("main.v", MAIN), ("blinker.v", BLINKER), ("main_tb.v", TB)];
+    let clk = by_name(MAIN, "clk").unwrap();
+    assert_eq!((clk.name.as_str(), clk.kind), ("clk", NameKind::Port));
+    // As from its declaration.
+    assert_eq!(places(&clk), uses(&files, "clk", 1).unwrap());
+    // Another module's port, one of main's signals, and no name at all.
+    for name in ["out", "lit", "nothing"] {
+        assert_eq!(
+            by_name(MAIN, name).unwrap_err(),
+            format!("main has no port named {name}.")
+        );
+    }
+    // One that can't be renamed says why, as from a place.
+    let macros = format!("`define LED led\n{MAIN}");
+    let refused = by_name(&macros, "led").unwrap_err();
+    assert!(refused.starts_with("Can't rename led: "), "{refused}");
+    assert_eq!(
+        by_name("module other; endmodule", "clk").unwrap_err(),
+        "There's no module named main."
     );
 }
