@@ -166,9 +166,10 @@ fn with_driver(
 
 /// How often, and how many times, to look again for a device that has its
 /// driver but that Windows can't open yet, such as just after it was
-/// plugged in: about 3 seconds.
+/// plugged in: about 10 seconds. 3 weren't enough on a contributor's
+/// computer right after the driver was installed (logix-ide#355).
 const OPEN_AGAIN_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
-const OPEN_AGAIN_TIMES: u32 = 6;
+const OPEN_AGAIN_TIMES: u32 = 20;
 
 /// Looks again, up to `times`, until the device `id` can be opened: it and
 /// every connected device then. None when it never could. Its ID may have
@@ -265,7 +266,15 @@ pub async fn run_with_programmers(
                 OPEN_AGAIN_EVERY,
                 devices::scan,
             );
-            let Some((device, now)) = found.await else {
+            call.output
+                .message("Waiting for Windows to get the board ready.");
+            let found = tokio::select! {
+                found = found => found,
+                _ = call.cancel.cancelled() => {
+                    return Err(ToolError::cancelled("Programming was cancelled."));
+                }
+            };
+            let Some((device, now)) = found else {
                 return Err(e);
             };
             connected = now;
