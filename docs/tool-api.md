@@ -1281,6 +1281,100 @@ Output:
 }
 ```
 
+## list_ports tool
+
+`list_ports` lists the ports of a design's top module, with each bit named as pin files name it, for a host's pin form. It reads and elaborates the design with yosys, without synthesis, so it's quick. A design that doesn't parse is a design error: a host keeps the ports it had.
+
+**Table 75.** list_ports tool inputs
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `board`, `board_variant`, `custom_boards_folder` | | | As for `build`. The board gives the FPGA's cell library |
+| `top_module` | string | Yes | The design's top module |
+| `source_folder` | absolute path | Yes | The folder with the files |
+| `source_files` | list of relative paths | Yes | The design's Verilog files, without testbenches |
+| `defines` | object | No | Verilog defines, as for `build` |
+
+**Table 76.** list_ports tool outputs
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `ports` | list of objects | The ports, in the order declared, each with its `name`, `direction` (`input`, `output` or `inout`), `range` (such as `[7:0]`; omitted for one bit), `bits` (as pin files name them, by index, such as `led[0]`, or `clk` alone) and `clock` (whether it clocks the design's registers, directly or through a PLL) |
+
+**Errors:** request errors, and a design error for a design yosys can't read. Setup errors when a package can't be downloaded.
+
+## get_board_pins tool
+
+`get_board_pins` gives a board's FPGA pins as people know them, to choose a design's pins from. `get_catalog` gives the same resources as data; this tool gives them named, grouped and laid out, joined with the pins the board's data doesn't describe (get_fpga_pins). It writes nothing and needs no design.
+
+It takes `board`, `board_variant` and `custom_boards_folder`, as for `build`.
+
+**Table 77.** get_board_pins tool outputs
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `groups` | list of objects | The pins in groups, in the order to offer them: clocks, LEDs, buttons and the like, the serial port, the PMODs and headers, then USB, the flash memory and the FPGA's other pins. Each has its `title`, `layout` (`list`: one a line; `grid`: as the connector is on the board; `flow`: many alike), `pins` (each with `pin` and `text`, such as `LED 0`, or a connector's position), `grid` (rows of cells, each `null` for a gap or with `text` and, unless it's a ground or supply, `pin`) and `note` (what to do before using it, such as removing jumpers). A pin wired to several things is in each one's group |
+| `pins` | list of objects | Every pin of the FPGA once, in natural order, with `pin`, `places` (what it's wired to, the main one first, such as `Switch 0` and `PMOD 4, pin 10`), `io_standard` (the board's; for a pin its data doesn't describe, that of the pins of the same bank, when they agree), `clock_mhz` (the board clock's speed), `warning` (such as `The board's flash memory uses this pin.`) and `clock_pin` (Xilinx only: whether a clock can enter there) |
+| `settings` | object | What the board's pin file can say about a port besides its pin: `settings` (their names, below), and the values to offer: `io_standards` (`value`, `text` such as `3.3 V`, `plain`: whether it's just a voltage, and the `drive_ma` strengths it has), `pulls`, `global_clocks` and `bank_voltages` (`value` and `text`), with `default_pull` and `default_drive_ma` (what leaving them unset means, where known) |
+
+**Errors:** request errors for an unknown board. Setup errors when a package can't be downloaded.
+
+## edit_constraint_file tool
+
+`edit_constraint_file` reads and edits a pin file's text for a board, so a host can show it as a form. It takes the text and gives it back, and writes no files. An edit changes only what it's asked to: comments, layout, line ends and everything the tool doesn't read stay as written. Without `operations` it only reads.
+
+**Table 78.** edit_constraint_file tool inputs
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `board`, `board_variant`, `custom_boards_folder` | | | As for `build`. The board's FPGA family gives the file's format |
+| `text` | string | No | The pin file's text; absent or empty for a new file |
+| `operations` | list of objects | No | The edits, applied in order (Table 79). If one is refused, none is made |
+| `ports` | list of objects | No | `list_ports`' `ports`, as they are: the file is then checked against the design |
+
+**Table 79.** edit_constraint_file operations. `port` is a port of one bit (`clk`) or one bit of a bus (`led[0]`). Without its value, an operation takes the setting out.
+
+| `op` | Fields | What it does |
+| --- | --- | --- |
+| `set_pin` | `port`, `pin` | Puts the port on an FPGA pin, where it is in the file or in a new line after its bus's bits (else at the end). It also sets the I/O standard the board uses there and, for a port that isn't an output, the board clock's speed; a speed set by hand to something else stays. Without `pin`, the port leaves the file with its settings |
+| `set_io_standard` | `port`, `value` | `LVCMOS33`, for example. Not iCE40 |
+| `set_pull` | `port`, `value` | `up`, `down` or `none`. iCE40 has no `down` |
+| `set_drive` | `port`, `ma` | The drive strength. Not iCE40 |
+| `set_clock` | `port`, `mhz` | The speed of the clock on the port: ECP5 (`FREQUENCY PORT`) and Xilinx (`create_clock`) |
+| `set_global_clock` | `port`, `value` | Gowin's `CLOCK_LOC`, such as `BUFG` |
+| `set_bank_voltage` | `port`, `value` | Gowin's `BANK_VCCIO`, such as `3.3` |
+
+**Table 80.** edit_constraint_file tool outputs
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `text` | string | The new text, for the host to write |
+| `changed` | boolean | Whether it differs from the text given |
+| `entries` | list of objects | Every port the file names, in its order: `port`, `in_design` (with `ports`), `line`, `pin`, the settings it has (`io_standard`, `pull`, `drive_ma`, `clock_mhz`, `global_clock`, `bank_voltage`), `settings_text` (for people, such as `3.3 V, pull-up`), `offers` (the settings to offer for it: `io_standard`, `pull`, `drive_ma`, `clock_mhz`, `global_clock`, `bank_voltage`), `unread` (what the file says about it that the tool doesn't read, as written) and `problems` (each with its `level`, `error`, `warning` or `info`, and `text`) |
+| `missing` | list of strings | With `ports`, the design's bits without a pin |
+| `other_lines` | list of objects | The lines (`line`, `text`) that aren't one port's pin or setting, such as `SYSCONFIG`, or a property set on several ports at once. Edits keep them |
+
+**Errors:** request errors, and nothing is edited: a pin the FPGA doesn't have, a setting the format doesn't have, a value it can't have, or a setting for a port the file doesn't name.
+
+**Example**
+
+Input:
+
+```json
+{
+  "board": "basys3",
+  "text": "",
+  "operations": [{ "op": "set_pin", "port": "clk", "pin": "W5" }]
+}
+```
+
+The new `text`:
+
+```
+set_property -dict {PACKAGE_PIN W5 IOSTANDARD LVCMOS33} [get_ports {clk}]
+create_clock -period 10.000 [get_ports {clk}]
+```
+
 ## get_fpga_pins tool
 
 Lists a catalog FPGA's package pins: the names a board's pin fields may use (`pin`, `pins`, `tx`, `rx`, an RGB LED's colors, header positions), as board files and constraint files name them, such as `35` or `B2`. A host uses it to suggest and check pins where people type them, such as the in-design debugger's TX and RX pins for a USB serial adapter (Logix IDE's net picker), or to help someone write a custom board's file. It reads the device databases the place and route tools check pins against, in logix-core: icebox's chip databases (iCE40), Project Trellis's (ECP5), Apicula's (Gowin) and Project X-Ray's (Xilinx). So a pin it lists is one a build accepts, and one it doesn't list fails the build.
@@ -2313,6 +2407,10 @@ Requests never carry source text. Write the buffer to a file in a scratch folder
 ### Rename a name
 
 Save the open files, then call `find_name_uses` with every project file and the cursor's place: it gives the name, or the reason it can't be renamed. As the user types the new name, call it again with `new_name` and show its `problem`. To rename, replace the old name at each of `uses`, from the last to the first in each file, after checking that each place still holds it; keep the files' earlier text for an undo.
+
+### Show the pin file as a form
+
+Call `get_board_pins` for the board, `list_ports` for the design (again as its files change; when the design doesn't parse, keep the ports you had and say so), and `edit_constraint_file` with the pin file's text and the ports, without operations, to read it. Show a row for each bit: its pin, by its first place's name, its `settings_text` and its `problems`; then the entries that aren't in the design. When the user picks a pin or a setting, send the text with that one operation, put the text it returns in the editor as one undoable edit, and show the entries it returns. The text stays the only copy, so the form and a text editor can take turns.
 
 ### Show a Serial Monitor
 

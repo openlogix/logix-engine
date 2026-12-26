@@ -16,7 +16,7 @@ use logix_engine::packages::PackageManager;
 use logix_engine::packages::{manifest, remote_config};
 use logix_engine::progress::{NoProgress, Phases};
 use logix_engine::state::{self, EngineState};
-use logix_engine::tools::{Call, get_fpga_pins};
+use logix_engine::tools::{Call, edit_constraint_file, get_board_pins, get_fpga_pins, list_ports};
 use serde_json::Value;
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
@@ -216,4 +216,85 @@ async fn the_tool() {
     .await
     .unwrap_err();
     assert_eq!(err.category, Category::Request, "{err:?}");
+}
+
+/// What a host's pin form does, on a board of each toolchain: list the
+/// ports, put them on the board's clock and first LED, and read the file
+/// back without a problem.
+#[tokio::test]
+async fn the_pin_form_on_every_toolchain() {
+    let state = engine().await;
+    let src = tempfile::tempdir().unwrap();
+    std::fs::write(
+        src.path().join("main.v"),
+        "module main(input clk, output reg led, inout [2:1] io);\n\
+         initial led = 0;\n  always @(posedge clk) led <= ~led;\nendmodule\n",
+    )
+    .unwrap();
+    let folder = dunce::canonicalize(src.path()).unwrap();
+    for (board, clock_speed) in [
+        ("icebreaker", false),
+        ("ulx3s-12f", true),
+        ("sipeed-tang-nano-9k", false),
+        ("basys3", true),
+    ] {
+        let input = serde_json::from_value(serde_json::json!({"board": board})).unwrap();
+        let pins = get_board_pins::run(&state, input, &call())
+            .await
+            .unwrap()
+            .board_pins;
+        let group = |title: &str| {
+            let g = pins.groups.iter().find(|g| g.title == title);
+            g.unwrap_or_else(|| panic!("{board}: no {title}")).pins[0]
+                .pin
+                .clone()
+        };
+        let input = serde_json::from_value(serde_json::json!({
+            "board": board, "top_module": "main", "source_folder": folder,
+            "source_files": ["main.v"],
+        }))
+        .unwrap();
+        let ports = list_ports::run(&state, input, &call()).await.unwrap().ports;
+        assert_eq!(ports[2].bits, ["io[1]", "io[2]"], "{board}");
+        assert!(ports[0].clock && !ports[1].clock, "{board}");
+        let input = serde_json::from_value(serde_json::json!({
+            "board": board, "ports": ports,
+            "operations": [
+                {"op": "set_pin", "port": "clk", "pin": group("Clocks")},
+                {"op": "set_pin", "port": "led", "pin": group("LEDs")},
+            ],
+        }))
+        .unwrap();
+        let out = edit_constraint_file::run(&state, input, &call())
+            .await
+            .unwrap();
+        assert_eq!(out.missing, ["io[1]", "io[2]"], "{board}");
+        for e in &out.entries {
+            let bad = |p: &&edit_constraint_file::PinProblem| {
+                p.level != edit_constraint_file::ProblemLevel::Info
+            };
+            assert_eq!(e.problems.iter().find(bad), None, "{board}: {}", out.text);
+        }
+        assert_eq!(out.entries[0].clock_mhz.is_some(), clock_speed, "{board}");
+    }
+}
+
+/// Every catalog board's pins can be read, and none that its resources
+/// name is missing a place.
+#[tokio::test]
+async fn every_board_has_named_pins() {
+    let state = engine().await;
+    state.ensure_packages(&call()).await.unwrap();
+    let core = state.packages.core_dir().unwrap();
+    let custom = logix_engine::custom_boards::load(None).unwrap();
+    let mut problems = Vec::new();
+    for id in logix_engine::catalog::get().boards.keys() {
+        let resolved = logix_engine::board::resolve(id, &None, &custom).unwrap();
+        match logix_engine::board_pins::read(&core, &resolved) {
+            Ok(p) if p.pins.iter().any(|p| !p.places.is_empty()) => {}
+            Ok(_) => problems.push(format!("{id}: no named pins")),
+            Err(e) => problems.push(format!("{id}: {}", e.message)),
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

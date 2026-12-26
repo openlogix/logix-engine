@@ -3018,6 +3018,1124 @@
     }
   },
   {
+    "name": "get_board_pins",
+    "description": "Gives a board's FPGA pins as people know them, to choose a design's pins from: in groups, in the order to offer them (clocks, LEDs, buttons, the serial port, PMODs and headers laid out as on the board, then the FPGA's other pins), each pin with what the board wires it to (\"LED 0\", \"PMOD 1, pin 3\"), the I/O standard to use there, the board clock's speed and a warning when something else uses it, such as the flash memory. settings gives what the board's pin file can say about a port besides its pin (voltage, pull resistor, drive strength, clock speed), with the values to offer. edit_constraint_file writes the choices.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "GetBoardPinsInput",
+      "type": "object",
+      "properties": {
+        "board": {
+          "description": "The target board's ID, as for build.",
+          "type": "string"
+        },
+        "board_variant": {
+          "description": "The board variant, as for build.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VariantChoice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "custom_boards_folder": {
+          "description": "A folder of custom boards, as for build.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "board"
+      ],
+      "$defs": {
+        "VariantChoice": {
+          "description": "A board variant in a request: some or all of a selector's values, such\nas {\"memory\": \"ram\"}. The board's first variant with these values is\nused, so {} means its first variant, its default.",
+          "type": "object",
+          "properties": {
+            "connection": {
+              "description": "The connection, such as usb or ft232h. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "memory": {
+              "description": "The memory, flash or ram. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "GetBoardPinsOutput",
+      "description": "A board's pins and its pin file's settings.",
+      "type": "object",
+      "properties": {
+        "groups": {
+          "description": "The groups, in the order to offer them. A pin wired to several\nthings is in each one's group.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PinGroup"
+          }
+        },
+        "pins": {
+          "description": "Every pin of the FPGA, once, in natural order (A2 before A10).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PinInfo"
+          }
+        },
+        "settings": {
+          "description": "The pin file's settings.",
+          "$ref": "#/$defs/PinSettings"
+        }
+      },
+      "required": [
+        "groups",
+        "pins",
+        "settings"
+      ],
+      "$defs": {
+        "PinGroup": {
+          "description": "Pins that belong together, such as the LEDs or one PMOD connector.",
+          "type": "object",
+          "properties": {
+            "title": {
+              "description": "Its name for people, such as \"LEDs\", \"PMOD 1\" or \"Other pins of the\nFPGA\".",
+              "type": "string"
+            },
+            "layout": {
+              "$ref": "#/$defs/PinLayout"
+            },
+            "pins": {
+              "description": "Its pins, in order. With a grid, those of the grid.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/GroupPin"
+              }
+            },
+            "grid": {
+              "description": "A connector's rows, left to right; null for a gap. Only in a grid.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/GridCell"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "note": {
+              "description": "What must be done before using it, such as removing jumpers.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "title",
+            "layout",
+            "pins",
+            "grid"
+          ]
+        },
+        "PinLayout": {
+          "description": "How a group's pins are best shown.",
+          "oneOf": [
+            {
+              "description": "One a line, with its text: LEDs, buttons and the like.",
+              "type": "string",
+              "const": "list"
+            },
+            {
+              "description": "A connector, as it is on the board: grid's rows.",
+              "type": "string",
+              "const": "grid"
+            },
+            {
+              "description": "Many alike, side by side: a header without a grid, or the FPGA's\nother pins.",
+              "type": "string",
+              "const": "flow"
+            }
+          ]
+        },
+        "GroupPin": {
+          "description": "One of a group's pins.",
+          "type": "object",
+          "properties": {
+            "pin": {
+              "description": "The FPGA pin, as the pin file names it.",
+              "type": "string"
+            },
+            "text": {
+              "description": "What it is in the group: \"LED 0\" in a list, or a connector's\nposition, such as \"7\".",
+              "type": "string"
+            }
+          },
+          "required": [
+            "pin",
+            "text"
+          ]
+        },
+        "GridCell": {
+          "description": "One place of a connector's grid.",
+          "type": "object",
+          "properties": {
+            "text": {
+              "description": "The position's name, such as \"7\"; for a place without a pin, what\nit's wired to, such as \"GND\" or \"3.3V\".",
+              "type": "string"
+            },
+            "pin": {
+              "description": "The FPGA pin; omitted when it has none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "text"
+          ]
+        },
+        "PinInfo": {
+          "description": "One of the FPGA's pins.",
+          "type": "object",
+          "properties": {
+            "pin": {
+              "description": "The pin, as the pin file names it.",
+              "type": "string"
+            },
+            "places": {
+              "description": "What the board wires it to, for people, the main one first, such as\n[\"Switch 0\", \"PMOD 4, pin 10\"]; empty for a pin the board's data\ndoesn't describe.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "io_standard": {
+              "description": "The I/O standard to use there: the board's, or, for a pin its data\ndoesn't describe, that of the pins of the same bank, which share\ntheir supply. Omitted when it isn't known.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "clock_mhz": {
+              "description": "The speed of the board's clock on it, in MHz.",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "warning": {
+              "description": "What to know before a design takes it, in a sentence.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "clock_pin": {
+              "description": "Whether a clock can enter the FPGA here, when only some pins can\ntake one (Xilinx). Omitted when that doesn't matter.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "pin",
+            "places"
+          ]
+        },
+        "PinSettings": {
+          "description": "What the board's pin file can say about a port, besides its pin.",
+          "type": "object",
+          "properties": {
+            "settings": {
+              "description": "The settings the file's format has.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Setting"
+              }
+            },
+            "io_standards": {
+              "description": "The I/O standards to offer; empty when the format has none (iCE40).",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/IoStandardChoice"
+              }
+            },
+            "pulls": {
+              "description": "The pull resistors to offer.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Choice"
+              }
+            },
+            "default_pull": {
+              "description": "What an unset pull resistor means, for people, such as \"pull-up\";\nomitted when it isn't known.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "default_drive_ma": {
+              "description": "The drive strength when none is set, in mA, when known.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "global_clocks": {
+              "description": "The global clock lines to offer (Gowin).",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Choice"
+              }
+            },
+            "bank_voltages": {
+              "description": "The bank supply voltages to offer (Gowin).",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Choice"
+              }
+            }
+          },
+          "required": [
+            "settings",
+            "io_standards",
+            "pulls",
+            "global_clocks",
+            "bank_voltages"
+          ]
+        },
+        "Setting": {
+          "description": "A setting of a port in a pin file.",
+          "oneOf": [
+            {
+              "description": "The I/O standard, mostly the pin's voltage, such as LVCMOS33.",
+              "type": "string",
+              "const": "io_standard"
+            },
+            {
+              "description": "The pull resistor: up, down, keeper or none.",
+              "type": "string",
+              "const": "pull"
+            },
+            {
+              "description": "The drive strength in mA.",
+              "type": "string",
+              "const": "drive_ma"
+            },
+            {
+              "description": "The speed of the clock on the port, in MHz.",
+              "type": "string",
+              "const": "clock_mhz"
+            },
+            {
+              "description": "Gowin's CLOCK_LOC: the clock line the port's signal takes, such as\nBUFG.",
+              "type": "string",
+              "const": "global_clock"
+            },
+            {
+              "description": "Gowin's BANK_VCCIO: the supply voltage of the pin's bank, such as\n3.3.",
+              "type": "string",
+              "const": "bank_voltage"
+            }
+          ]
+        },
+        "IoStandardChoice": {
+          "description": "An I/O standard to offer.",
+          "type": "object",
+          "properties": {
+            "value": {
+              "description": "As the pin file names it, such as LVCMOS33.",
+              "type": "string"
+            },
+            "text": {
+              "description": "For people: \"3.3 V\", or its name for one that isn't just a voltage,\nsuch as LVDS.",
+              "type": "string"
+            },
+            "plain": {
+              "description": "Whether it's just a voltage. Offer the others only on pins the\nboard uses them on (a pin's io_standard) or that have them already.",
+              "type": "boolean"
+            },
+            "drive_ma": {
+              "description": "The drive strengths it has, in mA.",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "required": [
+            "value",
+            "text",
+            "plain",
+            "drive_ma"
+          ]
+        },
+        "Choice": {
+          "description": "A value to offer, with its text for people.",
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "value",
+            "text"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_ports",
+    "description": "Lists the ports of a design's top module, in the order they're declared: each with its name, direction, width as written ([7:0]), its bits named as the pin file names them (led[0]), and whether it clocks the design. Every bit needs a pin in the pin file: get_board_pins gives the board's pins to choose from and edit_constraint_file puts the bits on them. It only reads and elaborates the design (no synthesis), so it is quick; a design with a syntax error is a design error. The board is needed for its FPGA's cell library.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "ListPortsInput",
+      "type": "object",
+      "properties": {
+        "board": {
+          "description": "The target board's ID, as for build.",
+          "type": "string"
+        },
+        "board_variant": {
+          "description": "The board variant, as for build.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VariantChoice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "custom_boards_folder": {
+          "description": "A folder of custom boards, as for build.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "top_module": {
+          "description": "The design's top module.",
+          "type": "string"
+        },
+        "source_folder": {
+          "description": "The absolute folder the source files are in.",
+          "type": "string"
+        },
+        "source_files": {
+          "description": "The design's Verilog files, relative to source_folder.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "defines": {
+          "description": "Verilog defines, as for build.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "board",
+        "top_module",
+        "source_folder",
+        "source_files"
+      ],
+      "$defs": {
+        "VariantChoice": {
+          "description": "A board variant in a request: some or all of a selector's values, such\nas {\"memory\": \"ram\"}. The board's first variant with these values is\nused, so {} means its first variant, its default.",
+          "type": "object",
+          "properties": {
+            "connection": {
+              "description": "The connection, such as usb or ft232h. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "memory": {
+              "description": "The memory, flash or ram. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "ListPortsOutput",
+      "type": "object",
+      "properties": {
+        "ports": {
+          "description": "The ports, in the order declared.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Port"
+          }
+        }
+      },
+      "required": [
+        "ports"
+      ],
+      "$defs": {
+        "Port": {
+          "description": "A port of the top module.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "Its name, such as led.",
+              "type": "string"
+            },
+            "direction": {
+              "$ref": "#/$defs/PortDirection"
+            },
+            "range": {
+              "description": "Its range, such as [7:0]; omitted for one bit.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "bits": {
+              "description": "Its bits as pin files name them, by index: [\"led[0]\", \"led[1]\"], or\n[\"clk\"] for a port of one bit.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "clock": {
+              "description": "Whether it clocks the design's registers, directly or through a PLL.",
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "direction",
+            "bits"
+          ]
+        },
+        "PortDirection": {
+          "description": "A port's direction.",
+          "type": "string",
+          "enum": [
+            "input",
+            "output",
+            "inout"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_constraint_file",
+    "description": "Reads and edits a pin (constraint) file's text (.pcf, .lpf, .cst or .xdc, by the board's FPGA family), changing only what the operations say: comments, layout and lines it doesn't read stay as they are. Give the board, the text (absent or empty for a new file) and operations, applied in order, each an object with its op and the port as pin files name it (clk, or one bit of a bus, led[0]): set_pin (pin: the FPGA pin; it also sets the I/O standard the board uses on that pin and, for an input on a board clock, the clock's speed, so call it alone for the usual case; without pin, the port leaves the file with its settings); set_io_standard (value, such as LVCMOS33), set_pull (value: up, down or none), set_drive (ma), set_clock (mhz), set_global_clock (value, such as BUFG; Gowin) and set_bank_voltage (value, such as 3.3; Gowin), each without its value to take the setting out. get_board_pins gives the pins and values to choose from. It returns the new text, for the host to write, changed, entries (every port the file names, with its pin and settings, and its problems: a pin used twice, a pin the FPGA doesn't have, a voltage other than the board's), missing (with ports, the bits without a pin) and other_lines, which it keeps but doesn't read. With ports (list_ports' answer, passed as it is), it also checks the file against the design. Without operations it only reads the file. It writes no files.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "EditConstraintFileInput",
+      "type": "object",
+      "properties": {
+        "board": {
+          "description": "The target board's ID, as for build.",
+          "type": "string"
+        },
+        "board_variant": {
+          "description": "The board variant, as for build.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VariantChoice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "custom_boards_folder": {
+          "description": "A folder of custom boards, as for build.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "text": {
+          "description": "The pin file's text; absent or empty for a new file.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "operations": {
+          "description": "What to change, applied in order; none to only read the file.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PinOperation"
+          }
+        },
+        "ports": {
+          "description": "The design's ports, as list_ports gives them, to check the file\nagainst them.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Port"
+          },
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "board"
+      ],
+      "$defs": {
+        "VariantChoice": {
+          "description": "A board variant in a request: some or all of a selector's values, such\nas {\"memory\": \"ram\"}. The board's first variant with these values is\nused, so {} means its first variant, its default.",
+          "type": "object",
+          "properties": {
+            "connection": {
+              "description": "The connection, such as usb or ft232h. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "memory": {
+              "description": "The memory, flash or ram. Omitted means any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "PinOperation": {
+          "description": "One change to the pin file, of one port: a port of one bit by its name\n(clk), a bus one bit at a time (led[0]).",
+          "oneOf": [
+            {
+              "description": "Puts the port on an FPGA pin, with the I/O standard the board uses\nthere and, on a board clock, its speed (one set by hand stays).\nWithout pin, takes the port out of the file with its settings.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_pin"
+                },
+                "port": {
+                  "type": "string"
+                },
+                "pin": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "port"
+              ]
+            },
+            {
+              "description": "Sets the I/O standard, such as LVCMOS33.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_io_standard"
+                },
+                "port": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "port"
+              ]
+            },
+            {
+              "description": "Sets the pull resistor: up, down or none.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_pull"
+                },
+                "port": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "port"
+              ]
+            },
+            {
+              "description": "Sets the drive strength in mA.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_drive"
+                },
+                "port": {
+                  "type": "string"
+                },
+                "ma": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "default": null,
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "port"
+              ]
+            },
+            {
+              "description": "Sets the speed of the clock on the port, in MHz.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_clock"
+                },
+                "port": {
+                  "type": "string"
+                },
+                "mhz": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "default": null
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "port"
+              ]
+            },
+            {
+              "description": "Sets the clock line the port's signal takes, such as BUFG (Gowin).",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_global_clock"
+                },
+                "port": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "port"
+              ]
+            },
+            {
+              "description": "Sets the supply voltage of the pin's bank, such as 3.3 (Gowin).",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_bank_voltage"
+                },
+                "port": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "port"
+              ]
+            }
+          ]
+        },
+        "Port": {
+          "description": "A port of the top module.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "Its name, such as led.",
+              "type": "string"
+            },
+            "direction": {
+              "$ref": "#/$defs/PortDirection"
+            },
+            "range": {
+              "description": "Its range, such as [7:0]; omitted for one bit.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "bits": {
+              "description": "Its bits as pin files name them, by index: [\"led[0]\", \"led[1]\"], or\n[\"clk\"] for a port of one bit.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "clock": {
+              "description": "Whether it clocks the design's registers, directly or through a PLL.",
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "direction",
+            "bits"
+          ]
+        },
+        "PortDirection": {
+          "description": "A port's direction.",
+          "type": "string",
+          "enum": [
+            "input",
+            "output",
+            "inout"
+          ]
+        }
+      }
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "EditConstraintFileOutput",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The new text, for the host to write.",
+          "type": "string"
+        },
+        "changed": {
+          "description": "Whether text differs from the text given.",
+          "type": "boolean"
+        },
+        "entries": {
+          "description": "Every port the file names, in the file's order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PinEntry"
+          }
+        },
+        "missing": {
+          "description": "The design's bits that have no pin, in the ports' order; empty\nwithout ports.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "other_lines": {
+          "description": "The lines that aren't one port's pin or setting, such as SYSCONFIG.\nEdits keep them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OtherLine"
+          }
+        }
+      },
+      "required": [
+        "text",
+        "changed",
+        "entries",
+        "missing",
+        "other_lines"
+      ],
+      "$defs": {
+        "PinEntry": {
+          "description": "A port as the pin file has it.",
+          "type": "object",
+          "properties": {
+            "port": {
+              "description": "The port, or one bit of a bus, as the file names it.",
+              "type": "string"
+            },
+            "in_design": {
+              "description": "Whether the design has it; omitted without ports.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "The line that places it (or its first line), from 1.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "pin": {
+              "description": "Its FPGA pin; omitted when the file only has settings for it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "io_standard": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pull": {
+              "description": "up, down, keeper or none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "drive_ma": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "clock_mhz": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "global_clock": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "bank_voltage": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "settings_text": {
+              "description": "Its settings for people, such as \"3.3 V, pull-up\"; empty for none.",
+              "type": "string"
+            },
+            "offers": {
+              "description": "The settings to offer for it: those its direction has a use for, and\nthose it has.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Setting"
+              }
+            },
+            "unread": {
+              "description": "What the file says about it that this tool doesn't read, as written,\nsuch as SLEW_RATE=SLOW. Edits keep it.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PinProblem"
+              }
+            }
+          },
+          "required": [
+            "port",
+            "line",
+            "settings_text",
+            "offers",
+            "unread",
+            "problems"
+          ]
+        },
+        "Setting": {
+          "description": "A setting of a port in a pin file.",
+          "oneOf": [
+            {
+              "description": "The I/O standard, mostly the pin's voltage, such as LVCMOS33.",
+              "type": "string",
+              "const": "io_standard"
+            },
+            {
+              "description": "The pull resistor: up, down, keeper or none.",
+              "type": "string",
+              "const": "pull"
+            },
+            {
+              "description": "The drive strength in mA.",
+              "type": "string",
+              "const": "drive_ma"
+            },
+            {
+              "description": "The speed of the clock on the port, in MHz.",
+              "type": "string",
+              "const": "clock_mhz"
+            },
+            {
+              "description": "Gowin's CLOCK_LOC: the clock line the port's signal takes, such as\nBUFG.",
+              "type": "string",
+              "const": "global_clock"
+            },
+            {
+              "description": "Gowin's BANK_VCCIO: the supply voltage of the pin's bank, such as\n3.3.",
+              "type": "string",
+              "const": "bank_voltage"
+            }
+          ]
+        },
+        "PinProblem": {
+          "description": "Something to know about a port's place or settings.",
+          "type": "object",
+          "properties": {
+            "level": {
+              "$ref": "#/$defs/ProblemLevel"
+            },
+            "text": {
+              "description": "For people, in a sentence.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "level",
+            "text"
+          ]
+        },
+        "ProblemLevel": {
+          "description": "How serious a problem is.",
+          "oneOf": [
+            {
+              "description": "The build fails or the design can't work.",
+              "type": "string",
+              "const": "error"
+            },
+            {
+              "description": "Worth a look.",
+              "type": "string",
+              "const": "warning"
+            },
+            {
+              "description": "Only good to know.",
+              "type": "string",
+              "const": "info"
+            }
+          ]
+        },
+        "OtherLine": {
+          "description": "A line of the file that isn't one port's pin or setting.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "description": "The line, from 1.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "text": {
+              "description": "Its text, without its comment.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "text"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "get_wizards",
     "description": "Lists the Wizards for a board: each makes a Verilog module, or lines to paste, from what the user chooses, such as a PLL from the input and output frequencies. Gives each Wizard's group (such as Clocks), its parameters (the form's fields, with their defaults for this board, such as the board's clock frequency) and whether it works on this board, with the reason when it doesn't (such as a family without a PLL). Run one with run_wizard. Wizards come with the catalog, so new ones arrive with catalog updates.",
     "inputSchema": {

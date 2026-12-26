@@ -48,7 +48,10 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     cell by hand, and keep its code in the project's Wizards file with edit_wizards_file \
     (update_wizard_code tells which code a newer catalog would make differently; update it \
     only when the user asks). To rename a signal, port, parameter or module, find its uses \
-    with find_name_uses rather than by a text search. To use another FPGA primitive (a cell, such as a block RAM or an LED \
+    with find_name_uses rather than by a text search. To choose pins and write the pin \
+    file, get_board_pins names the board's pins, list_ports gives the design's ports, and \
+    edit_constraint_file edits the file's text, with the board's voltages and clock speeds, \
+    and tells what's missing or wrong. To use another FPGA primitive (a cell, such as a block RAM or an LED \
     driver), read its ports and parameters in the library files \
     get_catalog's families give for its family (libraries); they're read only, and never \
     look for them in the engine folder. In testbenches, report each failed check with $error, giving the expected and actual \

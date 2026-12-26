@@ -61,6 +61,35 @@ pub fn read(core: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolErro
     Ok(pins)
 }
 
+/// Each package pin's I/O bank, for pins the board doesn't describe: a
+/// bank's pins share their supply. Empty for iCE40, whose pin files name no
+/// voltage.
+pub fn banks(core: &Path, fpga: &FpgaDefinition) -> Result<HashMap<String, String>, ToolError> {
+    match fpga.family.toolchain() {
+        Toolchain::Ice40 => Ok(HashMap::new()),
+        Toolchain::Ecp5 => ecp5_banks(&core.join(crate::build::TOOLCHAIN), fpga),
+        Toolchain::Gowin => {
+            let db = gowin_db(&core.join(crate::build::TOOLCHAIN), fpga)?.1;
+            Ok(gowin(&core.join(crate::build::TOOLCHAIN), fpga)?
+                .into_iter()
+                .filter_map(|p| {
+                    let function = p.function?;
+                    let bank = db.banks.get(function.split('/').next()?)?;
+                    Some((p.pin, bank.to_string()))
+                })
+                .collect())
+        }
+        Toolchain::Openxc7 => {
+            let rows = xilinx_rows(&core.join(crate::build::XILINX_TOOLCHAIN), fpga)?;
+            Ok(rows
+                .into_iter()
+                .filter(|r| !r.1.is_empty())
+                .map(|r| (r.0, r.1))
+                .collect())
+        }
+    }
+}
+
 fn read_file(path: &Path) -> Result<Vec<u8>, ToolError> {
     std::fs::read(path).map_err(|e| {
         ToolError::setup(format!(
@@ -245,7 +274,11 @@ fn ecp5_device(device: &str) -> Option<String> {
     Some(format!("{prefix}-{size}F"))
 }
 
-fn ecp5(oss: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolError> {
+fn ecp5_db(
+    oss: &Path,
+    fpga: &FpgaDefinition,
+) -> Result<(PathBuf, Arc<serde_json::Value>), ToolError> {
+    static CACHE: FileCache<serde_json::Value> = OnceLock::new();
     let device = &fpga.nextpnr_device;
     let folder = ecp5_device(device)
         .ok_or_else(|| ToolError::engine(format!("No Trellis database for ECP5 {device}.")))?;
@@ -253,13 +286,18 @@ fn ecp5(oss: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolError> {
         .join("share/trellis/database/ECP5")
         .join(folder)
         .join("iodb.json");
-    let json: serde_json::Value = serde_json::from_slice(&read_file(&path)?)
-        .map_err(|e| bad_database(&path, &format!("isn't valid JSON: {e}")))?;
+    let json = cached(&CACHE, &path, |path| {
+        serde_json::from_slice(&read_file(path)?)
+            .map_err(|e| bad_database(path, &format!("isn't valid JSON: {e}")))
+    })?;
+    Ok((path, json))
+}
+
+fn ecp5(oss: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolError> {
+    let (path, json) = ecp5_db(oss, fpga)?;
     let package = fpga.nextpnr_package.clone().unwrap_or_default();
-    let pins = json
-        .get("packages")
-        .and_then(|p| p.get(&package))
-        .and_then(|p| p.as_object())
+    let pins = json["packages"][&package]
+        .as_object()
         .ok_or_else(|| bad_database(&path, &format!("has no package {package}")))?;
     Ok(pins
         .keys()
@@ -270,7 +308,36 @@ fn ecp5(oss: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolError> {
         .collect())
 }
 
-fn xilinx(openxc7: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolError> {
+/// Each package pin's bank: iodb.json gives the pin's I/O, and each I/O's
+/// bank in pio_metadata.
+fn ecp5_banks(oss: &Path, fpga: &FpgaDefinition) -> Result<HashMap<String, String>, ToolError> {
+    let (_, json) = ecp5_db(oss, fpga)?;
+    let at = |v: &serde_json::Value| {
+        Some((
+            v["col"].as_i64()?,
+            v["row"].as_i64()?,
+            v["pio"].as_str()?.to_string(),
+        ))
+    };
+    let banks: HashMap<_, _> = json["pio_metadata"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| Some((at(m)?, m["bank"].as_i64()?.to_string())))
+        .collect();
+    let package = fpga.nextpnr_package.clone().unwrap_or_default();
+    Ok(json["packages"][&package]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(pin, v)| Some((pin.clone(), banks.get(&at(v)?)?.clone())))
+        .collect())
+}
+
+/// Each row of a Project X-Ray package_pins.csv: pin, bank and function.
+type XilinxRows = Vec<(String, String, String)>;
+
+fn xilinx_rows(openxc7: &Path, fpga: &FpgaDefinition) -> Result<XilinxRows, ToolError> {
     let path = openxc7
         .join("share/nextpnr/external/prjxray-db")
         .join(fpga.family.prjxray_family().unwrap_or_default())
@@ -285,18 +352,23 @@ fn xilinx(openxc7: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolErr
             .position(|h| h.trim() == name)
             .ok_or_else(|| bad_database(&path, &format!("has no {name} column")))
     };
-    let (pin, function) = (column("pin")?, column("pin_function")?);
+    let (pin, bank, function) = (column("pin")?, column("bank")?, column("pin_function")?);
     Ok(lines
         .filter(|l| !l.trim().is_empty())
         .filter_map(|l| {
             let cells: Vec<&str> = l.split(',').map(str::trim).collect();
-            Some(FpgaPin {
-                pin: cells.get(pin)?.to_string(),
-                function: cells
-                    .get(function)
-                    .filter(|f| !f.is_empty())
-                    .map(|f| f.to_string()),
-            })
+            let cell = |i: usize| cells.get(i).map_or(String::new(), |c| c.to_string());
+            Some((cells.get(pin)?.to_string(), cell(bank), cell(function)))
+        })
+        .collect())
+}
+
+fn xilinx(openxc7: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolError> {
+    Ok(xilinx_rows(openxc7, fpga)?
+        .into_iter()
+        .map(|(pin, _, function)| FpgaPin {
+            pin,
+            function: (!function.is_empty()).then_some(function),
         })
         .collect())
 }
@@ -306,13 +378,20 @@ fn xilinx(openxc7: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolErr
 struct GowinDb {
     devices: HashMap<String, (String, String)>,
     pinout: HashMap<(String, String), Vec<FpgaPin>>,
+    /// Each I/O's bank, by its name, such as IOL5A.
+    banks: HashMap<String, i64>,
 }
 
-fn gowin(oss: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolError> {
+fn gowin_db(oss: &Path, fpga: &FpgaDefinition) -> Result<(PathBuf, Arc<GowinDb>), ToolError> {
     static CACHE: FileCache<GowinDb> = OnceLock::new();
     let packer = fpga.packer_device.clone().unwrap_or_default();
     let path = apicula_folder(oss)?.join(format!("{packer}.msgpack.xz"));
     let db = cached(&CACHE, &path, gowin_read)?;
+    Ok((path, db))
+}
+
+fn gowin(oss: &Path, fpga: &FpgaDefinition) -> Result<Vec<FpgaPin>, ToolError> {
+    let (path, db) = gowin_db(oss, fpga)?;
     let device = &fpga.nextpnr_device;
     let bad = |what: &str| bad_database(&path, what);
     let (package, variant) = db
@@ -353,13 +432,14 @@ fn gowin_read(path: &Path) -> Result<GowinDb, ToolError> {
         .map_err(|e| bad_database(path, &format!("can't be unpacked: {e}")))?;
     let bad = |what: &str| bad_database(path, what);
     let mut reader = msgpack::Reader::new(&data);
-    let (mut packages, mut pinout) = (None, None);
+    let (mut packages, mut pinout, mut pin_bank) = (None, None, None);
     let count = reader.map_len().ok_or_else(|| bad("isn't a msgpack map"))?;
     for _ in 0..count {
         let key = reader.value().ok_or_else(|| bad("is cut short"))?;
         match key.as_str() {
             Some("packages") => packages = reader.value(),
             Some("pinout") => pinout = reader.value(),
+            Some("pin_bank") => pin_bank = reader.value(),
             _ => reader.skip().ok_or_else(|| bad("is cut short"))?,
         }
     }
@@ -391,9 +471,16 @@ fn gowin_read(path: &Path) -> Result<GowinDb, ToolError> {
             pins.insert((variant.to_string(), package.to_string()), gowin_pins(list));
         }
     }
+    let banks = pin_bank
+        .iter()
+        .filter_map(|b| b.as_map())
+        .flatten()
+        .filter_map(|(io, bank)| Some((io.as_str()?.to_string(), bank.as_int()?)))
+        .collect();
     Ok(GowinDb {
         devices,
         pinout: pins,
+        banks,
     })
 }
 
@@ -480,6 +567,12 @@ mod msgpack {
         pub fn as_map(&self) -> Option<&[(Value, Value)]> {
             match self {
                 Value::Map(m) => Some(m),
+                _ => None,
+            }
+        }
+        pub fn as_int(&self) -> Option<i64> {
+            match self {
+                Value::Int(i) => Some(*i),
                 _ => None,
             }
         }
