@@ -75,6 +75,11 @@ pub struct FindNameUsesInput {
     /// folder.
     #[serde(default)]
     pub view_files: Vec<String>,
+    /// Nets the host keeps by their paths from the top module, as the clocks
+    /// in clocks_summary are named, such as ["clk", "div1.tick"]: with
+    /// new_name, nets says what each becomes. It needs top_module.
+    #[serde(default)]
+    pub nets: Vec<String>,
     /// The project's Wizards file, one of source_files: the names in its
     /// modules are refused, since a Wizard makes them (run_wizard).
     #[serde(default)]
@@ -101,6 +106,10 @@ pub struct FindNameUsesOutput {
     /// that the module already uses it. Absent when it can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+    /// With new_name and the request's nets: each net's path after the
+    /// rename, in the request's order. One the name isn't in stays as it is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nets: Vec<String>,
 }
 
 pub async fn run(
@@ -155,6 +164,7 @@ fn find(input: FindNameUsesInput) -> Result<FindNameUsesOutput, ToolError> {
             .iter()
             .map(|f| read("view_files", f))
             .collect::<Result<_, _>>()?,
+        nets: input.nets,
     };
     let names = Names::read(&sources, &others, input.top_module.as_deref());
     let found = names
@@ -168,6 +178,10 @@ fn find(input: FindNameUsesInput) -> Result<FindNameUsesOutput, ToolError> {
         .new_name
         .as_deref()
         .and_then(|n| names.new_name_problem(&found, n));
+    let nets = input
+        .new_name
+        .as_deref()
+        .map_or_else(Vec::new, |n| names.renamed_nets(&found, n));
     Ok(FindNameUsesOutput {
         name: found.name,
         kind: found.kind,
@@ -175,5 +189,6 @@ fn find(input: FindNameUsesInput) -> Result<FindNameUsesOutput, ToolError> {
         uses: found.uses,
         comments: found.comments,
         problem,
+        nets,
     })
 }

@@ -308,6 +308,14 @@ async fn find_name_uses_reads_the_project_and_names_what_it_refuses() {
             "problem": "The module main already uses the name led.",
         })
     );
+    // The clocks a host keeps, after the rename.
+    let mut with_nets = ask(19, "osc");
+    with_nets["nets"] = json!(["clk", "pll.clk"]);
+    let result = call(&client, "find_name_uses", with_nets).await;
+    assert_eq!(
+        result.structured_content.unwrap()["nets"],
+        json!(["osc", "pll.clk"])
+    );
     // The same port by its name.
     let by_port = |port: &str| {
         json!({

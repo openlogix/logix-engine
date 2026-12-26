@@ -169,6 +169,7 @@ fn the_pin_debug_and_view_files_are_followed() {
             "main_tb.view",
             "{\"rows\": [{\"group\": \"clk\"},\n{\"signal\": \"main_tb.dut.clk\", \"show_as\": \"bin\"}, {\"signal\": \"main_tb.dut.green.count[3:0]\"}, {\"signal\": \"main_tb.gone.clk\"}]}",
         )],
+        nets: Vec::new(),
     };
     let clk = places(&ask(&all, others(), "clk", 1).unwrap());
     assert_eq!(clk[3..], ["debug.toml:2:10", "main_tb.view:2:25"]);
@@ -454,5 +455,103 @@ fn a_port_of_the_top_module_by_its_name() {
     assert_eq!(
         by_name("module other; endmodule", "clk").unwrap_err(),
         "There's no module named main."
+    );
+}
+
+#[test]
+fn nets_a_host_keeps_follow_the_name() {
+    let main = "module main(input clk, output [1:0] o);
+  divider div1 (.clk(clk), .out(o[0]));
+  divider div2 (.clk(clk), .out(o[1]));
+  genvar i;
+  generate for (i = 0; i < 2; i = i + 1) begin : g
+    divider d (.clk(clk), .out());
+  end endgenerate
+endmodule
+";
+    let divider = "module divider(input clk, output out);
+  reg tick = 0;
+  always @(posedge clk) tick <= !tick;
+  assign out = tick;
+endmodule
+";
+    let before = [
+        "clk",
+        "div1.tick",
+        "div2.tick",
+        "div1.clk",
+        "g[1].d.tick",
+        "gone.tick",
+        "$abc$1",
+    ];
+    let after = |files: [(&str, &str); 2], name: &str, new: &str| {
+        let others = OtherFiles {
+            nets: before.map(String::from).to_vec(),
+            ..Default::default()
+        };
+        let found = ask(&files, others, name, 1).unwrap();
+        // They're no uses in a file.
+        assert!(found.uses.iter().all(|u| u.file.ends_with(".v")));
+        let others = OtherFiles {
+            nets: before.map(String::from).to_vec(),
+            ..Default::default()
+        };
+        let sources = sources(&files);
+        let changed = Names::read(&sources, &others, Some("main")).renamed_nets(&found, new);
+        let changed: Vec<_> = before
+            .iter()
+            .zip(changed)
+            .filter(|(b, a)| *b != a)
+            .map(|(_, a)| a)
+            .collect();
+        changed
+    };
+    let from_main = [("main.v", main), ("divider.v", divider)];
+    let from_divider = [("divider.v", divider), ("main.v", main)];
+    // In every instance of its module.
+    assert_eq!(
+        after(from_divider, "tick", "pulse"),
+        ["div1.pulse", "div2.pulse", "g[1].d.pulse"]
+    );
+    // Names of different modules are apart.
+    assert_eq!(after(from_main, "clk", "osc"), ["osc"]);
+    assert_eq!(after(from_divider, "clk", "c"), ["div1.c"]);
+    // An instance, and a generate loop.
+    assert_eq!(after(from_main, "div1", "a"), ["a.tick", "a.clk"]);
+    assert_eq!(after(from_main, "g", "lane"), ["lane[1].d.tick"]);
+    // An instance in another module than the top one.
+    let others = OtherFiles {
+        nets: vec!["green.div1.tick".into(), "div1.tick".into()],
+        ..Default::default()
+    };
+    let nested = [
+        (
+            "blinker.v",
+            "module blinker(input clk);\n divider div1 (.clk(clk), .out());\nendmodule",
+        ),
+        (
+            "main.v",
+            "module main(input clk);\n blinker green (.clk(clk));\nendmodule",
+        ),
+        ("divider.v", divider),
+    ];
+    let sources = sources(&nested);
+    let names = Names::read(&sources, &others, Some("main"));
+    let found = ask(&nested, OtherFiles::default(), "div1", 1).unwrap();
+    assert!(found.nets.is_empty());
+    let found = names
+        .find(&Query {
+            wanted: Wanted::At {
+                file: "blinker.v",
+                line: 2,
+                column: 10,
+            },
+            top_module: Some("main"),
+            wizards_file: None,
+        })
+        .unwrap();
+    assert_eq!(
+        names.renamed_nets(&found, "a"),
+        ["green.a.tick", "div1.tick"]
     );
 }

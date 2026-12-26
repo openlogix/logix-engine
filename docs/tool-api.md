@@ -691,6 +691,7 @@ It follows what the name means, not its text. Another module's signal of the sam
 | `constraint_file` | relative path | No | The pin file (`.pcf`, `.lpf`, `.cst` or `.xdc`). It needs `top_module` |
 | `debug_file` | relative path | No | The debugger's file, `debug.toml` |
 | `view_files` | list of relative paths | No | The testbenches' waveform views (`.view`) |
+| `nets` | list of strings | No | Nets the host keeps by their paths from the top module, as `clocks_summary` names clocks, such as `["clk", "div1.tick"]`: the output's `nets` says what each becomes. It needs `top_module` and `new_name` |
 | `wizards_file` | relative path | No | The project's Wizards file, one of `source_files`, whose modules' names are refused |
 
 **Table 74.** find_name_uses tool outputs
@@ -703,6 +704,7 @@ It follows what the name means, not its text. Another module's signal of the sam
 | `uses` | list of objects | Every use, its declaration included, each with its `file`, `line` and `column`, the name's first character, both starting at 1. Sorted by file, then by place |
 | `comments` | integer | How many comments of the Verilog files mention the name. They aren't uses, so a rename leaves them |
 | `problem` | text | With `new_name`, why it can't be the new name, for people: it isn't a valid name, it's a word of the Verilog language, or the module already uses it. Omitted when it can |
+| `nets` | list of strings | With `new_name` and the request's `nets`: each net's path after the rename, in the request's order. One the name isn't in stays as it is. `tick`, renamed to `pulse` in the module `divider`, makes `div1.tick` `div1.pulse`, in each instance of `divider` |
 
 **Errors:** request errors only: a name that can't be renamed (above), a missing file or a file outside the source folder.
 
@@ -2408,7 +2410,7 @@ Requests never carry source text. Write the buffer to a file in a scratch folder
 
 ### Rename a name
 
-Save the open files, then call `find_name_uses` with every project file and the cursor's place: it gives the name, or the reason it can't be renamed. As the user types the new name, call it again with `new_name` and show its `problem`. To rename, replace the old name at each of `uses`, from the last to the first in each file, after checking that each place still holds it; keep the files' earlier text for an undo.
+Save the open files, then call `find_name_uses` with every project file and the cursor's place: it gives the name, or the reason it can't be renamed. As the user types the new name, call it again with `new_name` and show its `problem`. To rename, replace the old name at each of `uses`, from the last to the first in each file, after checking that each place still holds it; keep the files' earlier text for an undo. A host that keeps clocks' names, such as for `build`'s `clocks`, gives them as `nets` and takes the new ones from the answer.
 
 ### Show the pin file as a form
 

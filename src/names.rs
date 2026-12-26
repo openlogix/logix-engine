@@ -62,12 +62,15 @@ pub struct Source {
     pub text: String,
 }
 
-/// The files that name a design's nets, besides its Verilog.
+/// What names a design's nets, besides its Verilog: files, and names a host
+/// keeps.
 #[derive(Default)]
 pub struct OtherFiles {
     pub constraint: Option<Source>,
     pub debug: Option<Source>,
     pub views: Vec<Source>,
+    /// Nets by their paths from the top module, such as clk or div1.tick.
+    pub nets: Vec<String>,
 }
 
 /// A name and its uses.
@@ -80,6 +83,9 @@ pub struct Found {
     pub uses: Vec<NameUse>,
     /// How many comments of the Verilog files mention it.
     pub comments: u32,
+    /// Where it is in `OtherFiles::nets`: each net's index and the name's
+    /// place in its path, in bytes.
+    nets: Vec<(usize, usize)>,
 }
 
 // --- Tokens ------------------------------------------------------------------
@@ -1299,6 +1305,13 @@ impl<'a> Names<'a> {
                 }
             }
         }
+        // As one more file, after the others, with a line for each net.
+        if let Some(s) = top_scope {
+            let file = sources.len() + other_names.len();
+            for (net, line) in others.nets.iter().zip(1..) {
+                design.resolve_below(s, &path_tokens(net, line, 0), file);
+            }
+        }
         Names {
             sources,
             others,
@@ -1410,8 +1423,12 @@ impl<'a> Names<'a> {
         {
             return Err(cant(why));
         }
-        let mut uses: Vec<NameUse> = self.design.uses[key]
+        let nets_file = self.sources.len() + self.other_names.len();
+        let (uses, nets): (Vec<_>, Vec<_>) = self.design.uses[key]
             .iter()
+            .partition(|(f, ..)| *f < nets_file);
+        let mut uses: Vec<NameUse> = uses
+            .into_iter()
             .map(|&(f, line, column)| NameUse {
                 file: self.file_name(f).to_string(),
                 line,
@@ -1426,7 +1443,21 @@ impl<'a> Names<'a> {
             module,
             uses,
             comments: self.comments.iter().filter(mentions).count() as u32,
+            nets: nets
+                .into_iter()
+                .map(|(_, line, column)| (*line as usize - 1, *column as usize))
+                .collect(),
         })
+    }
+
+    /// `OtherFiles::nets` as they are once the name is `new`.
+    pub fn renamed_nets(&self, found: &Found, new: &str) -> Vec<String> {
+        let mut nets = self.others.nets.clone();
+        // From the last, so the earlier places stay right.
+        for &(net, at) in found.nets.iter().rev() {
+            nets[net].replace_range(at..at + found.name.len(), new);
+        }
+        nets
     }
 
     /// Why a name can't take a new name, or none when it can.
@@ -1466,11 +1497,16 @@ impl<'a> Names<'a> {
 impl Design {
     /// A path in the debug file or a waveform view, which starts at a module.
     fn resolve_from_module(&mut self, path: &[Token], file: usize) {
-        let Some(&(mut scope, _)) = self.modules.get(path[0].text) else {
+        let Some(&(scope, _)) = self.modules.get(path[0].text) else {
             return;
         };
         self.add_use(Key::Module(path[0].text.to_string()), file, path[0]);
-        for t in &path[1..] {
+        self.resolve_below(scope, &path[1..], file);
+    }
+
+    /// The names of a path from a module, without the module's own.
+    fn resolve_below(&mut self, mut scope: ScopeId, path: &[Token], file: usize) {
+        for t in path {
             // An old name the design no longer has changes nothing.
             if !self.scopes[scope].names.contains_key(t.text) {
                 return;
