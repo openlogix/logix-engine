@@ -24,6 +24,7 @@ pub mod json_pos;
 pub mod launch;
 pub mod logging;
 pub mod mcp_progress;
+pub mod names;
 pub mod output_rules;
 pub mod packages;
 pub mod paths;

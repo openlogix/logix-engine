@@ -669,6 +669,74 @@ Output:
 }
 ```
 
+## find_name_uses tool
+
+`find_name_uses` finds every use of a name of a design, for renaming it: a signal, port, parameter, module, instance, function or named block. A host gives the project's Verilog files and the place of any use of the name, such as the editor's cursor, and gets every place to change. It writes no files and runs no FPGA tools.
+
+It follows what the name means, not its text. Another module's signal of the same name isn't a use, while a port's uses include the connections to it (`.clk(...)`), wherever its module is used, and the paths of testbenches (`dut.count`). Both sides of every `` `ifdef `` are read, so code that is off is found too. With `constraint_file`, `debug_file` and `view_files`, the uses in those files are found as well: the ports in the pin file, and the paths in the debug file and the waveform views.
+
+**Never half a rename.** A name whose uses can't all be told is a request error, with the reason for people: one that a macro (`` `define ``) uses in its text, one connected with `.*` or as `.clk` alone, one used outside a module (such as in an included file), or one in a module whose `begin` and `end` don't match. So are the names in the project's Wizards file, which a Wizard makes, the top module's own name, and a place with no name. Other errors in the code don't matter.
+
+**Table 73.** find_name_uses tool inputs
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `source_folder` | absolute path | Yes | The folder with the files |
+| `source_files` | list of relative paths | Yes | All the project's Verilog and SystemVerilog files, testbenches and the Wizards file included. A use in a file left out isn't found. The files they include are read too |
+| `file` | relative path | Yes | The file with the place: one of the files given |
+| `line`, `column` | integers | Yes | The place, both starting at 1, the column in characters: anywhere in the name, or right after it |
+| `new_name` | string | No | The new name, to check it: `problem` says why it can't be used |
+| `top_module` | string | No | The design's top module: its ports are the names in `constraint_file`, and its own name is refused |
+| `constraint_file` | relative path | No | The pin file (`.pcf`, `.lpf`, `.cst` or `.xdc`). It needs `top_module` |
+| `debug_file` | relative path | No | The debugger's file, `debug.toml` |
+| `view_files` | list of relative paths | No | The testbenches' waveform views (`.view`) |
+| `wizards_file` | relative path | No | The project's Wizards file, one of `source_files`, whose modules' names are refused |
+
+**Table 74.** find_name_uses tool outputs
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `name` | string | The name at the place |
+| `kind` | string | What it names: `module`, `port` (a module's, or a function's argument), `parameter` (a localparam or an enum's value too), `signal`, `instance`, `function` (a task too), `block` or `type` |
+| `module` | string | The module it's in; omitted for a module's own name |
+| `uses` | list of objects | Every use, its declaration included, each with its `file`, `line` and `column`, the name's first character, both starting at 1. Sorted by file, then by place |
+| `comments` | integer | How many comments of the Verilog files mention the name. They aren't uses, so a rename leaves them |
+| `problem` | text | With `new_name`, why it can't be the new name, for people: it isn't a valid name, it's a word of the Verilog language, or the module already uses it. Omitted when it can |
+
+**Errors:** request errors only: a name that can't be renamed (above), a missing file or a file outside the source folder.
+
+**Example**
+
+Input:
+
+```json
+{
+  "source_folder": "/home/user/proj",
+  "source_files": ["main.v", "main_tb.v"],
+  "file": "main.v", "line": 4, "column": 9,
+  "new_name": "clock",
+  "top_module": "main",
+  "constraint_file": "pinout.pcf"
+}
+```
+
+Output:
+
+```json
+{
+  "name": "clk",
+  "kind": "port",
+  "module": "main",
+  "uses": [
+    { "file": "main.v", "line": 4, "column": 9 },
+    { "file": "main.v", "line": 11, "column": 18 },
+    { "file": "main_tb.v", "line": 9, "column": 14 },
+    { "file": "pinout.pcf", "line": 2, "column": 8 }
+  ],
+  "comments": 1
+}
+```
+
 ## diagram tool
 
 Draws the design as schematic diagrams, one per module, **as written** (the user's decision, 2026-11-22): its other modules, the FPGA's own blocks and memories, and one block per signal the module's own code drives, a register (its clock first) or a block of logic, each named after its signal, its inputs labeled with the named signals its logic reads (the signal itself for a counter), with the wires between them. A value computed straight into another module's port, such as `.valid(a || b)`, is a block named after that port (`sender.valid`). The multiplexers, adders, comparators and bus splits yosys makes of the code aren't drawn: a module reads like its code, and lays out several times faster. Yosys reads the design as written, without synthesis, with `SYNTHESIZE` defined, and the engine draws every module itself: it lays them out with ELK (the Eclipse Layout Kernel, logix-core's `elkjs`, run in a JavaScript engine built into Logix Engine) and writes the SVGs. Nothing else is needed: no browser plugin, runtime or other program.
@@ -2241,6 +2309,10 @@ On Windows and Linux, a device whose `driver` isn't `ready` (in `devices` or `un
 ### Format an unsaved editor buffer
 
 Requests never carry source text. Write the buffer to a file in a scratch folder, call `format` on it, and read the result back into the editor.
+
+### Rename a name
+
+Save the open files, then call `find_name_uses` with every project file and the cursor's place: it gives the name, or the reason it can't be renamed. As the user types the new name, call it again with `new_name` and show its `problem`. To rename, replace the old name at each of `uses`, from the last to the first in each file, after checking that each place still holds it; keep the files' earlier text for an undo.
 
 ### Show a Serial Monitor
 

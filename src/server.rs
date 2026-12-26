@@ -47,7 +47,8 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     the FPGA's limits, so use run_wizard (read the Wizard's ai_hints) rather than writing the \
     cell by hand, and keep its code in the project's Wizards file with edit_wizards_file \
     (update_wizard_code tells which code a newer catalog would make differently; update it \
-    only when the user asks). To use another FPGA primitive (a cell, such as a block RAM or an LED \
+    only when the user asks). To rename a signal, port, parameter or module, find its uses \
+    with find_name_uses rather than by a text search. To use another FPGA primitive (a cell, such as a block RAM or an LED \
     driver), read its ports and parameters in the library files \
     get_catalog's families give for its family (libraries); they're read only, and never \
     look for them in the engine folder. In testbenches, report each failed check with $error, giving the expected and actual \

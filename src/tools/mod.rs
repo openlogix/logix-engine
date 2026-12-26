@@ -11,6 +11,7 @@ pub mod compare_boards;
 pub mod diagram;
 pub mod download_packages;
 pub mod edit_wizards_file;
+pub mod find_name_uses;
 pub mod find_wizard_code;
 pub mod format;
 pub mod get_catalog;
@@ -181,7 +182,8 @@ pub fn definition<T: EngineTool>() -> Tool {
 /// download_packages and check_updates get the packages themselves (they
 /// may use the network even with automatic download off). A test checks
 /// that no tool naming a board is here.
-const NO_PACKAGES: [&str; 17] = [
+const NO_PACKAGES: [&str; 18] = [
+    find_name_uses::FindNameUses::NAME,
     get_engine_info::GetEngineInfo::NAME,
     clean_build::CleanBuild::NAME,
     clean_logs::CleanLogs::NAME,
@@ -219,6 +221,7 @@ pub fn all_definitions() -> Vec<Tool> {
         definition::<simulate::Simulate>(),
         definition::<open_waveform::OpenWaveform>(),
         definition::<format::Format>(),
+        definition::<find_name_uses::FindNameUses>(),
         definition::<diagram::Diagram>(),
         definition::<close_viewers::CloseViewers>(),
         definition::<build::Build>(),
@@ -329,6 +332,7 @@ pub async fn call(
     use diagram::Diagram;
     use download_packages::DownloadPackages;
     use edit_wizards_file::EditWizardsFile;
+    use find_name_uses::FindNameUses;
     use find_wizard_code::FindWizardCode;
     use format::Format;
     use get_catalog::GetCatalog;
@@ -606,6 +610,16 @@ pub async fn call(
             with_commands(
                 match parse_input::<UpdateWizardCode>(arguments) {
                     Ok(input) => update_wizard_code::run(state, input, call).await,
+                    Err(e) => Err(e),
+                },
+                call,
+            ),
+        ),
+        FindNameUses::NAME => to_call_result(
+            display,
+            with_commands(
+                match parse_input::<FindNameUses>(arguments) {
+                    Ok(input) => find_name_uses::run(state, input, call).await,
                     Err(e) => Err(e),
                 },
                 call,
