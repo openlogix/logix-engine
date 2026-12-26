@@ -5811,6 +5811,225 @@
     }
   },
   {
+    "name": "find_name_uses",
+    "description": "Finds every use of a name of a design, for renaming it: a signal, port, parameter, module, instance, function or named block. Give the project's Verilog files, testbenches included, and the place of any use of the name (file, line, column). It follows the name's meaning, not its text: another module's signal of the same name isn't a use, while a port's uses include the connections to it (.clk(...)) and testbench paths (dut.count). With constraint_file, debug_file and view_files, the uses in those files are found too. To rename, replace the name at each use; new_name checks the new one first (problem). A name whose uses can't all be told, such as one a macro's text uses, is a request error with the reason, so a rename is never half done. It writes no files.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "FindNameUsesInput",
+      "type": "object",
+      "properties": {
+        "source_folder": {
+          "description": "The folder with the files, as an absolute path.",
+          "type": "string"
+        },
+        "source_files": {
+          "description": "All the project's Verilog and SystemVerilog files, testbenches\nincluded, relative to the source folder, with / as the separator,\nsuch as [\"main.v\", \"rtl/uart.v\", \"main_tb.v\"]. A use in a file left\nout isn't found. Files they include are read too.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "file": {
+          "description": "The file with the place, one of the files given.",
+          "type": "string"
+        },
+        "line": {
+          "description": "The place's line, from 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "description": "The place's column, from 1, in characters: anywhere in the name, or\nright after it.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "new_name": {
+          "description": "The new name, to check it: problem says why it can't be used.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "top_module": {
+          "description": "The design's top module: its ports are the names in constraint_file,\nand its own name can't be changed.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "constraint_file": {
+          "description": "The pin file (.pcf, .lpf, .cst or .xdc), relative to the source\nfolder. It needs top_module.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "debug_file": {
+          "description": "The debugger's file (debug.toml), relative to the source folder.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "view_files": {
+          "description": "The testbenches' waveform views (.view), relative to the source\nfolder.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "wizards_file": {
+          "description": "The project's Wizards file, one of source_files: the names in its\nmodules are refused, since a Wizard makes them (run_wizard).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source_folder",
+        "source_files",
+        "file",
+        "line",
+        "column"
+      ]
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "FindNameUsesOutput",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The name at the place given.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "What it names.",
+          "$ref": "#/$defs/NameKind"
+        },
+        "module": {
+          "description": "The module it's in. Absent for a module's own name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uses": {
+          "description": "Every use, its declaration included, by file in the request's order,\nthen by place.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NameUse"
+          }
+        },
+        "comments": {
+          "description": "How many comments of the Verilog files mention the name. They aren't\nuses: a rename leaves them.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "problem": {
+          "description": "With new_name: why it can't be the new name, for people, such as\nthat the module already uses it. Absent when it can.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "uses",
+        "comments"
+      ],
+      "$defs": {
+        "NameKind": {
+          "description": "What a name names.",
+          "oneOf": [
+            {
+              "description": "A module.",
+              "type": "string",
+              "const": "module"
+            },
+            {
+              "description": "A module's port, or a function's or task's argument.",
+              "type": "string",
+              "const": "port"
+            },
+            {
+              "description": "A parameter, a localparam or an enum's value.",
+              "type": "string",
+              "const": "parameter"
+            },
+            {
+              "description": "A net or a variable.",
+              "type": "string",
+              "const": "signal"
+            },
+            {
+              "description": "An instance of a module.",
+              "type": "string",
+              "const": "instance"
+            },
+            {
+              "description": "A function or a task.",
+              "type": "string",
+              "const": "function"
+            },
+            {
+              "description": "A named block, such as a generate loop's.",
+              "type": "string",
+              "const": "block"
+            },
+            {
+              "description": "A type a typedef makes.",
+              "type": "string",
+              "const": "type"
+            }
+          ]
+        },
+        "NameUse": {
+          "description": "One place a name is used.",
+          "type": "object",
+          "properties": {
+            "file": {
+              "description": "The file, as the request names it.",
+              "type": "string"
+            },
+            "line": {
+              "description": "The line, from 1.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "column": {
+              "description": "The column of the name's first character, from 1, in characters.",
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "file",
+            "line",
+            "column"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "diagram",
     "description": "Draws the design as schematic diagrams, one per module, as written: its other modules, the FPGA's own blocks and memories, and one block per signal the module's code drives (a register, or a block of logic), named after it, its inputs labeled with the signals it reads, with the wires between them; not the multiplexers and gates synthesis would make. The engine lays out and draws every module itself. Writes, in the build folder, diagram-<top_module>.html, one self-contained page with every module (double-click a module to open it, drag to pan, scroll to zoom, hover anything for its details; it needs no network or other software, so any web browser shows it), and in its diagram/ folder (replaced by each call) each module's SVG and diagram.json, a model of every module's blocks, ports, signals and source lines. It then opens the page in a window of its own (Logix Diagrams) for the person at the screen; if it can't, viewer_problem says why. Set open to false to only write it, such as when no one is at the screen or the host shows the page itself (page_file). List the design files; the engine doesn't search for them. Errors in the design, such as a syntax error or a top module that isn't in the files, are design errors with diagnostics at file and line. The first call may download the toolchain package first, which takes a few minutes.",
     "inputSchema": {

@@ -276,6 +276,50 @@ async fn bad_input_is_a_request_error_the_caller_can_read() {
 }
 
 #[tokio::test]
+async fn find_name_uses_reads_the_project_and_names_what_it_refuses() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().canonicalize().unwrap();
+    std::fs::write(
+        src.join("main.v"),
+        "module main(input clk, output led);\n  assign led = clk;\nendmodule\n",
+    )
+    .unwrap();
+    std::fs::write(src.join("pins.pcf"), "set_io clk 35\n").unwrap();
+    let engine = tempfile::tempdir().unwrap();
+    let client = start(&engine.path().join("engine"), &["--no-auto-download"]).await;
+    let ask = |column: u32, new_name: &str| {
+        json!({
+            "source_folder": src, "source_files": ["main.v"], "file": "main.v",
+            "line": 1, "column": column, "new_name": new_name,
+            "top_module": "main", "constraint_file": "pins.pcf",
+        })
+    };
+    let result = call(&client, "find_name_uses", ask(19, "led")).await;
+    assert_ne!(result.is_error, Some(true), "{result:?}");
+    assert_eq!(
+        result.structured_content.unwrap(),
+        json!({
+            "name": "clk", "kind": "port", "module": "main", "comments": 0,
+            "uses": [
+                {"file": "main.v", "line": 1, "column": 19},
+                {"file": "main.v", "line": 2, "column": 16},
+                {"file": "pins.pcf", "line": 1, "column": 8},
+            ],
+            "problem": "The module main already uses the name led.",
+        })
+    );
+    let result = call(&client, "find_name_uses", ask(8, "top")).await;
+    assert_eq!(result.is_error, Some(true));
+    let error = result.structured_content.unwrap();
+    assert_eq!(error["category"], "request");
+    assert_eq!(
+        error["message"],
+        "Can't rename main: it's the design's top module."
+    );
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
 async fn an_unknown_tool_is_a_protocol_error() {
     let tmp = tempfile::tempdir().unwrap();
     let client = start(&tmp.path().join("engine"), &[]).await;
