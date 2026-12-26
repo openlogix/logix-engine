@@ -62,7 +62,6 @@ pub fn verilator_args(
         args.push(top.into());
     }
     args.extend(req.sources.define_args());
-    args.extend(lib.lint_defines.iter().map(OsString::from));
     args.extend(includes.iter().cloned());
     let mut lib_dir = OsString::from("-I");
     lib_dir.push(&lib.include_dir);

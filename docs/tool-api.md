@@ -381,7 +381,7 @@ Output:
 
 ## test tool
 
-Runs testbenches with Icarus Verilog. For each testbench in order, iverilog compiles the design files, the FPGA's primitive models and the testbench into the build folder, then vvp runs it and writes its waveform there. Every testbench runs, even after one fails. By default the Logix Engine stops each testbench at its first failure, so a failing run ends fast; see Test and simulate modes.
+Runs testbenches with Icarus Verilog. For each testbench in order, iverilog compiles the design files, the FPGA's primitive models and the testbench into the build folder, then vvp runs it and writes its waveform there. An input of an iCE40 primitive that the design leaves unconnected, such as a RAM's clock enable, has the default the model gives it, as on the FPGA (before 2026-12-26 it was `x`, and lint warned about it). Every testbench runs, even after one fails. By default the Logix Engine stops each testbench at its first failure, so a failing run ends fast; see Test and simulate modes.
 
 Testbenches run in the source folder, so they read data files, such as with `$readmemh`, relative to it. `LOGIX_SIM` is `0` and `SYNTHESIZE` isn't defined, so designs can tell simulation from synthesis. The Logix Engine sees a failure as soon as the testbench prints it, so it can stop the run right away. The exact iverilog and vvp commands are returned in `commands`.
 

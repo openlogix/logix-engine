@@ -266,7 +266,7 @@ mod tests {
             args.join(" ").replace('\\', "/"),
             "--lint-only --quiet --bbox-unsup --timing -Wno-TIMESCALEMOD -Wno-MULTITOP \
              -DSYNTHESIZE -DLOGIX_SIM=0 --top-module main -DA= -DWIDTH=8 \
-             -DNO_ICE40_DEFAULT_ASSIGNMENTS -Irtl -I/pkg/share/yosys/ice40 \
+             -Irtl -I/pkg/share/yosys/ice40 \
              /engine/tmp/models.vlt /pkg/share/yosys/ice40/cells_sim.v main.v rtl/uart.v main_tb.v"
         );
 
