@@ -376,7 +376,22 @@ fn serde_message(e: &serde_json::Error) -> String {
     if let Some(rest) = text.strip_prefix("unknown field `")
         && let Some(end) = rest.find('`')
     {
-        return format!("Unknown field {:?}.", &rest[..end]);
+        let field = &rest[..end];
+        // What get_catalog adds to a board, for whoever copies one from it.
+        let added = [
+            "label",
+            "type_label",
+            "pins_text",
+            "notes_text",
+            "dimensions",
+        ];
+        if added.contains(&field) {
+            return format!(
+                "Unknown field {field:?}: get_catalog adds it for people, but a board file has none. \
+                 Leave it out."
+            );
+        }
+        return format!("Unknown field {field:?}.");
     }
     let mut c = text.chars();
     match c.next() {

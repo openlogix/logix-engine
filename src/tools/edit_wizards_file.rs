@@ -41,6 +41,9 @@ pub struct EditWizardsFileInput {
     /// The Wizards file's text: empty for a new file.
     pub text: String,
     /// What to do: list, add, replace, set_on, duplicate or delete.
+    // Without a type next to its $ref, small models send an object as text
+    // (found with clean agents, 2026-12-27).
+    #[schemars(extend("type" = "string"))]
     pub operation: Operation,
     /// The module to change, by its index in the latest list (from 0):
     /// for replace, set_on, duplicate and delete.

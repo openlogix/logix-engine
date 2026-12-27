@@ -845,6 +845,21 @@ mod tests {
         assert!(wrong.is_empty(), "add `default` to serde's: {wrong:#?}");
     }
 
+    /// Small models guess an input's form when its schema names none: they
+    /// sent edit_wizards_file's operation, a $ref alone, as an object
+    /// (found with clean agents, 2026-12-27).
+    #[test]
+    fn every_required_input_names_its_type() {
+        for tool in all_definitions() {
+            let schema = serde_json::Value::Object(tool.input_schema.as_ref().clone());
+            let required = schema["required"].as_array().cloned().unwrap_or_default();
+            for name in required {
+                let input = &schema["properties"][name.as_str().unwrap()];
+                assert!(input.get("type").is_some(), "{} {name}: {input}", tool.name);
+            }
+        }
+    }
+
     #[test]
     fn schemas_use_only_standard_formats() {
         let all = serde_json::to_string(&all_definitions()).unwrap();

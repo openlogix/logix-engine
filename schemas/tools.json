@@ -5297,6 +5297,7 @@
         },
         "operation": {
           "description": "What to do: list, add, replace, set_on, duplicate or delete.",
+          "type": "string",
           "$ref": "#/$defs/Operation"
         },
         "index": {
