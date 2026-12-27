@@ -667,6 +667,12 @@ button[hidden] { display: none; }
     ].concat(opensSource ? [["Go to source", "The module's source"], ["Right-click a block", "Expand a module, or go to its source"]]
       : [["Right-click a module", "Expand it"]]).concat([["Right-click a name", "Copy it"], ["Right-click, Up", "One module up"]]);
     help.innerHTML = `<h3>Keyboard and mouse</h3><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join("")}</div>`;
+    // The host's documentation of this window, when it has one.
+    if ((host()?.features || []).includes("openHelp")) {
+      const docs = document.createElement("button"); docs.className = "btn"; docs.textContent = "Documentation"; docs.style.marginTop = "12px";
+      docs.addEventListener("click", () => { host().openHelp(); closeMenus(); });
+      help.appendChild(docs);
+    }
     placeAt(help, e.currentTarget);
     // In a short window, as tall as the room below the button, scrolling.
     help.style.maxHeight = Math.max(80, window.innerHeight - help.getBoundingClientRect().top - 8) + "px";

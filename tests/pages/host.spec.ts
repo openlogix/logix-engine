@@ -1,7 +1,7 @@
 // The page contract (docs/tool-api.md, Logix Viewer): both pages ask their
 // host through window.logixHost, the one way for a host's own window (the
 // user's decision, 2026-11-22).
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { open, row, hostCalls, hostScript, showSignal, PAGES, VIEWER_FEATURES } from "./helpers";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -353,4 +353,46 @@ test("right-click Up goes one module up, only below the top module", async ({ pa
   await expect(page.locator(".ctx .it").last()).toHaveText("Up");
   await page.locator(".ctx .it", { hasText: "Up" }).click();
   await expect(page.locator("#crumbs")).toHaveText(top!);
+});
+
+// openHelp: the host's own documentation of the window. Pages offer it only
+// to a host that lists it.
+const helpHost = (features: string[]) =>
+  `window.__help = 0; window.logixHost = { version: 1, features: ${JSON.stringify(features)}, openHelp: () => { window.__help++; } };`;
+const helpCalls = (page: Page) => page.evaluate(() => (window as unknown as { __help: number }).__help);
+const diagramFile = () => {
+  const dir = path.join(PAGES, "diagram");
+  return path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith(".html"))!);
+};
+
+for (const [name, file, box] of [
+  ["waveform", () => path.join(PAGES, "plain.html"), ".pop"],
+  ["diagram", diagramFile, ".help"],
+] as const) {
+  test(`the ${name} page's help opens the host's documentation, when it has one`, async ({ page }) => {
+    await page.addInitScript(helpHost(["openHelp"]));
+    await page.goto("file://" + file() + "?theme=light");
+    await page.locator("#helpBtn").click();
+    await page.locator(box).getByRole("button", { name: "Documentation" }).click();
+    expect(await helpCalls(page)).toBe(1);
+    await expect(page.locator(box)).toHaveCount(0);
+  });
+
+  test(`the ${name} page's help has no documentation in a host without it`, async ({ page }) => {
+    await page.addInitScript(helpHost([]));
+    await page.goto("file://" + file() + "?theme=light");
+    await page.locator("#helpBtn").click();
+    await expect(page.locator(box)).toContainText("Keyboard and mouse");
+    await expect(page.locator(box).getByRole("button", { name: "Documentation" })).toHaveCount(0);
+  });
+}
+
+test("the debug panel's ? opens the host's documentation, and shows only when it has one", async ({ page }) => {
+  const panel = "file://" + path.join(__dirname, "../../src/debug/panel.html");
+  await page.goto(panel);
+  await expect(page.locator("#help")).toBeHidden();
+  await page.addInitScript(helpHost(["openHelp"]));
+  await page.goto(panel);
+  await page.getByRole("button", { name: "Help" }).click();
+  expect(await helpCalls(page)).toBe(1);
 });

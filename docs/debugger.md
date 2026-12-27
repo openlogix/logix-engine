@@ -1197,6 +1197,8 @@ see the cost to-do under To do before porting.
   IDE opens its nets picker, which rebuilds). The panel calls them on
   `window.logixHost` (the page contract in `tool-api.md`); one that
   reaches the panel's own server by mistake gets an empty answer (204).
+  A host that offers `openHelp` gets a **?** at the right end of the tool
+  row, which opens the host's documentation of the Debugger.
 - **The panel:** `src/debug/panel.rs` serves `panel.html` from the
   soft-agent process on 127.0.0.1, on a port the system picks, while
   soft-agent runs. Every request needs the server's random token, which is

@@ -42,6 +42,7 @@
     background: var(--panel); color: var(--text); font-size: 13px;
   }
   header.bar select { padding: 0 6px; }
+  header.bar .help { width: 24px; height: 24px; padding: 0; border-radius: 50%; font-weight: 600; color: var(--muted); }
   header.bar button:hover { border-color: var(--accent); }
   header.bar button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   .meta { color: var(--muted); font-size: 13px; white-space: nowrap; }
@@ -203,6 +204,8 @@
     <!-- The serial port of the debugger's link. Choosing another moves the
          session there and checks the board runs this build. -->
     <span class="meta">Port <select id="port" data-tip="The debugger's serial port"></select></span>
+    <!-- Only when the page's host has documentation of this window. -->
+    <button id="help" class="help" data-tip="About the Debugger, in the documentation" aria-label="Help" hidden>?</button>
   </div>
 </header>
 <main>
@@ -1078,6 +1081,8 @@
     $("no-watch").firstElementChild.textContent = "The debug configuration watches no nets: click Choose nets… to select nets to watch.";
     $("no-test-point").textContent = "The debug configuration has no test points: click Choose nets… to select nets to wire to pins.";
   }
+  $("help").hidden = !hostHas("openHelp");
+  $("help").onclick = () => { try { host.openHelp(); } catch (e) { showError(e); } };
   $("choose-nets").onclick = () => { try { host.chooseNets(); } catch (e) { showError(e); } };
   $("refresh").onclick = async () => {
     // Paused: the values from before the pause end at it, and the plot

@@ -406,6 +406,7 @@ const DATA = /*__DATA__*/null;
 // parent in an iframe; nothing in a plain browser. Hosted: the view is
 // saved and sources can be opened.
 const host = () => (window.logixHost && window.logixHost.version >= 1 ? window.logixHost : null);
+const hostHas = (call) => (host()?.features || []).includes(call);
 const inFrame = window.parent !== window;
 const hosted = !!host() || inFrame;
 // Hosts that open a source file at a line, such as Logix IDE's editor,
@@ -1523,6 +1524,11 @@ function openHelp(anchor) {
     [mod + 'Z', 'Undo'], ['⇧' + mod + 'Z', 'Redo'],
   ];
   el.innerHTML = `<h3 style="font-family:var(--font)">Keyboard and mouse</h3><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join('')}</div>`;
+  // The host's documentation of this window, when it has one.
+  if (hostHas('openHelp')) {
+    el.insertAdjacentHTML('beforeend', '<div class="actions"><button class="btn">Documentation</button></div>');
+    el.querySelector('.actions .btn').addEventListener('click', () => { host().openHelp(); closePop(); });
+  }
   placePop(el, anchor);
 }
 function openSettings(anchor) {
