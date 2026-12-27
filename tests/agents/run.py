@@ -239,7 +239,16 @@ def steps(folder):
                 yield "got", part["tool_use_id"], text, bool(part.get("is_error"))
 
 
-def check_design(engine, work, folder, case, check, options):
+def check_design(*arguments):
+    """check_copy, deleting the copy: a waveform can be gigabytes."""
+    work, folder = arguments[1:3]
+    try:
+        return check_copy(*arguments)
+    finally:
+        shutil.rmtree(work / "checks" / folder.name, ignore_errors=True)
+
+
+def check_copy(engine, work, folder, case, check, options):
     """Tests and builds the agent's final design again, in a copy, with the
     options of the agent's last build that change the hardware."""
     copy = work / "checks" / folder.name

@@ -98,6 +98,9 @@ pub async fn run_tool_with(
     );
     let mut child = cmd.spawn().map_err(RunError::Spawn)?;
     let pid = child.id();
+    // macOS and Linux: ends the tool if the engine is killed.
+    #[cfg(unix)]
+    let _watcher = pid.and_then(watch_engine);
     // Windows: the tool and every process it starts are in a job, which
     // Stop ends (and which ends with the engine).
     #[cfg(windows)]
@@ -289,6 +292,30 @@ impl Drop for RunTemp {
     }
 }
 
+/// Starts a small shell that ends a tool and the processes it started when
+/// the engine ends, however it ends: it waits on a pipe that only the
+/// engine holds, so the system closes it even when the engine is killed,
+/// as hosts do. Without it, an endless simulation whose engine was killed
+/// ran on with no time limit and filled the disk (found 2026-12-27).
+/// Dropped when the tool's run ends, which stops the shell first.
+#[cfg(unix)]
+fn watch_engine(tool: u32) -> Option<tokio::process::Child> {
+    Command::new("/bin/sh")
+        .args([
+            "-c",
+            "read -r _; kill -s KILL -- \"-$0\"",
+            &tool.to_string(),
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .kill_on_drop(true)
+        .spawn()
+        .inspect_err(|e| log::warn!("Can't watch over tool {tool}: {e}"))
+        .ok()
+}
+
 /// How long a stopped tool gets to exit before it is killed.
 const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 
@@ -388,6 +415,31 @@ mod tests {
     use std::time::{Duration, Instant};
 
     #[cfg(unix)]
+    /// The watcher ends a tool when the engine is gone (its end of the pipe
+    /// closes), and leaves it alone when its run ended.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_tool_ends_when_the_engine_is_gone() {
+        for engine_gone in [true, false] {
+            let mut tool = Command::new("/bin/sh")
+                .args(["-c", "sleep 60; true"])
+                .process_group(0)
+                .kill_on_drop(true)
+                .spawn()
+                .unwrap();
+            let mut watcher = watch_engine(tool.id().unwrap()).unwrap();
+            if engine_gone {
+                drop(watcher.stdin.take());
+            } else {
+                drop(watcher);
+            }
+            let wait = std::time::Duration::from_secs(if engine_gone { 20 } else { 1 });
+            let ended = tokio::time::timeout(wait, tool.wait()).await.is_ok();
+            assert_eq!(ended, engine_gone);
+            signal_tree(tool.id(), Signal::Kill);
+        }
+    }
+
     #[tokio::test]
     async fn captures_output_and_status() {
         let tmp = tempfile::tempdir().unwrap();
