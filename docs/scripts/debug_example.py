@@ -1,5 +1,7 @@
 """Debug a design on the board from a script, with Logix Engine.
 
+Sample code, not an API of Logix Engine: copy it and make it your own.
+
 It builds the design with its debug file, programs the board, reads the
 watched nets a few times, optionally pulses a one-bit driven net, and always
 closes the session. For example, with a design for the iCESugar v1.5 whose

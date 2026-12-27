@@ -1,6 +1,9 @@
-"""A small Logix Engine client for scripts: Python's standard library only.
+"""Sample code, not an API of Logix Engine: a small client for scripts, with
+Python's standard library only.
 
-Copy this file next to your script. It starts Logix Engine, does the MCP
+Logix Engine's only API is its tool API, over MCP. This sample shows one way to
+use it and may change at any time: copy it next to your script and make it your
+own. It starts Logix Engine, does the MCP
 handshake and calls its tools, one at a time:
 
     from logix_engine import Engine, EngineError

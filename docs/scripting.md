@@ -2,10 +2,12 @@
 
 A script, a test bench in CI or a tool of your own can use Logix Engine the way Logix IDE and AI agents do: it starts the engine and calls its tools over MCP. This page gives two small Python samples to start from. They use Python's standard library only.
 
-- **[logix_engine.py](https://github.com/openlogix/logix-engine/blob/main/docs/scripts/logix_engine.py)**, a small client: it starts the engine, does the MCP handshake and calls tools, one at a time.
+**The samples aren't an API of Logix Engine.** Its only API is its [tool API](tool-api.md), over MCP, which a script in any language can use. The samples just show one way to do it, may change at any time and come with no promise to stay compatible. Copy them next to your script and make them your own.
+
+- **[logix_engine.py](https://github.com/openlogix/logix-engine/blob/main/docs/scripts/logix_engine.py)**, a sample client: it starts the engine, does the MCP handshake and calls tools, one at a time.
 - **[debug_example.py](https://github.com/openlogix/logix-engine/blob/main/docs/scripts/debug_example.py)**, a script on that client that debugs a design on the board: it builds the design with its debug file, programs the board, reads the watched nets a few times and closes the session.
 
-They're samples, not a library: copy them next to your script and change them as you need. They aren't published as a package and have no version of their own. What stays stable is the engine's interface, its [tool API](tool-api.md) and [command line](command-line.md), which the client follows. For a full MCP client, with every part of the protocol, use the MCP Python SDK (the `mcp` package) or another language's.
+What stays stable is the engine's interface: its [tool API](tool-api.md) and [command line](command-line.md). For a full MCP client, with every part of the protocol, use the MCP Python SDK (the `mcp` package) or another language's.
 
 ## What you need
 
@@ -13,7 +15,7 @@ They're samples, not a library: copy them next to your script and change them as
 - **Logix Engine,** from the release marked [Latest](https://github.com/openlogix/logix-engine/releases/latest), as its release text says.
 - **An engine folder of the script's own,** where the engine keeps its FPGA tools, such as `~/.logix/scripts/engine-data`. Don't share another program's: each host has its own ([Command line](command-line.md#where-the-engine-goes)). The first call that needs the tools downloads them, which takes a few minutes.
 
-## The client
+## The sample client
 
 ```python
 from logix_engine import Engine, EngineError
