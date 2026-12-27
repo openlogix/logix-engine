@@ -5,6 +5,7 @@
 // so boxing it would only add noise.
 #![allow(clippy::result_large_err)]
 
+pub mod artifacts;
 pub mod board;
 pub mod board_pins;
 pub mod build;

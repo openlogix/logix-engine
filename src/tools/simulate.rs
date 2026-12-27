@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::build::check_build_folder;
 use super::lint::check_sources;
 use super::{Call, EngineTool};
+use crate::artifacts::OperationTool;
 use crate::errors::{Category, Diagnostic, Severity, ToolError};
 use crate::progress::Phases;
 use crate::sim::testbench::{self, Ending, RunOptions, build_stem};
@@ -267,6 +268,8 @@ async fn simulate_and_show(
     let phases = Phases::new(call.progress.clone(), needed.len() + 2);
     let (bin, package) = toolchain(state, &needed, &phases, call).await?;
     let lib = SimLibrary::for_board(&sources.board, &package);
+    let recorder = testbench::recorder(OperationTool::Simulate, sources, &build_folder, &tb, call);
+    let failed = |e: &ToolError| recorder.failed(e, call);
     let r = testbench::compile_and_run(
         "simulation",
         sources,
@@ -284,7 +287,9 @@ async fn simulate_and_show(
         &phases,
         call,
     )
-    .await?;
+    .await
+    .inspect_err(failed)?;
+    let summary = r.summary();
 
     let Some(waveform_file) = r.waveform_file else {
         let mut err = ToolError::new(
@@ -304,6 +309,7 @@ async fn simulate_and_show(
             tool: None,
             time_ns: None,
         });
+        failed(&err);
         return Err(err);
     };
     let vcd = build_folder.join(&waveform_file);
@@ -311,7 +317,8 @@ async fn simulate_and_show(
     // Open Logix's waveform viewer: its page, with the waveform in it.
     let stem = build_stem(&tb);
     let page_file = crate::wave::page_name(&stem);
-    let (text, truncated) = crate::wave::read_waveform(&vcd, crate::wave::MAX_WAVEFORM_BYTES)?;
+    let (text, truncated) =
+        crate::wave::read_waveform(&vcd, crate::wave::MAX_WAVEFORM_BYTES).inspect_err(failed)?;
     // The view: the request's, else <testbench>.view in the build folder.
     let view_path = view_file
         .clone()
@@ -333,7 +340,8 @@ async fn simulate_and_show(
     }
     .page_data();
     let page = build_folder.join(&page_file);
-    crate::wave::write_page(&page, &data)?;
+    crate::wave::write_page(&page, &data).inspect_err(failed)?;
+    recorder.end(summary.0, summary.1, call);
     // For open_waveform on this waveform later: where its testbench is.
     crate::wave::write_testbench_note(
         &vcd,

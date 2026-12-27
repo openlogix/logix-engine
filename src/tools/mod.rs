@@ -15,6 +15,7 @@ pub mod edit_wizards_file;
 pub mod find_name_uses;
 pub mod find_wizard_code;
 pub mod format;
+pub mod get_artifacts;
 pub mod get_board_pins;
 pub mod get_catalog;
 pub mod get_engine_info;
@@ -185,9 +186,10 @@ pub fn definition<T: EngineTool>() -> Tool {
 /// download_packages and check_updates get the packages themselves (they
 /// may use the network even with automatic download off). A test checks
 /// that no tool naming a board is here.
-const NO_PACKAGES: [&str; 18] = [
+const NO_PACKAGES: [&str; 19] = [
     find_name_uses::FindNameUses::NAME,
     get_engine_info::GetEngineInfo::NAME,
+    get_artifacts::GetArtifacts::NAME,
     clean_build::CleanBuild::NAME,
     clean_logs::CleanLogs::NAME,
     close_viewers::CloseViewers::NAME,
@@ -231,6 +233,7 @@ pub fn all_definitions() -> Vec<Tool> {
         definition::<diagram::Diagram>(),
         definition::<close_viewers::CloseViewers>(),
         definition::<build::Build>(),
+        definition::<get_artifacts::GetArtifacts>(),
         definition::<clean_build::CleanBuild>(),
         definition::<clean_logs::CleanLogs>(),
         definition::<list_devices::ListDevices>(),
@@ -342,6 +345,7 @@ pub async fn call(
     use find_name_uses::FindNameUses;
     use find_wizard_code::FindWizardCode;
     use format::Format;
+    use get_artifacts::GetArtifacts;
     use get_board_pins::GetBoardPins;
     use get_catalog::GetCatalog;
     use get_engine_info::GetEngineInfo;
@@ -474,6 +478,13 @@ pub async fn call(
             display,
             with_commands(
                 parse_input::<OpenWaveform>(arguments).and_then(|i| open_waveform::run(state, i)),
+                call,
+            ),
+        ),
+        GetArtifacts::NAME => to_call_result(
+            display,
+            with_commands(
+                parse_input::<GetArtifacts>(arguments).and_then(|i| get_artifacts::run(state, i)),
                 call,
             ),
         ),

@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::artifacts::{OperationInputs, Recorder};
 use crate::catalog::{Toolchain, VariantChoice};
 use crate::errors::{ActionCode, Category, Diagnostic, ToolError};
 use crate::state::EngineState;
@@ -44,9 +45,11 @@ const DEBUGGER_V: &str = include_str!("hdl/logix_debugger.v");
 /// itself).
 const DESIGN_FILE: &str = "design_debug.il";
 /// The folder in the build folder for the generated sources.
-const GEN_FOLDER: &str = "debug_src";
+pub const GEN_FOLDER: &str = "debug_src";
 /// The generated top module, and the debugger's UART ports.
-const TOP: &str = "logix_debug_top";
+pub const TOP: &str = "logix_debug_top";
+/// The pre-pass's log, in GEN_FOLDER.
+pub const PREPASS_LOG: &str = "prepass.log";
 const TX_PORT: &str = "logix_debug_tx";
 const RX_PORT: &str = "logix_debug_rx";
 
@@ -184,6 +187,7 @@ pub async fn run(
     state: &EngineState,
     request: engine_build::BuildInput,
     debug_file: String,
+    recorder: &engine_build::BuildRecorder,
     call: &Call,
 ) -> Result<engine_build::BuildOutput, ToolError> {
     let input = DebugBuildInput {
@@ -257,6 +261,20 @@ pub async fn run(
     let gen_dir = out.join(GEN_FOLDER);
     std::fs::create_dir_all(&gen_dir)
         .map_err(|e| ToolError::engine(format!("Can't create {}: {e}", gen_dir.display())))?;
+
+    // When a step before the engine's build fails, the last build's outputs
+    // go, as when that build fails: they aren't this design's.
+    let stale = StaleOutputs(Some(&out));
+    let inputs = OperationInputs {
+        top_module: Some(input.top_module.clone()),
+        constraint_file: Some(input.constraint_file.clone()),
+        debug_file: Some(input.debug_file.clone()),
+        defines: input.defines.clone(),
+        ..OperationInputs::new(&board, &src, &input.source_files)
+    };
+    recorder
+        .get_or_init(|| Recorder::build(&out, inputs))
+        .begin();
 
     // 1. The pre-pass.
     let pin_ports = pin_ports(&config, &pins, &input.constraint_file)?;
@@ -385,7 +403,9 @@ pub async fn run(
     let constraint_name = format!("debug.{}", toolchain.constraint_extension());
     write(&gen_dir.join(&constraint_name), &constraints)?;
 
-    // 3. The engine's build of the generated files.
+    // 3. The engine's build of the generated files, which handles the last
+    // build's outputs itself.
+    stale.keep();
     let inner = engine_build::BuildInput {
         board: input.board.clone(),
         board_variant: input.board_variant.clone(),
@@ -412,7 +432,7 @@ pub async fn run(
         warnings_as_errors: false,
         clocks: input.clocks.clone(),
     };
-    let mut build = match Box::pin(engine_build::run(state, inner, call)).await {
+    let mut build = match Box::pin(engine_build::run_recorded(state, inner, recorder, call)).await {
         Ok(build) => build,
         Err(err) => {
             let Some(short) = out_of_room(&err) else {
@@ -466,6 +486,25 @@ pub async fn run(
         debugger,
     });
     Ok(build)
+}
+
+/// Deletes the last build's outputs when dropped, unless told to keep them.
+struct StaleOutputs<'a>(Option<&'a Path>);
+
+impl StaleOutputs<'_> {
+    fn keep(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for StaleOutputs<'_> {
+    fn drop(&mut self) {
+        if let Some(folder) = self.0
+            && let Err(e) = crate::build::delete_outputs(folder)
+        {
+            log::warn!("{}", e.message);
+        }
+    }
 }
 
 /// What a path to a package pin starts with: pin.18 is the pin the
@@ -1265,7 +1304,7 @@ async fn prepass(
     );
     let mut args: Vec<OsString> = vec![
         "-l".into(),
-        gen_dir.join("prepass.log").into(),
+        gen_dir.join(PREPASS_LOG).into(),
         "-p".into(),
         script.into(),
         "-DSYNTHESIZE".into(),

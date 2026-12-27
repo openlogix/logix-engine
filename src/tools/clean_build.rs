@@ -19,7 +19,8 @@ impl EngineTool for CleanBuild {
         folder, such as /home/user/proj/_build, it deletes it. Given a folder of build folders, \
         such as /home/user/proj/builds with one build folder per board, it deletes each build \
         folder directly inside it, then the folder itself if nothing else is left. It only \
-        deletes folders the build tool made, so other files are never removed. A folder that doesn't exist is fine.";
+        deletes folders the build tool made, so other files are never removed. To list a build folder's files instead, call \
+        get_artifacts. A folder that doesn't exist is fine.";
     const READ_ONLY: bool = false;
     type Input = CleanBuildInput;
     type Output = CleanBuildOutput;

@@ -8,12 +8,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use logix_engine::artifacts::{OperationStatus, OperationTool};
 use logix_engine::errors::Category;
 use logix_engine::packages::PackageManager;
 use logix_engine::packages::{manifest, remote_config};
 use logix_engine::progress::{NoProgress, Phases, ProgressSink};
 use logix_engine::state::{self, EngineState};
-use logix_engine::tools::{Call, build, clean_build};
+use logix_engine::tools::{Call, build, clean_build, get_artifacts};
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
@@ -1308,6 +1309,351 @@ async fn a_deleted_build_folder_is_built_again_with_the_same_result() {
         std::fs::read(folder.join("build-record.json")).unwrap(),
         record
     );
+}
+
+/// What get_artifacts gives for a build folder: each operation, with its
+/// files' names.
+fn artifacts(state: &EngineState, folder: &Path) -> Vec<(get_artifacts::Operation, Vec<String>)> {
+    let out = get_artifacts::run(
+        state,
+        serde_json::from_value(json!({"build_folder": folder})).unwrap(),
+    )
+    .unwrap();
+    out.operations
+        .into_iter()
+        .map(|op| {
+            let names = op.files.iter().map(|f| {
+                let path = Path::new(&f.path);
+                assert!(path.is_file() && f.size_bytes > 0, "{f:?}");
+                assert!(!f.description.is_empty() && !f.format.is_empty() && !f.made_by.is_empty());
+                assert!(f.modified_at.as_ref().unwrap().ends_with('Z'));
+                let name = path.strip_prefix(folder).unwrap();
+                name.to_string_lossy().replace('\\', "/")
+            });
+            let names = names.collect();
+            (op, names)
+        })
+        .collect()
+}
+
+/// The only operation of a build folder.
+fn artifact(state: &EngineState, folder: &Path) -> (get_artifacts::Operation, Vec<String>) {
+    let mut all = artifacts(state, folder);
+    assert_eq!(all.len(), 1);
+    all.remove(0)
+}
+
+const HARDWARE: [&str; 7] = [
+    "synth.log",
+    "pnr.log",
+    "hardware.pnr",
+    "hardware.names.json",
+    "hardware.json",
+    "hardware.asc",
+    "hardware.bin",
+];
+
+#[tokio::test]
+async fn get_artifacts_lists_the_last_builds_files() {
+    let state = engine().await;
+    let (_tmp, src) = project();
+    let folder = src.join("_build");
+
+    // Nothing ran yet: with no folder, then with files that aren't the
+    // engine's.
+    let none = |folder: &Path| {
+        get_artifacts::run(
+            &state,
+            serde_json::from_value(json!({"build_folder": folder})).unwrap(),
+        )
+        .unwrap_err()
+    };
+    assert_eq!(none(&folder).category, Category::Request);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("main_tb.vcd"), "x").unwrap();
+    assert!(
+        none(&folder)
+            .message
+            .starts_with("No artifacts are recorded in ")
+    );
+
+    build_it(&state, &src, json!({"defines": {"A": "1"}}))
+        .await
+        .unwrap();
+    let (op, names) = artifact(&state, &folder);
+    assert_eq!(names, HARDWARE);
+    assert_eq!(
+        (op.tool, op.status),
+        (OperationTool::Build, OperationStatus::Succeeded)
+    );
+    assert!(op.message.is_none() && op.finished_at.is_some() && op.engine_version.is_some());
+    let i = &op.inputs;
+    assert_eq!(i.board.as_deref(), Some("alhambra-ii"));
+    assert!(i.board_variant.is_some() && i.fpga_part_number.is_some());
+    assert_eq!(i.top_module.as_deref(), Some("main"));
+    assert_eq!(i.source_folder, src.to_string_lossy());
+    assert_eq!(i.source_files, ["main.v"]);
+    assert_eq!(i.constraint_file.as_deref(), Some("pinout.pcf"));
+    assert_eq!(i.defines["A"], "1");
+    let tools = |op: &get_artifacts::Operation| -> Vec<String> {
+        op.commands.iter().map(|c| c.tool.clone()).collect()
+    };
+    assert_eq!(tools(&op), ["yosys", "nextpnr-ice40", "icepack"]);
+    assert!(op.commands[0].package.is_some());
+    // The logs are full, though nothing asked for verbose tools.
+    let log = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    assert!(log("synth.log").contains("SB_DFF"));
+    assert!(log("pnr.log").contains("Critical path report"));
+
+    // Up to date: the build that made the files, with its commands.
+    let same = json!({"defines": {"A": "1"}});
+    assert!(build_it(&state, &src, same).await.unwrap().up_to_date);
+    let (again, names) = artifact(&state, &folder);
+    assert_eq!(names, HARDWARE);
+    assert_eq!(
+        (&again.started_at, &again.finished_at, &again.commands),
+        (&op.started_at, &op.finished_at, &op.commands)
+    );
+
+    // A check that fails, up to date too: still a whole build.
+    let strict =
+        json!({"defines": {"A": "1"}, "check_clocks": true, "clocks": {"CLK": {"mhz": 5000}}});
+    let err = build_it(&state, &src, strict).await.unwrap_err();
+    assert!(err.data.unwrap()["hint"].is_string());
+    let (op, names) = artifact(&state, &folder);
+    assert_eq!(names, HARDWARE);
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert_eq!(op.message.as_ref(), Some(&err.message));
+    assert_eq!(tools(&op).len(), 3);
+
+    // A request that's wrong changes nothing.
+    build_it(&state, &src, json!({"top_module": "a b"}))
+        .await
+        .unwrap_err();
+    assert_eq!(artifact(&state, &folder).0.message, op.message);
+
+    // Place and route fails: no bitstream, and nothing of the last build's.
+    let pins = std::fs::read_to_string(src.join("pinout.pcf")).unwrap();
+    std::fs::write(
+        src.join("pinout.pcf"),
+        "set_io LED0 45\nset_io LED1 999\nset_io CLK 49\n",
+    )
+    .unwrap();
+    let err = build_it(&state, &src, json!({})).await.unwrap_err();
+    assert!(err.data.unwrap()["hint"].is_string());
+    let (op, names) = artifact(&state, &folder);
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert_eq!(tools(&op), ["yosys", "nextpnr-ice40"]);
+    assert_eq!(
+        names,
+        [
+            "synth.log",
+            "pnr.log",
+            "hardware.names.json",
+            "hardware.json"
+        ]
+    );
+
+    // Synthesis fails: only its log.
+    std::fs::write(src.join("pinout.pcf"), pins).unwrap();
+    std::fs::write(src.join("main.v"), "module main(input CLK;\nendmodule\n").unwrap();
+    build_it(&state, &src, json!({})).await.unwrap_err();
+    let (op, names) = artifact(&state, &folder);
+    assert_eq!(names, ["synth.log"]);
+    assert_eq!(op.status, OperationStatus::Failed);
+
+    // Cancelled.
+    let cancelled = call();
+    cancelled.cancel.cancel();
+    build::run(&state, request(&src, json!({})), &cancelled)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        artifact(&state, &folder).0.status,
+        OperationStatus::Cancelled
+    );
+
+    // The engine's own path rules.
+    assert_eq!(none(&src).category, Category::Request);
+}
+
+#[tokio::test]
+async fn get_artifacts_of_a_debug_build() {
+    let state = engine().await;
+    let (_tmp, src) = project();
+    let folder = src.join("_build");
+    let main = std::fs::read_to_string(src.join("main.v")).unwrap();
+    std::fs::write(
+        src.join("debug.toml"),
+        "clock = \"CLK\"\nuplink = { kind = \"uart\", resource = \"uart\", baud = 115200 }\n\n[[watch]]\nnet = \"main.cnt\"\n",
+    )
+    .unwrap();
+    let debug = json!({"debug_file": "debug.toml"});
+
+    build_it(&state, &src, debug.clone()).await.unwrap();
+    let (first, names) = artifact(&state, &folder);
+    let mut expected = HARDWARE.to_vec();
+    expected.extend(["debug_map.json", "debug_src/prepass.log"]);
+    assert_eq!(names, expected);
+    assert_eq!(first.status, OperationStatus::Succeeded);
+    // The user's design, not the generated files.
+    assert_eq!(first.inputs.top_module.as_deref(), Some("main"));
+    assert_eq!(first.inputs.source_folder, src.to_string_lossy());
+    assert_eq!(first.inputs.debug_file.as_deref(), Some("debug.toml"));
+
+    // Up to date: the first build's commands.
+    assert!(
+        build_it(&state, &src, debug.clone())
+            .await
+            .unwrap()
+            .up_to_date
+    );
+    let (again, _) = artifact(&state, &folder);
+    assert_eq!(
+        (&again.started_at, &again.commands),
+        (&first.started_at, &first.commands)
+    );
+    assert!(!again.commands.is_empty());
+
+    // A build without the debugger leaves the debugger's files in the
+    // folder, but they aren't its own.
+    build_it(&state, &src, json!({})).await.unwrap();
+    assert!(folder.join("debug_map.json").exists());
+    assert_eq!(artifact(&state, &folder).1, HARDWARE);
+
+    // A debug build that fails before synthesis: only that step's log, and
+    // no bitstream of the last build.
+    std::fs::write(src.join("main.v"), "module main(input CLK;\nendmodule\n").unwrap();
+    build_it(&state, &src, debug.clone()).await.unwrap_err();
+    let (op, names) = artifact(&state, &folder);
+    assert_eq!(names, ["debug_src/prepass.log"]);
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert!(!folder.join("hardware.bin").exists());
+
+    // And it builds again.
+    std::fs::write(src.join("main.v"), main).unwrap();
+    build_it(&state, &src, debug).await.unwrap();
+    assert_eq!(artifact(&state, &folder).1, expected);
+}
+
+#[tokio::test]
+async fn get_artifacts_of_simulations_tests_and_diagrams() {
+    use logix_engine::tools::{diagram, simulate, test};
+    let state = engine().await;
+    // The layouts run in the engine's program, not in this test's.
+    logix_engine::diagram::layout::set_worker_program(env!("CARGO_BIN_EXE_logix-engine").into());
+    let (_tmp, src) = project();
+    let folder = src.join("_build");
+    std::fs::create_dir_all(src.join("tb")).unwrap();
+    let bench = |end: &str| {
+        let text = format!(
+            "module main_tb;\n  reg CLK = 0;\n  wire LED0, LED1;\n  main m(.CLK(CLK), .LED0(LED0), .LED1(LED1));\n  always #5 CLK = ~CLK;\n  initial begin\n    $dumpvars(0, main_tb);\n    #100 {end}\n    $finish;\n  end\nendmodule\n"
+        );
+        std::fs::write(src.join("tb/main_tb.v"), text).unwrap();
+    };
+    let common = json!({
+        "board": "alhambra-ii", "source_folder": src, "source_files": ["main.v"],
+        "build_folder": folder,
+    });
+    let with = |extra: Value| {
+        let mut v = common.clone();
+        for (k, val) in extra.as_object().unwrap() {
+            v[k] = val.clone();
+        }
+        v
+    };
+    let run_simulate = async || {
+        let v =
+            with(json!({"testbench_file": "tb/main_tb.v", "open": false, "max_sim_time_ns": 9999}));
+        simulate::run(&state, serde_json::from_value(v).unwrap(), &call()).await
+    };
+    let run_test = async || {
+        let v = with(json!({"testbench_files": ["tb/main_tb.v"]}));
+        test::run(&state, serde_json::from_value(v).unwrap(), &call()).await
+    };
+    let run_diagram = async |top: &str| {
+        let v = with(json!({"top_module": top, "open": false}));
+        diagram::run(&state, serde_json::from_value(v).unwrap(), &call()).await
+    };
+
+    bench("");
+    run_simulate().await.unwrap();
+    let (op, names) = artifact(&state, &folder);
+    assert_eq!(
+        (op.tool, op.status),
+        (OperationTool::Simulate, OperationStatus::Succeeded)
+    );
+    assert_eq!(op.inputs.testbench_file.as_deref(), Some("tb/main_tb.v"));
+    let simulated = [
+        "tb/main_tb.vcd",
+        "tb/main_tb.html",
+        "tb/main_tb.out",
+        "tb/main_tb.timescale.v",
+        "tb/main_tb.limit.v",
+    ];
+    assert_eq!(names, simulated);
+    let tools: Vec<_> = op.commands.iter().map(|c| c.tool.as_str()).collect();
+    assert_eq!(tools, ["iverilog", "vvp"]);
+
+    // A test of the same testbench replaces its files, but not the page,
+    // which shows the simulation's waveform.
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    bench("$error(\"bad\");");
+    assert!(!run_test().await.unwrap().passed);
+    let (op, names) = artifact(&state, &folder);
+    assert_eq!(
+        (op.tool, op.status),
+        (OperationTool::Test, OperationStatus::Failed)
+    );
+    assert_eq!(
+        op.message.as_deref(),
+        Some("tb/main_tb.v reported 1 failure.")
+    );
+    assert_eq!(
+        names,
+        ["tb/main_tb.vcd", "tb/main_tb.out", "tb/main_tb.timescale.v"]
+    );
+
+    // A testbench that doesn't compile: no waveform.
+    std::fs::write(src.join("tb/main_tb.v"), "module main_tb(\nendmodule\n").unwrap();
+    let err = run_simulate().await.unwrap_err();
+    let (op, names) = artifact(&state, &folder);
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert_eq!(op.message, Some(err.message));
+    assert_eq!(names, ["tb/main_tb.timescale.v", "tb/main_tb.limit.v"]);
+
+    // Diagrams of two modules: each keeps its page, and the newest has the
+    // diagram folder. The newest operation comes first.
+    std::fs::write(
+        src.join("main.v"),
+        "module sub(input a, output b);\n  assign b = ~a;\nendmodule\nmodule main(input CLK, output LED0, output LED1);\n  sub s(.a(CLK), .b(LED0));\n  assign LED1 = 0;\nendmodule\n",
+    )
+    .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    run_diagram("main").await.unwrap();
+    run_diagram("sub").await.unwrap();
+    let all = artifacts(&state, &folder);
+    assert_eq!(all.len(), 3);
+    assert_eq!(all[0].0.inputs.top_module.as_deref(), Some("sub"));
+    assert_eq!(
+        all[0].1,
+        [
+            "diagram-sub.html",
+            "diagram/diagram.json",
+            "diagram/netlist.json",
+            "diagram/sub.svg"
+        ]
+    );
+    assert_eq!(all[1].1, ["diagram-main.html"]);
+    assert_eq!(all[2].0.tool, OperationTool::Simulate);
+
+    // And clean_build deletes it all, the records too.
+    clean_build::run(
+        &state,
+        serde_json::from_value(json!({"folder": folder})).unwrap(),
+    )
+    .unwrap();
+    assert!(!folder.exists());
 }
 
 #[tokio::test]

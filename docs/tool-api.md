@@ -192,7 +192,7 @@ On success, a tool returns its output object as structured content. On failure, 
 | `details` | multiline text | Troubleshooting details, such as tool output |
 | `diagnostics` | list of diagnostics | Problems with file and line, mainly for design errors. See diagnostic fields in Table 4 |
 | `action` | action | Optional suggested action, with an enum code from Table 5 and a text description |
-| `data` | object | Optional extra data, such as candidate devices, or `commands`, the programs a failed call ran, as in Commands |
+| `data` | object | Optional extra data, such as candidate devices, or `commands`, the programs a failed call ran, as in Commands. A failed build's error may have a `hint`, a sentence for AI agents that points to `get_artifacts` |
 
 **Table 4.** Diagnostic fields
 
@@ -293,7 +293,7 @@ Every operation that can take more than a second or two reports progress by phas
 
 **Which releases.** The Logix Engine reads which release of each package to use from its remote config, the version folder `remote-config/logix-engine/<NNN>/` in its repo (`NNN` is the config version this engine reads, `003` today), from GitHub: `assign.jsonc` says which engine releases are on which channel, and the engine reads its channel's config file there, such as `prod-channel.jsonc` or `dev-channel.jsonc` (`prod-channel.jsonc` when its channel has none of its own). Its channel is `prod` when `assign.jsonc` lists this release under it, and `dev` otherwise; a locally built engine is always on `dev`. It reads the folder when a host calls `check_updates` (with `cached_config_ok`, only when its copy is more than 24 hours old), and before an operation only when it has no config to use yet, such as at a first start, and keeps a copy in the engine folder, which it uses offline. **Only `check_updates` switches releases:** when the config names a newer release, `check_updates` downloads it, the engine uses it from the next call, and the old one is deleted. Other tools never move to another release, so a host's results stay consistent between its calls; they only download or repair a package of the release in use. So a newer catalog or set of tools reaches an engine without a new engine release, when its host or AI agent calls `check_updates` (at start, as the server instructions ask, and on the user's request). A config that can't be read leaves the one in use; with none to use yet (a first start offline), a tool that needs packages returns a setup error. Two diagnostic settings change this on one computer only: `LOGIX_ENGINE_CHANNEL` picks the channel, and `LOGIX_ENGINE_DEV_REMOTE_CONFIG` names another version folder to read instead, a URL or a local folder, such as a pull request's version (see [Command line](command-line.md)).
 
-Before running, every tool that uses packages checks that all of them are downloaded and intact, not only the ones it needs itself, so no call finds one package without the others (`get_catalog`'s families name files in logix-core, for example). The tools that use none, such as `get_engine_info`, the serial and debug session tools and `clean_build`, skip it. It downloads missing packages and repairs broken ones itself. A package is broken when its receipt is missing or doesn't match the release the remote config names (its URL, platform and SHA-256), or when one of its tools fails to start. Download progress is sent as the operation's progress notifications, and cancelling the operation cancels the download. Two Logix Engine instances never download the same package at the same time.
+Before running, every tool that uses packages checks that all of them are downloaded and intact, not only the ones it needs itself, so no call finds one package without the others (`get_catalog`'s families name files in logix-core, for example). The tools that use none, such as `get_engine_info`, the serial and debug session tools, `get_artifacts` and `clean_build`, skip it. It downloads missing packages and repairs broken ones itself. A package is broken when its receipt is missing or doesn't match the release the remote config names (its URL, platform and SHA-256), or when one of its tools fails to start. Download progress is sent as the operation's progress notifications, and cancelling the operation cancels the download. Two Logix Engine instances never download the same package at the same time.
 
 The `--no-auto-download` command-line argument, described in [Command line](command-line.md), turns this off for offline or managed setups. A missing or broken package is then a setup error with `download_packages`, and so is a download that fails, such as when there's no network. To download, the host calls the check_updates tool, which works whether automatic download is on or off.
 
@@ -1924,9 +1924,118 @@ Output:
 }
 ```
 
+## get_artifacts tool
+
+Lists the files that `build`, `simulate`, `test` and `diagram` left in a build folder, and says what each one holds, its format, the program that made it and when. It's for AI agents and scripts that want to look deeper than the tools' results: why a build failed, why a design doesn't fit, is too slow or loses logic, or what a signal did in a simulation. The engine only points to the files and never reads them for the caller, who is free to read, search and parse them.
+
+It needs only the build folder, so it also works on what another program ran there. It's read-only and runs nothing.
+
+- **One entry per operation,** the newest first: the last `build`, the last `simulate` or `test` of each testbench (both make the same files, so the later one counts), and the last `diagram` of each starting module. Each has how it ended, what it worked on, the commands it ran and its files.
+- **They may show different versions of the design,** such as a waveform from before the last change: compare the times. The tool doesn't check whether the sources changed since. `inputs` names them, so the caller can.
+- **A failed operation** has the files of the steps that ran, such as only `synth.log` after a syntax error, and the last one may be incomplete. A build that made no bitstream never lists one. An operation that failed before it changed any file, such as one with a wrong request, isn't recorded.
+- **An up-to-date build** keeps the times and commands of the build that made its files.
+- **A debug build** (`debug_file`) also lists the debug map and the log of the step that connects the debugger.
+- **Left out:** the engine's own records (`.logix-build`, `.logix-artifacts/`, `build-record.json` and `<waveform>.testbench.json`), and files that other programs or people put in the folder.
+- **Folders from an older engine,** before 2026-12-27, have no records: an operation is listed once it runs again.
+
+The logs are complete whether or not the call was verbose. Logs, netlists and waveforms can be large, so search them rather than reading them whole.
+
+**Table 82.** get_artifacts tool inputs
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `build_folder` | build folder path | Yes | The build folder of the operations |
+
+The output has one field, `operations`, a list of operations.
+
+**Table 83.** Operation fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tool` | text | The tool that ran: `build`, `simulate`, `test` or `diagram` |
+| `status` | text | `succeeded` (and a testbench passed), `failed` (also a testbench that didn't pass, or a build that failed `check_clocks` or `warnings_as_errors`), `cancelled`, or `unfinished` (it's still running, or the engine stopped in the middle of it) |
+| `message` | text | Why it failed. Omitted when it succeeded |
+| `started_at`, `finished_at` | text | When it ran, in UTC |
+| `engine_version` | text | The Logix Engine that ran it |
+| `inputs` | object | What it worked on (Table 84) |
+| `commands` | list | The programs it ran, in order, each with its `tool`, its `package` with the version, and the `shell` line that runs it again (see Commands) |
+| `files` | list | Its files (Table 85), the most useful first |
+
+**Table 84.** Operation input fields. Each is omitted when the operation has none.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `board`, `board_variant` | board ID, object | The board, and the variant used |
+| `fpga_family`, `fpga_part_number` | text | The board's FPGA |
+| `top_module` | text | The design's top module, or the module a diagram starts at |
+| `source_folder` | absolute path | The source folder |
+| `source_files` | list of relative paths | The design files, without the files they include |
+| `testbench_file`, `constraint_file`, `debug_file` | relative path | The testbench of `simulate` and `test`, and a build's constraint file and debug file |
+| `defines` | map of text | The request's macro definitions |
+
+**Table 85.** Artifact fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `path` | absolute path | The file |
+| `description` | text | What it holds and what it's good for |
+| `format` | text | Its format, in words |
+| `made_by` | text | The program that wrote it, such as `nextpnr`, or `Logix Engine` |
+| `modified_at` | text | When it was last written, in UTC |
+| `size_bytes` | number | Its size |
+
+**Errors:** request errors when the folder breaks the path rules or has no recorded operations.
+
+**Example**
+
+Input:
+
+```json
+{ "build_folder": "/home/user/proj/_build" }
+```
+
+Output (`commands` and `files` shortened):
+
+```json
+{
+  "operations": [
+    {
+      "tool": "build",
+      "status": "succeeded",
+      "started_at": "2026-12-27T18:04:01Z",
+      "finished_at": "2026-12-27T18:04:05Z",
+      "engine_version": "2026.12.27",
+      "inputs": {
+        "board": "icesugar-1-5",
+        "board_variant": { "connection": "usb", "memory": "flash" },
+        "fpga_family": "ice40",
+        "fpga_part_number": "ICE40UP5K-SG48",
+        "top_module": "main",
+        "source_folder": "/home/user/proj",
+        "source_files": ["main.v"],
+        "constraint_file": "pinout.pcf"
+      },
+      "commands": [
+        { "tool": "yosys", "package": "logix-core 2026.12.27 (oss-cad-suite)", "shell": "cd /home/user/proj && env -i …" }
+      ],
+      "files": [
+        {
+          "path": "/home/user/proj/_build/pnr.log",
+          "description": "The full log of place and route: how the pins and clocks were assigned, how much of the FPGA the design uses and, near the end, each clock's highest speed and its slowest (critical) path. Complete whether or not the build was verbose.",
+          "format": "Text, nextpnr's log",
+          "made_by": "nextpnr",
+          "modified_at": "2026-12-27T18:04:04Z",
+          "size_bytes": 22796
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## clean_build tool
 
-Deletes build folders. It is given a folder and deletes only build folders, which the Logix Engine marks with a `.logix-build` file when it first builds in them:
+Deletes build folders (`get_artifacts` lists the files in one). It is given a folder and deletes only build folders, which the Logix Engine marks with a `.logix-build` file when it first builds in them:
 
 - **A build folder,** such as `/home/user/proj/_build`: the tool deletes it with everything in it.
 - **A folder of build folders,** such as `/home/user/proj/builds` with one build folder per board or board variant: the tool deletes each build folder directly inside it, then deletes the folder itself if nothing else is left in it.

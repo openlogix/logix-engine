@@ -9,6 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Call, EngineTool};
+use crate::artifacts::{OperationInputs, OperationStatus, Recorder};
 use crate::board;
 use crate::build::clocks::ClockTarget;
 use crate::build::summary::{self, ClockCheck};
@@ -34,7 +35,9 @@ impl EngineTool for Build {
         join the build's in diagnostics, without repeats, and never stop the build. \
         clocks_summary gives the speed each clock can reach and, when known, the speed it has; \
         set check_clocks to true to fail the build when a clock is too slow, and \
-        warnings_as_errors to fail it on any warning. After a \
+        warnings_as_errors to fail it on any warning. To find out why a build failed, or why \
+        a design doesn't fit, is too slow or loses logic, call get_artifacts, which names \
+        the build's full logs and reports. After a \
         successful build, program_board programs the bitstream into the board.";
     const READ_ONLY: bool = false;
     const OPEN_WORLD: bool = true;
@@ -397,13 +400,56 @@ pub fn check(input: BuildInput) -> Result<BuildRequest, ToolError> {
     })
 }
 
+/// The record of a build: a debug build sets it, or else its inner build.
+pub type BuildRecorder = OnceLock<Recorder>;
+
 pub async fn run(
     state: &EngineState,
     input: BuildInput,
     call: &Call,
 ) -> Result<BuildOutput, ToolError> {
+    let recorder = BuildRecorder::new();
+    let result = run_recorded(state, input, &recorder, call).await;
+    if let Some(recorder) = recorder.get() {
+        // A build that ended, with a check that failed or not, has taken the
+        // call's commands into its result.
+        let (up_to_date, commands) = match &result {
+            Ok(out) => (out.up_to_date, Some(out.commands.clone())),
+            Err(e) => {
+                let data = |key: &str| e.data.as_ref().and_then(|d| d.get(key));
+                let build = data("build").and_then(|b| b.get("up_to_date"));
+                let commands = build
+                    .and(data("commands"))
+                    .and_then(|c| serde_json::from_value(c.clone()).ok());
+                (build == Some(&true.into()), commands)
+            }
+        };
+        let (status, message) = match &result {
+            Ok(_) => (OperationStatus::Succeeded, None),
+            Err(e) => (OperationStatus::Failed, Some(e.message.clone())),
+        };
+        match (commands, &result) {
+            _ if up_to_date => recorder.up_to_date(status, message),
+            (Some(commands), _) => {
+                recorder.end_with(status, message, commands.iter().map(Into::into).collect());
+            }
+            (None, Err(e)) => recorder.failed(e, call),
+            (None, Ok(_)) => recorder.end(status, message, call),
+        }
+    }
+    result
+}
+
+/// A build, or a debug build's build of its generated files, whose
+/// `recorder` is already set.
+pub async fn run_recorded(
+    state: &EngineState,
+    input: BuildInput,
+    recorder: &BuildRecorder,
+    call: &Call,
+) -> Result<BuildOutput, ToolError> {
     if input.debug_file.is_some() {
-        return debug_run(state, input, call).await;
+        return debug_run(state, input, recorder, call).await;
     }
     let lint_request = input.lint.then(|| super::lint::LintInput {
         board: input.board.clone(),
@@ -423,6 +469,19 @@ pub async fn run(
     let warnings_as_errors = input.warnings_as_errors;
     let request = check(input)?;
     let build_folder = request.build_folder.clone();
+    let recorder = recorder.get_or_init(|| {
+        let inputs = OperationInputs {
+            top_module: Some(request.top_module.clone()),
+            constraint_file: Some(request.constraint_file.clone()),
+            defines: request.defines.clone(),
+            ..OperationInputs::new(
+                &request.board,
+                &request.source_folder,
+                &request.source_files,
+            )
+        };
+        Recorder::build(&build_folder, inputs)
+    });
     let board_clocks = board_clock_pins(&request);
     let checked = super::checked_files(
         &request.source_folder,
@@ -451,7 +510,10 @@ pub async fn run(
         }
     };
     let call = build_call.as_ref().unwrap_or(call);
-    let r = match super::with_checked(build::build(state, request, call).await, &checked) {
+    let r = match super::with_checked(
+        build::build(state, request, &|| recorder.begin(), call).await,
+        &checked,
+    ) {
         Ok(r) => r,
         Err(mut e) => {
             if e.category != crate::errors::Category::Cancelled {
@@ -568,6 +630,7 @@ fn checks_failed(mut out: BuildOutput, warnings: usize) -> ToolError {
     });
     let mut data = serde_json::Map::new();
     data.insert("checked_files".into(), serde_json::json!(out.checked_files));
+    data.insert("hint".into(), serde_json::json!(build::LOGS_HINT));
     // The error has its own list of commands.
     let commands = std::mem::take(&mut out.commands);
     data.insert("commands".into(), serde_json::json!(commands));
@@ -582,6 +645,7 @@ fn checks_failed(mut out: BuildOutput, warnings: usize) -> ToolError {
 async fn debug_run(
     state: &EngineState,
     mut input: BuildInput,
+    recorder: &BuildRecorder,
     call: &Call,
 ) -> Result<BuildOutput, ToolError> {
     let debug_file = input.debug_file.take().unwrap_or_default();
@@ -617,7 +681,7 @@ async fn debug_run(
         after = Some(call.with_progress(Arc::new(Stage::new(call.progress.clone(), stage.end()))));
     }
     let call = after.as_ref().unwrap_or(call);
-    match crate::debug::build::run(state, input, debug_file, call).await {
+    match crate::debug::build::run(state, input, debug_file, recorder, call).await {
         Ok(mut r) => {
             r.diagnostics = merge_diagnostics(linted, std::mem::take(&mut r.diagnostics));
             if check_clocks {

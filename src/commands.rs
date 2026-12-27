@@ -274,6 +274,21 @@ impl CommandLog {
         self.0.lock().unwrap().push(record);
     }
 
+    /// How many commands ran so far.
+    pub fn len(&self) -> usize {
+        self.0.lock().unwrap().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The commands after the first `skip`, for an operation's record.
+    pub fn since(&self, skip: usize) -> Vec<crate::artifacts::OperationCommand> {
+        let log = self.0.lock().unwrap();
+        log.iter().skip(skip).map(Into::into).collect()
+    }
+
     /// The commands so far, leaving the log empty.
     pub fn take(&self) -> Vec<CommandRecord> {
         std::mem::take(&mut *self.0.lock().unwrap())

@@ -8027,7 +8027,7 @@
   },
   {
     "name": "build",
-    "description": "Builds an FPGA design into a bitstream: synthesizes the Verilog or SystemVerilog sources, places and routes them on the board's FPGA using the constraint file, which maps top-level ports to pins (.pcf for iCE40, .lpf for ECP5, .cst for Gowin, .xdc for Xilinx), and packs the bitstream into the build folder. Give the source files explicitly; the engine doesn't search for them, though `include files are found next to the including file or in the source folder. A build with no changes since the last one returns at once with up_to_date set. The first build may download the toolchain package first, which takes a few minutes. Design problems come back as a design error with diagnostics at file and line. Set lint to true to check the design with lint first, as an editor's Verify does: its problems join the build's in diagnostics, without repeats, and never stop the build. clocks_summary gives the speed each clock can reach and, when known, the speed it has; set check_clocks to true to fail the build when a clock is too slow, and warnings_as_errors to fail it on any warning. After a successful build, program_board programs the bitstream into the board.",
+    "description": "Builds an FPGA design into a bitstream: synthesizes the Verilog or SystemVerilog sources, places and routes them on the board's FPGA using the constraint file, which maps top-level ports to pins (.pcf for iCE40, .lpf for ECP5, .cst for Gowin, .xdc for Xilinx), and packs the bitstream into the build folder. Give the source files explicitly; the engine doesn't search for them, though `include files are found next to the including file or in the source folder. A build with no changes since the last one returns at once with up_to_date set. The first build may download the toolchain package first, which takes a few minutes. Design problems come back as a design error with diagnostics at file and line. Set lint to true to check the design with lint first, as an editor's Verify does: its problems join the build's in diagnostics, without repeats, and never stop the build. clocks_summary gives the speed each clock can reach and, when known, the speed it has; set check_clocks to true to fail the build when a clock is too slow, and warnings_as_errors to fail it on any warning. To find out why a build failed, or why a design doesn't fit, is too slow or loses logic, call get_artifacts, which names the build's full logs and reports. After a successful build, program_board programs the bitstream into the board.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "BuildInput",
@@ -8966,8 +8966,376 @@
     }
   },
   {
+    "name": "get_artifacts",
+    "description": "Lists the files that build, simulate, test and diagram left in a build folder, and says what each one holds, its format, the program that made it and when: such as the full logs of synthesis and place and route, the timing and resource report, netlists, the bitstream, waveforms and diagrams. For each operation's last run it also gives how it ended, what it worked on and the commands it ran. Use it to find out why a build failed, why a design doesn't fit, is too slow or loses logic, or what a signal did in a simulation, then read, search or parse the files yourself. It needs only the build folder, runs nothing and changes nothing. The files show the design as it was when the operation ran: after changing the sources, run it again. clean_build deletes the files.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "GetArtifactsInput",
+      "description": "Whose files to list.",
+      "type": "object",
+      "properties": {
+        "build_folder": {
+          "description": "The build folder of the operations, as an absolute path. One of its\nlast two folder names must contain \"build\".",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "build_folder"
+      ]
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "GetArtifactsOutput",
+      "description": "The operations that ran in the build folder, with their files.",
+      "type": "object",
+      "properties": {
+        "operations": {
+          "description": "The last build, the last simulate or test of each testbench, and the\nlast diagram of each starting module, the newest first. They may be\nof different versions of the design: compare their times.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Operation"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operations"
+      ],
+      "$defs": {
+        "Operation": {
+          "description": "The last run of an operation.",
+          "type": "object",
+          "properties": {
+            "tool": {
+              "description": "The tool that ran.",
+              "$ref": "#/$defs/OperationTool"
+            },
+            "status": {
+              "$ref": "#/$defs/OperationStatus"
+            },
+            "message": {
+              "description": "Why it failed, in words.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "started_at": {
+              "description": "When it started, in UTC, such as 2026-12-27T18:04:05Z. A build that\nfound nothing to do keeps the times and commands of the build that\nmade its files; they're omitted when an older engine made them.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "finished_at": {
+              "description": "When it ended, in UTC. Omitted when it's unfinished.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "engine_version": {
+              "description": "The version of Logix Engine that ran it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "inputs": {
+              "description": "What it worked on.",
+              "$ref": "#/$defs/OperationInputs"
+            },
+            "commands": {
+              "description": "The programs it ran, in order, with their versions.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OperationCommand"
+              }
+            },
+            "files": {
+              "description": "The files it left, the most useful first. The engine's own records\naren't listed, nor are files that other programs or people put in the\nfolder.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Artifact"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "status",
+            "inputs",
+            "commands",
+            "files"
+          ]
+        },
+        "OperationTool": {
+          "description": "The tool that made the files.",
+          "type": "string",
+          "enum": [
+            "build",
+            "simulate",
+            "test",
+            "diagram"
+          ]
+        },
+        "OperationStatus": {
+          "description": "How an operation ended.",
+          "oneOf": [
+            {
+              "description": "It did its job, and a testbench passed.",
+              "type": "string",
+              "const": "succeeded"
+            },
+            {
+              "description": "It failed, a testbench didn't pass, or a build didn't pass its checks\n(check_clocks, warnings_as_errors): message says why. The files are\nthose of the steps that ran, and the last one may be incomplete.",
+              "type": "string",
+              "const": "failed"
+            },
+            {
+              "description": "The host cancelled it, so files may be missing or incomplete.",
+              "type": "string",
+              "const": "cancelled"
+            },
+            {
+              "description": "It's still running, or the engine stopped in the middle of it, so\nfiles may be missing or incomplete.",
+              "type": "string",
+              "const": "unfinished"
+            }
+          ]
+        },
+        "OperationInputs": {
+          "description": "What an operation worked on, as its request gave it.",
+          "type": "object",
+          "properties": {
+            "board": {
+              "description": "The board's ID.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "board_variant": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Selector"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "fpga_family": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Family"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "fpga_part_number": {
+              "description": "The FPGA's part number.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "top_module": {
+              "description": "The design's top module, or the module a diagram starts at.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "source_folder": {
+              "description": "The source folder, as an absolute path.",
+              "type": "string"
+            },
+            "source_files": {
+              "description": "The design files, relative to the source folder, without the files\nthey include.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "testbench_file": {
+              "description": "The testbench of simulate and test, relative to the source folder.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "constraint_file": {
+              "description": "A build's constraint file, relative to the source folder.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "debug_file": {
+              "description": "The debug file of a build with the debugger, relative to the source\nfolder.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "defines": {
+              "description": "The request's macro definitions.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "source_folder",
+            "source_files"
+          ]
+        },
+        "Selector": {
+          "description": "Which of a board's variants: a value of each standard dimension. In a\nboard definition it says where the variant sits; in requests\n(board_variant) it picks the variant with these values.",
+          "type": "object",
+          "properties": {
+            "connection": {
+              "description": "How the computer reaches the board: usb, bootloader, ft2232h,\nft232h, cmsis-dap, usb-blaster or unspecified (see the dimensions).",
+              "type": "string"
+            },
+            "memory": {
+              "description": "Where the design goes: flash (kept at power-off) or ram (lost at\npower-off).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "connection",
+            "memory"
+          ]
+        },
+        "Family": {
+          "description": "FPGA families: the names on the chips and their datasheets. Each\nfamily's FPGAs are in the catalog's `fpgas/<family>.json`.",
+          "oneOf": [
+            {
+              "description": "Lattice iCE40.",
+              "type": "string",
+              "const": "ice40"
+            },
+            {
+              "description": "Lattice ECP5.",
+              "type": "string",
+              "const": "ecp5"
+            },
+            {
+              "description": "Gowin GW1N (LittleBee).",
+              "type": "string",
+              "const": "gw1n"
+            },
+            {
+              "description": "Gowin GW2A (Arora).",
+              "type": "string",
+              "const": "gw2a"
+            },
+            {
+              "description": "Gowin GW5A (Arora V).",
+              "type": "string",
+              "const": "gw5a"
+            },
+            {
+              "description": "AMD/Xilinx Artix-7.",
+              "type": "string",
+              "const": "artix7"
+            },
+            {
+              "description": "AMD/Xilinx Spartan-7.",
+              "type": "string",
+              "const": "spartan7"
+            },
+            {
+              "description": "AMD/Xilinx Zynq-7000.",
+              "type": "string",
+              "const": "zynq7000"
+            }
+          ]
+        },
+        "OperationCommand": {
+          "description": "A program an operation ran.",
+          "type": "object",
+          "properties": {
+            "tool": {
+              "description": "The program's name, such as yosys.",
+              "type": "string"
+            },
+            "package": {
+              "description": "The package it came from, with its version, such as\n\"logix-core 2026.12.27 (oss-cad-suite)\".",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shell": {
+              "description": "The shell command line that runs it again the same way.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "shell"
+          ]
+        },
+        "Artifact": {
+          "description": "One file an operation made.",
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "The file, as an absolute path.",
+              "type": "string"
+            },
+            "description": {
+              "description": "What the file holds and what it's good for.",
+              "type": "string"
+            },
+            "format": {
+              "description": "The file's format, in words, such as \"JSON, yosys's netlist format\".",
+              "type": "string"
+            },
+            "made_by": {
+              "description": "The program that wrote it, such as nextpnr, or Logix Engine.",
+              "type": "string"
+            },
+            "modified_at": {
+              "description": "When it was last written, in UTC, such as 2026-12-27T18:04:05Z.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "size_bytes": {
+              "description": "The file's size. Search a large file rather than reading it whole.",
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "description",
+            "format",
+            "made_by",
+            "size_bytes"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "clean_build",
-    "description": "Deletes build folders. Given a build folder, such as /home/user/proj/_build, it deletes it. Given a folder of build folders, such as /home/user/proj/builds with one build folder per board, it deletes each build folder directly inside it, then the folder itself if nothing else is left. It only deletes folders the build tool made, so other files are never removed. A folder that doesn't exist is fine.",
+    "description": "Deletes build folders. Given a build folder, such as /home/user/proj/_build, it deletes it. Given a folder of build folders, such as /home/user/proj/builds with one build folder per board, it deletes each build folder directly inside it, then the folder itself if nothing else is left. It only deletes folders the build tool made, so other files are never removed. To list a build folder's files instead, call get_artifacts. A folder that doesn't exist is fine.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "CleanBuildInput",

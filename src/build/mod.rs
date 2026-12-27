@@ -63,6 +63,12 @@ pub const OUTPUTS: &[&str] = &[
     crate::programmers::DFU_FILE,
 ];
 
+/// The data.hint of a failed build's error.
+pub const LOGS_HINT: &str = "If the diagnostics don't explain the problem, call \
+    get_artifacts with the same build_folder: it names the build's full logs and reports.";
+/// The marker file's text.
+pub const MARKER_TEXT: &str = "Logix Engine build folder. clean_build may delete it.\n";
+
 /// The bitstream's file name in the build folder.
 pub fn bitstream_name(arch: Toolchain) -> &'static str {
     match arch {
@@ -486,7 +492,7 @@ fn io_error(what: &str, e: impl std::fmt::Display) -> ToolError {
 
 /// Deletes the previous build's outputs, so a failed build leaves no stale
 /// bitstream. Only the engine's own files.
-fn delete_outputs(build_folder: &Path) -> Result<(), ToolError> {
+pub fn delete_outputs(build_folder: &Path) -> Result<(), ToolError> {
     for name in OUTPUTS {
         let p = build_folder.join(name);
         if p.is_file() {
@@ -602,9 +608,11 @@ fn design_error(step_error: ToolError, errors: Vec<Diagnostic>) -> ToolError {
 }
 
 /// Runs a build, or returns the previous result when nothing changed.
+/// `begin` is called when it starts to replace the last build's files.
 pub async fn build(
     state: &EngineState,
     req: BuildRequest,
+    begin: &(dyn Fn() + Send + Sync),
     call: &Call,
 ) -> Result<BuildResult, ToolError> {
     let includes = find_includes(&req.source_folder, &req.source_files)?;
@@ -672,12 +680,16 @@ pub async fn build(
 
     let out = &req.build_folder;
     fs::create_dir_all(out).map_err(|e| io_error("create the build folder", e))?;
-    fs::write(
-        out.join(MARKER),
-        "Logix Engine build folder. clean_build may delete it.\n",
-    )
-    .map_err(|e| io_error("write in the build folder", e))?;
+    fs::write(out.join(MARKER), MARKER_TEXT)
+        .map_err(|e| io_error("write in the build folder", e))?;
+    begin();
     delete_outputs(out)?;
+
+    // How an AI agent finds the logs, when a step failed.
+    let with_hint = |e: ToolError| match e.category {
+        Category::Cancelled => e,
+        _ => e.with_data("hint", LOGS_HINT),
+    };
 
     let src_text = req.source_folder.to_string_lossy().to_string();
     let mut warnings = Vec::new();
@@ -722,7 +734,7 @@ pub async fn build(
     };
     let parsed = parse::parse_yosys(&synth_out, &src_text);
     warnings.extend(parsed.warnings);
-    synth.map_err(|e| design_error(e, parsed.errors))?;
+    synth.map_err(|e| with_hint(design_error(e, parsed.errors)))?;
 
     // Place and route.
     phases.start("Placing and routing");
@@ -739,7 +751,12 @@ pub async fn build(
     };
     let parsed = parse::parse_nextpnr(&pnr_out, &req.constraint_file);
     warnings.extend(parsed.warnings);
-    pnr.map_err(|e| explain_dsp(design_error(e, parsed.errors), fpga.toolchain()))?;
+    pnr.map_err(|e| {
+        with_hint(explain_dsp(
+            design_error(e, parsed.errors),
+            fpga.toolchain(),
+        ))
+    })?;
 
     // Bitstream.
     phases.start("Packing bitstream");
@@ -752,7 +769,8 @@ pub async fn build(
             out,
             call,
         )
-        .await?;
+        .await
+        .map_err(with_hint)?;
     }
     say_bitstream(fpga.toolchain(), out, call);
 

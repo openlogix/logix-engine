@@ -374,6 +374,7 @@ fn source_place(
 pub async fn diagram(
     state: &EngineState,
     req: DiagramRequest,
+    begin: &(dyn Fn() + Send + Sync),
     call: &Call,
 ) -> Result<DiagramResult, ToolError> {
     let needed = state
@@ -384,6 +385,7 @@ pub async fn diagram(
     let (bin, package_dir) = toolchain(state, &needed, &phases, call).await?;
     let elk = state.packages.component_dir(ELKJS)?.join(ELK_BUNDLE);
     let cache = state.engine_folder_resolved.join(LAYOUT_CACHE);
+    begin();
     diagram_with(&bin, &package_dir, &elk, Some(&cache), &req, call, &phases).await
 }
 

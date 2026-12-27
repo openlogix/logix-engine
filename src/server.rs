@@ -65,7 +65,14 @@ const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and progr
     numbers of your own: display_percent is \"0%\" only when none is used and \"100%\" only \
     when all are used, and anything else is rounded up. Set build's check_clocks to have it \
     fail when a clock of the design is slower than it needs to be, and clocks to give a \
-    clock its target speed when the engine doesn't know it. On Windows and Linux, a \
+    clock its target speed when the engine doesn't know it. To find out why a build failed, \
+    why a design doesn't fit, is too slow or loses logic, or what a signal did in a \
+    simulation, call get_artifacts with the build folder: it lists the files builds, \
+    simulations, tests and diagrams left there, such as full logs, reports, netlists and \
+    waveforms, with what each holds, its format and when it was made. Read and parse those \
+    files freely, but lint, simulate, build and program with these tools rather than by \
+    running yosys, nextpnr or other FPGA tools yourself, and tell the user when something you \
+    need is missing. On Windows and Linux, a \
     board whose list_devices driver isn't ready needs it first: ask the user before calling \
     install_driver. On Windows it installs WinUSB (Windows then asks whether Logix Engine \
     may make changes, and other connected devices with the same USB IDs get it too); on \

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::build::check_build_folder;
 use super::lint::check_sources;
 use super::{Call, EngineTool};
+use crate::artifacts::OperationTool;
 use crate::errors::{Diagnostic, ToolError};
 use crate::progress::Phases;
 use crate::sim::testbench::{self, Ending, RunOptions, TestbenchRun};
@@ -267,6 +268,7 @@ async fn run_testbenches(
 
     let mut results = Vec::new();
     for tb in &sources.testbench_files {
+        let recorder = testbench::recorder(OperationTool::Test, sources, build_folder, tb, call);
         let r = testbench::compile_and_run(
             "test",
             sources,
@@ -279,7 +281,9 @@ async fn run_testbenches(
             &phases,
             call,
         )
-        .await?;
+        .await
+        .inspect_err(|e| recorder.failed(e, call))?;
+        r.record(&recorder, call);
         results.push(TestbenchResult::from(r));
     }
     Ok(results)

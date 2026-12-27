@@ -9,6 +9,7 @@ use super::build::{
     check_build_folder, check_defines, check_source_file, check_source_folder, check_top_module,
 };
 use super::{Call, EngineTool};
+use crate::artifacts::{OperationInputs, OperationStatus, Recorder};
 use crate::diagram::{self, DiagramRequest};
 use crate::errors::{Diagnostic, ToolError};
 use crate::state::EngineState;
@@ -232,7 +233,18 @@ pub async fn run(
     let build_folder = req.build_folder.clone();
     let source_folder = req.source_folder.clone();
     let checked = super::checked_files(&req.source_folder, &req.source_files, &[]);
-    let r = super::with_checked(diagram::diagram(state, req, call).await, &checked)?;
+    let inputs = OperationInputs {
+        top_module: Some(top.clone()),
+        defines: req.defines.clone(),
+        ..OperationInputs::new(&req.board, &req.source_folder, &req.source_files)
+    };
+    let recorder = Recorder::diagram(&build_folder, inputs);
+    let r = diagram::diagram(state, req, &|| recorder.begin(), call).await;
+    match &r {
+        Ok(_) => recorder.end(OperationStatus::Succeeded, None, call),
+        Err(e) => recorder.failed(e, call),
+    }
+    let r = super::with_checked(r, &checked)?;
     let viewer_problem = open.then(|| {
         let name = crate::viewer::app_name(&state.packages, crate::viewer::DIAGRAM);
         let project = source_folder

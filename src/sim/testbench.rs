@@ -17,6 +17,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{SimLibrary, Sources, dedup, parse};
+use crate::artifacts::{OperationInputs, OperationStatus, OperationTool, Recorder};
 use crate::build::{MARKER, run_logged, run_watched, tool_failed};
 use crate::errors::{Category, Diagnostic, Severity, ToolError};
 use crate::text::to_multiline_text;
@@ -93,6 +94,57 @@ pub struct TestbenchRun {
     /// How many failures the testbench reported. Diagnostics list the first
     /// MAX_FAILURES_LISTED.
     pub failure_count: u64,
+}
+
+impl TestbenchRun {
+    /// How the run ended, for its record.
+    pub fn summary(&self) -> (OperationStatus, Option<String>) {
+        if self.passed {
+            return (OperationStatus::Succeeded, None);
+        }
+        let failures = match self.failure_count {
+            0 => None,
+            1 => Some(format!("{} reported 1 failure.", self.file)),
+            n => Some(format!("{} reported {n} failures.", self.file)),
+        };
+        let texts: Vec<String> = failures
+            .into_iter()
+            .chain(self.ending.text(&self.file))
+            .collect();
+        let message = if texts.is_empty() {
+            format!("{} failed.", self.file)
+        } else {
+            texts.join(" ")
+        };
+        (OperationStatus::Failed, Some(message))
+    }
+
+    pub fn record(&self, recorder: &Recorder, call: &Call) {
+        let (status, message) = self.summary();
+        recorder.end(status, message, call);
+    }
+}
+
+/// The record of a testbench's run, which begins now.
+pub fn recorder(
+    tool: OperationTool,
+    sources: &Sources,
+    build_folder: &Path,
+    testbench: &str,
+    call: &Call,
+) -> Recorder {
+    let inputs = OperationInputs {
+        testbench_file: Some(testbench.to_string()),
+        defines: sources.defines.clone(),
+        ..OperationInputs::new(
+            &sources.board,
+            &sources.source_folder,
+            &sources.source_files,
+        )
+    };
+    let recorder = Recorder::testbench(build_folder, tool, inputs, call);
+    recorder.begin();
+    recorder
 }
 
 /// The most lines of a testbench's output a result includes: the first and
@@ -242,11 +294,7 @@ fn compile_error(run: &crate::runner::ToolRun, errors: Vec<Diagnostic>) -> ToolE
 pub fn prepare_build_folder(build_folder: &Path, stem: &str) -> Result<PathBuf, ToolError> {
     let io = |e: std::io::Error| ToolError::setup(format!("Can't write in the build folder: {e}"));
     fs::create_dir_all(build_folder).map_err(io)?;
-    fs::write(
-        build_folder.join(MARKER),
-        "Logix Engine build folder. clean_build may delete it.\n",
-    )
-    .map_err(io)?;
+    fs::write(build_folder.join(MARKER), crate::build::MARKER_TEXT).map_err(io)?;
     let base = build_folder.join(stem);
     if let Some(parent) = base.parent() {
         fs::create_dir_all(parent).map_err(io)?;
