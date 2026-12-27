@@ -823,7 +823,7 @@ Output:
 
 Synthesizes the design, places and routes it, and generates the bitstream in the build folder. A build with no changes since the last one returns quickly with `up_to_date` set.
 
-Each FPGA family is built by its toolchain's open source flow: yosys for synthesis, nextpnr for place and route, then the toolchain's bitstream tools (`ice40`: nextpnr-ice40 and icepack; `ecp5`: nextpnr-ecp5 and ecppack; `gowin`, for GW1N, GW2A and GW5A: nextpnr-himbaechel and gowin_pack; `openxc7`, for Artix-7, Spartan-7 and Zynq-7000: nextpnr-xilinx and the openXC7 tools). The exact commands are returned in `commands`.
+Each FPGA family is built by its toolchain's open source flow: yosys for synthesis, nextpnr for place and route, then the toolchain's bitstream tools (`ice40`: nextpnr-ice40 and icepack; `ecp5`: nextpnr-ecp5 and ecppack; `gowin`, for GW1N, GW2A and GW5A: nextpnr-himbaechel and gowin_pack; `openxc7`, for Artix-7, Spartan-7 and Zynq-7000: nextpnr-xilinx and the openXC7 tools). ECP5 and Xilinx bitstreams are compressed, which the FPGAs unpack by themselves, for faster uploads and starts from flash. The exact commands are returned in `commands`.
 
 The constraint file must be in the family's format and have its extension (any case): `.pcf` for iCE40, `.lpf` for ECP5, `.cst` for Gowin, `.xdc` for Xilinx 7-series (`get_catalog` `families` gives each family's). Any other extension is a request error, since a misnamed file would otherwise build wrongly or fail with a puzzling parse error.
 

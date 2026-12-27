@@ -814,7 +814,20 @@ async fn builds_a_xilinx_design() {
     );
     assert_eq!(out.bitstream, "hardware.bit");
     let bit = std::fs::read(src.join("_build/hardware.bit")).unwrap();
-    assert!(bit.len() > 100_000, "{}", bit.len());
+    // Compressed: a small design's is about 0.3 MB, not the FPGA's 2.2 MB.
+    // Tools from before 2026-12-25 (the prod channel's, until its next
+    // promotion) can't, and write the whole one.
+    assert!(
+        out.commands[3]
+            .args
+            .ends_with(&["--compress".into(), "--undefok=compress".into()])
+    );
+    let whole = 2_192_000..2_193_000;
+    assert!(
+        (100_000..500_000).contains(&bit.len()) || whole.contains(&bit.len()),
+        "{}",
+        bit.len()
+    );
     assert!(!out.resources.is_empty(), "{:?}", out.resources);
     assert_eq!(out.clocks_summary.len(), 1, "{:?}", out.clocks_summary);
     // The design's clock signal, as for the other families (openXC7

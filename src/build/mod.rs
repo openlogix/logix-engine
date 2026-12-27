@@ -259,6 +259,13 @@ pub fn pack_commands(
                         "hardware.frames".into(),
                         "--output_file".into(),
                         "hardware.bit".into(),
+                        // Equal frames once: most are empty, so the file is
+                        // several times smaller, and uploads and starts from
+                        // flash are faster (an Arty A7-35T: 35 s and 6 s
+                        // became 8 s and 1 s). Tools from before 2026-12-25
+                        // don't have the flag, and ignore it with --undefok.
+                        "--compress".into(),
+                        "--undefok=compress".into(),
                     ],
                 ),
             ]
