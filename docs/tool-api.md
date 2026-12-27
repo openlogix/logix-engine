@@ -1317,8 +1317,8 @@ It takes `board`, `board_variant` and `custom_boards_folder`, as for `build`.
 | Field | Type | Description |
 | --- | --- | --- |
 | `groups` | list of objects | The pins in groups, in the order to offer them: clocks, LEDs, buttons and the like, the serial port, the PMODs and headers, then USB, the flash memory and the FPGA's other pins. Each has its `title`, `layout` (`list`: one a line; `grid`: as the connector is on the board; `flow`: many alike), `pins` (each with `pin` and `text`, such as `LED 0`, or a connector's position), `grid` (rows of cells, each `null` for a gap or with `text` and, unless it's a ground or supply, `pin`) and `note` (what to do before using it, such as removing jumpers). A pin wired to several things is in each one's group |
-| `pins` | list of objects | Every pin of the FPGA once, in natural order, with `pin`, `places` (what it's wired to, the main one first, such as `Switch 0` and `PMOD 4, pin 10`), `io_standard` (the board's; for a pin its data doesn't describe, that of the pins of the same bank, when they agree), `clock_mhz` (the board clock's speed), `warning` (such as `The board's flash memory uses this pin.`) and `clock_pin` (Xilinx only: whether a clock can enter there) |
-| `settings` | object | What the board's pin file can say about a port besides its pin: `settings` (their names, below), and the values to offer: `io_standards` (`value`, `text` such as `3.3 V`, `plain`: whether it's just a voltage, and the `drive_ma` strengths it has), `pulls`, `slew_rates`, `open_drains`, `global_clocks` and `bank_voltages` (`value` and `text`; empty where the format has none), with `default_pull`, `default_drive_ma` and `default_slew_rate` (what leaving them unset means, where known) |
+| `pins` | list of objects | Every pin of the FPGA once, in natural order, with `pin`, `places` (what it's wired to, the main one first, such as `Switch 0` and `PMOD 4, pin 10`), `io_standard` (the board's; for a pin its data doesn't describe, that of the pins of the same bank, when they agree), `clock_mhz` (the board clock's speed), `warning` (such as `The board's flash memory uses this pin.`), `clock_pin` (Xilinx only: whether a clock can enter there) and `bank` (the FPGA's I/O bank, whose pins share their supply; not iCE40) |
+| `settings` | object | What the board's pin file can say about a port besides its pin: `settings` (their names, below), and the values to offer: `io_standards` (`value`, `text` such as `3.3 V`, `plain`: whether it's just a voltage, as most designs need; the others, such as `LVDS`, are best shown apart; `only`: `input` or `output` when only such a port can have it; and the `drive_ma` strengths it has), `pulls`, `global_clocks` and `bank_voltages` (`value` and `text`; empty where the format has none), with `default_pull` and `default_drive_ma` (what leaving them unset means, where known); `options`, a port's other settings, and `file_options`, the whole design's (Table 81), each with its `name`, `text` and `about` (for people), `values` (`value` and `text`) and `default` (where known). A host can show the options without knowing them, so new ones need no change in it |
 
 **Errors:** request errors for an unknown board. Setup errors when a package can't be downloaded.
 
@@ -1341,13 +1341,13 @@ It takes `board`, `board_variant` and `custom_boards_folder`, as for `build`.
 | --- | --- | --- |
 | `set_pin` | `port`, `pin` | Puts the port on an FPGA pin, where it is in the file or in a new line after its bus's bits (else at the end). It also sets the I/O standard the board uses there and, for a port that isn't an output, the board clock's speed; a speed set by hand to something else stays. Without `pin`, the port leaves the file with its settings |
 | `set_io_standard` | `port`, `value` | `LVCMOS33`, for example. Not iCE40 |
-| `set_pull` | `port`, `value` | `up`, `down` or `none`. iCE40 has no `down`; iCE40 UltraPlus also has stronger pull-ups than `up` (100 kΩ): `up_10k`, `up_6.8k` and `up_3.3k` (`-pullup_resistor`). `get_board_pins` lists the ones to offer |
+| `set_pull` | `port`, `value` | `up`, `down`, `keeper` (keeps the last value; Gowin and Xilinx) or `none`. iCE40 has no `down`; iCE40 UltraPlus also has stronger pull-ups than `up` (100 kΩ): `up_10k`, `up_6.8k` and `up_3.3k` (`-pullup_resistor`). `get_board_pins` lists the ones to offer |
 | `set_drive` | `port`, `ma` | The drive strength. Not iCE40 |
-| `set_clock` | `port`, `mhz` | The speed of the clock on the port: ECP5 (`FREQUENCY PORT`) and Xilinx (`create_clock`) |
+| `set_clock` | `port`, `mhz` | The speed of the clock on the port, which nextpnr then aims for: iCE40 (`set_frequency`), ECP5 (`FREQUENCY PORT`) and Xilinx (`create_clock`). Not Gowin |
 | `set_global_clock` | `port`, `value` | Gowin's `CLOCK_LOC`, such as `BUFG` |
 | `set_bank_voltage` | `port`, `value` | Gowin's `BANK_VCCIO`, such as `3.3` |
-| `set_slew_rate` | `port`, `value` | `fast` or `slow`: how fast an output changes. Not iCE40 |
-| `set_open_drain` | `port`, `value` | `on` or `off`: with `on`, an output only pulls low, for lines several chips share, such as I2C's. ECP5 and Gowin |
+| `set_option` | `port`, `name`, `value` | One of the port's other settings (Table 81), such as `slew_rate` and `fast` |
+| `set_file_option` | `name`, `value` | One of the whole design's settings (Table 81; ECP5) |
 
 **Table 80.** edit_constraint_file tool outputs
 
@@ -1355,11 +1355,25 @@ It takes `board`, `board_variant` and `custom_boards_folder`, as for `build`.
 | --- | --- | --- |
 | `text` | string | The new text, for the host to write |
 | `changed` | boolean | Whether it differs from the text given |
-| `entries` | list of objects | Every port the file names, in its order: `port`, `in_design` (with `ports`), `line`, `pin`, the settings it has (`io_standard`, `pull`, `drive_ma`, `clock_mhz`, `global_clock`, `bank_voltage`, `slew_rate`, `open_drain`), `settings_text` (for people, such as `3.3 V, pull-up`), `offers` (the settings to offer for it: `io_standard`, `pull`, `drive_ma`, `clock_mhz`, `global_clock`, `bank_voltage`, `slew_rate`, `open_drain`), `unread` (what the file says about it that the tool doesn't read, as written) and `problems` (each with its `level`, `error`, `warning` or `info`, and `text`) |
+| `entries` | list of objects | Every port the file names, in its order: `port`, `in_design` (with `ports`), `line`, `pin`, the settings it has (`io_standard`, `pull`, `drive_ma`, `clock_mhz`, `global_clock`, `bank_voltage`, and `options`, the others by name, such as `{"slew_rate": "fast"}`), `settings_text` (for people, such as `3.3 V, pull-up`), `offers` (the settings to offer for it: `io_standard`, `pull`, `drive_ma`, `clock_mhz`, `global_clock`, `bank_voltage` and the names of `options`, those its direction, pin and I/O standard have a use for), `unread` (what the file says about it that the tool doesn't read, as written) and `problems` (each with its `level`, `error`, `warning` or `info`, and `text`) |
 | `missing` | list of strings | With `ports`, the design's bits without a pin |
-| `other_lines` | list of objects | The lines (`line`, `text`) that aren't one port's pin or setting, such as `SYSCONFIG`, or a property set on several ports at once. Edits keep them |
+| `file_options` | object | The whole design's settings that the file has, by name, such as `{"config_clock_mhz": "38.8"}` |
+| `other_lines` | list of objects | The lines (`line`, `text`) that aren't one port's pin or setting, such as a clock inside the design, or a property set on several ports at once. Edits keep them |
 
-**Errors:** request errors, and nothing is edited: a pin the FPGA doesn't have, a setting the format doesn't have, a value it can't have, or a setting for a port the file doesn't name.
+**Table 81.** The options. Those nextpnr takes but that change nothing in the bitstream, such as ECP5's `DIFFDRIVE` and `DONE_PULL` or Gowin's `SINGLERESISTOR` and `VREF`, aren't options: they stay in the text, in `unread` or `other_lines`.
+
+| `name` | Values | What it does, and where |
+| --- | --- | --- |
+| `slew_rate` | `slow`, `fast` | How fast an output changes. ECP5 (`SLEWRATE`), Gowin (`SLEW_RATE`), Xilinx (`SLEW`) |
+| `open_drain` | `off`, `on` | The output only pulls low. ECP5 (`OPENDRAIN`), Gowin (`OPEN_DRAIN`) |
+| `hysteresis` | ECP5: `off`, `on`; Gowin: `off`, `h2l`, `l2h`, `high` | Keeps a slow or noisy input from switching back and forth (`HYSTERESIS`). Not GW5A |
+| `clamp` | `off`, `on` | Limits the pin's voltage to its bank's supply. ECP5's top and bottom pins (`CLAMP`), Gowin's inputs (`PCI_CLAMP`), but not GW5A's |
+| `pull_strength` | `weak`, `medium`, `strong` | How strong the pull resistors of the pin's whole bank are. GW5A (`PULL_STRENGTH`) |
+| `termination` | ECP5: `off`, `50`, `75`, `150`; Xilinx: `off`, `40`, `50`, `60` | A resistor in ohms that ends an input's wire. ECP5's left and right pins at 1.8, 1.5 or 1.35 V (`TERMINATION`), Xilinx's SSTL inputs (`IN_TERM`) |
+| `diff_resistor` | ECP5: `off`, `100` (ohms); Gowin: `off`, `on` | A resistor between the pins of a differential input. ECP5's left and right pins, Gowin (`DIFFRESISTOR`) |
+| `config_clock_mhz`, `config_voltage`, `master_spi_port`, `slave_spi_port`, `slave_parallel_port`, `background_reconfig`, `transfr`, `done_ex` | As `get_board_pins` lists them | The whole design's, on ECP5 (`SYSCONFIG`): how the FPGA loads its design and which pins it keeps |
+
+**Errors:** request errors, and nothing is edited: a pin the FPGA doesn't have, a setting the format, the pin or its I/O standard doesn't have, a value it can't have, or a setting for a port the file doesn't name.
 
 The file is read as the build's nextpnr reads it, so a line the build ignores, such as `.lpf` keywords in lowercase or a `.cst` port without quotes, isn't shown as a port's: it's in `other_lines`. Of two pins given to one port, `pin` is the one the build uses (the last; on iCE40 the first, since the build fails), and a port of one bit may be named with or without `[0]`, whichever the design has.
 

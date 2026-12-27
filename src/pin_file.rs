@@ -10,6 +10,7 @@
 //! as written. What it can't read as one port's, such as a property set on
 //! several ports at once, is listed (`others`) and never touched.
 
+use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::LazyLock;
 
@@ -18,6 +19,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::Toolchain;
+use crate::pin_options::{PinOption, file_options, option_of, port_options};
 
 /// A setting of a port in a pin file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -38,11 +40,39 @@ pub enum Setting {
     /// Gowin's BANK_VCCIO: the supply voltage of the pin's bank, such as
     /// 3.3.
     BankVoltage,
-    /// How fast an output changes: fast or slow (not iCE40).
+    /// How fast an output changes. This and the next ones are options:
+    /// get_board_pins lists each with its values.
     SlewRate,
     /// Whether an output only pulls low, for lines several chips share,
-    /// such as I2C's: on or off (ECP5 and Gowin).
+    /// such as I2C's.
     OpenDrain,
+    /// Whether an input ignores small changes.
+    Hysteresis,
+    /// Whether the pin's voltage is limited to its bank's supply.
+    Clamp,
+    /// How strong the pull resistors of the pin's bank are.
+    PullStrength,
+    /// The resistor that ends an input's wire.
+    Termination,
+    /// The resistor between a differential input's two pins.
+    DiffResistor,
+    /// How fast the FPGA loads its design, in MHz. This and the next ones
+    /// are the whole design's (ECP5's SYSCONFIG), not a port's.
+    ConfigClockMhz,
+    /// The supply of the pins the FPGA loads its design through.
+    ConfigVoltage,
+    /// Whether the FPGA keeps the pins to its flash after it starts.
+    MasterSpiPort,
+    /// Whether it keeps its SPI programming pins.
+    SlaveSpiPort,
+    /// Whether it keeps its parallel programming pins.
+    SlaveParallelPort,
+    /// Whether its configuration can be accessed while the design runs.
+    BackgroundReconfig,
+    /// Whether the outputs hold their values while it loads a design.
+    Transfr,
+    /// Whether the design waits for the DONE pin.
+    DoneEx,
 }
 
 /// One value of a port, and where it is in the text.
@@ -74,6 +104,13 @@ struct Statement {
 }
 
 impl Statement {
+    /// Whether it only gives a clock's speed.
+    fn only_clock(&self) -> bool {
+        self.pin.is_none()
+            && !self.fields.is_empty()
+            && self.fields.iter().all(|f| f.setting == Setting::ClockMhz)
+    }
+
     /// Whether it says nothing (more).
     fn is_empty(&self) -> bool {
         self.pin.is_none()
@@ -108,8 +145,8 @@ pub struct Placed {
     pub clock_mhz: Option<f64>,
     pub global_clock: Option<String>,
     pub bank_voltage: Option<String>,
-    pub slew_rate: Option<String>,
-    pub open_drain: Option<String>,
+    /// Its other settings (pin_options), by name.
+    pub options: BTreeMap<&'static str, &'static str>,
     pub unread: Vec<String>,
 }
 
@@ -122,6 +159,10 @@ pub struct PinFile {
 }
 
 type Token = Range<usize>;
+
+/// The port of a statement about the whole design (SYSCONFIG): no port has
+/// an empty name.
+const WHOLE_DESIGN: &str = "";
 
 /// The text with its comments blanked, byte for byte, so places stay true.
 fn without_comments(toolchain: Toolchain, text: &str) -> String {
@@ -227,10 +268,10 @@ fn speed_of(period: f64) -> f64 {
         .unwrap_or_else(|| round3(mhz))
 }
 
-/// `fast` or `slow`, for a format's own word.
-fn slew_name(value: &str) -> Option<String> {
-    let v = value.to_ascii_lowercase();
-    matches!(v.as_str(), "fast" | "slow").then_some(v)
+/// An option's setting and value, from its name and value in the file.
+fn read_option(options: &[PinOption], key: &str, value: &str) -> Option<(Setting, String)> {
+    let o = options.iter().find(|o| o.keys.contains(&key))?;
+    Some((o.setting, o.read(value)?.to_string()))
 }
 
 /// A KEY=VALUE word's setting, in a .lpf (its keys in capitals only) or a
@@ -245,21 +286,14 @@ fn assignment(toolchain: Toolchain, code: &str, t: &Token) -> Option<Field> {
     } else {
         s[..eq].to_string()
     };
-    let on_off = |v: &str| {
-        let v = v.to_ascii_lowercase();
-        matches!(v.as_str(), "on" | "off").then_some(v)
-    };
     let (setting, value) = match key.as_str() {
         "IO_TYPE" => (Setting::IoStandard, raw.to_ascii_uppercase()),
         "PULLMODE" => (Setting::Pull, pull_name(raw)?.to_string()),
         "PULL_MODE" if gowin => (Setting::Pull, pull_name(raw)?.to_string()),
         "DRIVE" => (Setting::DriveMa, raw.parse::<u32>().ok()?.to_string()),
         "BANK_VCCIO" if gowin => (Setting::BankVoltage, raw.to_string()),
-        "SLEWRATE" => (Setting::SlewRate, slew_name(raw)?),
-        "SLEW_RATE" if gowin => (Setting::SlewRate, slew_name(raw)?),
-        "OPENDRAIN" => (Setting::OpenDrain, on_off(raw)?),
-        "OPEN_DRAIN" if gowin => (Setting::OpenDrain, on_off(raw)?),
-        _ => return None,
+        key if gowin => read_option(port_options(toolchain), key, &raw.to_ascii_uppercase())?,
+        key => read_option(port_options(toolchain), key, raw)?,
     };
     Some(Field {
         setting,
@@ -278,8 +312,7 @@ fn property(code: &str, key: &Token, value: &Token) -> Option<Field> {
         "IOSTANDARD" => (Setting::IoStandard, raw.to_ascii_uppercase()),
         "PULLTYPE" => (Setting::Pull, pull_name(raw)?.to_string()),
         "DRIVE" => (Setting::DriveMa, raw.parse::<u32>().ok()?.to_string()),
-        "SLEW" => (Setting::SlewRate, slew_name(raw)?),
-        _ => return None,
+        key => read_option(port_options(Toolchain::Openxc7), key, raw)?,
     };
     Some(Field {
         setting,
@@ -337,6 +370,21 @@ pub const PULL_UPS: [(&str, &str, &str); 4] = [
 fn pcf_statement(code: &str, range: Range<usize>) -> Option<Statement> {
     let w = words(code, range.clone());
     let word = |i: usize| w.get(i).map(|t: &Token| &code[t.clone()]);
+    if word(0) == Some("set_frequency") {
+        let mhz: f64 = word(2)?.parse().ok()?;
+        let mut s = setting_statement(
+            word(1)?,
+            range,
+            Setting::ClockMhz,
+            w[2].clone(),
+            mhz.to_string(),
+        );
+        if let Some(rest) = w.get(3) {
+            s.unread
+                .push(code[rest.start..w[w.len() - 1].end].to_string());
+        }
+        return Some(s);
+    }
     if word(0) != Some("set_io") {
         return None;
     }
@@ -499,6 +547,23 @@ fn lpf_statement(code: &str, range: Range<usize>) -> Option<Statement> {
     let word = |i: usize| w.get(i).map(|t: &Token| &code[t.clone()]);
     let name = |i: usize| w.get(i).map(|t: &Token| &code[unquoted(code, t)]);
     match (word(0)?, word(1)?) {
+        ("SYSCONFIG", _) => {
+            let mut s = blank(WHOLE_DESIGN, range);
+            for t in &w[1..] {
+                let (key, value) = code[t.clone()].split_once('=')?;
+                match read_option(file_options(Toolchain::Ecp5), key, value) {
+                    Some((setting, v)) => s.fields.push(Field {
+                        setting,
+                        value: v,
+                        span: t.start + key.len() + 1..t.end,
+                        token: t.clone(),
+                    }),
+                    None => s.unread.push(code[t.clone()].to_string()),
+                }
+            }
+            s.add_at = w.last().map(|t| t.end);
+            Some(s)
+        }
         ("LOCATE", "COMP") if word(3) == Some("SITE") && w.len() == 5 => {
             let mut s = blank(name(2)?, range);
             s.pin = Some((name(4)?.to_string(), unquoted(code, &w[4])));
@@ -510,7 +575,8 @@ fn lpf_statement(code: &str, range: Range<usize>) -> Option<Statement> {
             Some(s)
         }
         // More words, such as PAR_ADJ 10, are ignored.
-        ("FREQUENCY", "PORT") if w.len() >= 5 => {
+        // A port's net has its name, so NET is the same.
+        ("FREQUENCY", "PORT" | "NET") if w.len() >= 5 => {
             let unit = match word(4)?.to_ascii_uppercase().as_str() {
                 "MHZ" => 1.0,
                 "KHZ" => 1e-3,
@@ -637,6 +703,40 @@ impl PinFile {
                 }
             }
         }
+        // A clock's line may name a net inside the design, such as a PLL's
+        // output (.pcf and .lpf): it's a port's only with another line of
+        // the port.
+        let mut other = |s: &Statement, text_of: String| {
+            others.push(OtherLine {
+                line: line_at(text, s.range.start),
+                text: text_of,
+            })
+        };
+        let named: Vec<String> = statements
+            .iter()
+            .filter(|s: &&Statement| !s.only_clock())
+            .map(|s| s.port.clone())
+            .collect();
+        statements.retain(|s| {
+            let mut words = code[s.range.clone()].split_whitespace();
+            let names_net = match toolchain {
+                Toolchain::Ice40 => true,
+                Toolchain::Ecp5 => words.nth(1) == Some("NET"),
+                _ => false,
+            };
+            let port = !(names_net && s.only_clock()) || named.contains(&s.port);
+            if !port {
+                let words = code[s.range.clone()].split_whitespace();
+                other(s, words.collect::<Vec<_>>().join(" "));
+            }
+            port
+        });
+        for s in statements.iter().filter(|s| s.port == WHOLE_DESIGN) {
+            if !s.unread.is_empty() {
+                other(s, format!("SYSCONFIG {}", s.unread.join(" ")));
+            }
+        }
+        others.sort_by_key(|o| o.line);
         PinFile {
             toolchain,
             text: text.to_string(),
@@ -661,7 +761,7 @@ impl PinFile {
     /// Every port the file names, in the order of their first statements.
     pub fn ports(&self) -> Vec<Placed> {
         let mut out: Vec<Placed> = Vec::new();
-        for s in &self.statements {
+        for s in self.statements.iter().filter(|s| s.port != WHOLE_DESIGN) {
             let line = line_at(&self.text, s.range.start);
             let at = match out.iter().position(|p| p.port == s.port) {
                 Some(at) => at,
@@ -692,8 +792,7 @@ impl PinFile {
                     Setting::ClockMhz => p.clock_mhz = f.value.parse().ok(),
                     Setting::GlobalClock => p.global_clock = v,
                     Setting::BankVoltage => p.bank_voltage = v,
-                    Setting::SlewRate => p.slew_rate = v,
-                    Setting::OpenDrain => p.open_drain = v,
+                    _ => p.options.extend(self.option_value(f)),
                 }
             }
             // The strength is only the pull-up's: without one it does
@@ -708,6 +807,27 @@ impl PinFile {
             p.unread.extend(s.unread.iter().cloned());
         }
         out
+    }
+
+    /// An option's name and value.
+    fn option_value(&self, f: &Field) -> Option<(&'static str, &'static str)> {
+        let o = option_of(self.toolchain, f.setting)?;
+        Some((o.name, o.values.iter().find(|v| v.0 == f.value)?.0))
+    }
+
+    /// The whole design's settings, by name.
+    pub fn options(&self) -> BTreeMap<&'static str, &'static str> {
+        self.statements
+            .iter()
+            .filter(|s| s.port == WHOLE_DESIGN)
+            .flat_map(|s| &s.fields)
+            .filter_map(|f| self.option_value(f))
+            .collect()
+    }
+
+    /// Sets one of the whole design's settings, or takes it out.
+    pub fn set_option(&mut self, setting: Setting, value: Option<&str>) -> Result<(), String> {
+        self.set_one(WHOLE_DESIGN, setting, value)
     }
 
     pub fn port(&self, port: &str) -> Option<Placed> {
@@ -813,18 +933,21 @@ impl PinFile {
                     .unwrap_or(s.range.end);
                 self.line_after(at, &line)
             }
-            None => {
-                let nl = self.newline();
-                let kept = self.text.trim_end().len();
-                let gap = if kept == 0 {
-                    String::new()
-                } else {
-                    nl.repeat(2)
-                };
-                (kept..self.text.len(), format!("{gap}{line}{nl}"))
-            }
+            None => self.at_end(&line),
         };
         self.apply(vec![edit]);
+    }
+
+    /// The edit that adds a line at the end, after an empty one.
+    fn at_end(&self, line: &str) -> (Range<usize>, String) {
+        let nl = self.newline();
+        let kept = self.text.trim_end().len();
+        let gap = if kept == 0 {
+            String::new()
+        } else {
+            nl.repeat(2)
+        };
+        (kept..self.text.len(), format!("{gap}{line}{nl}"))
     }
 
     /// The bit of the port's bus to put it after: the nearest lower one in
@@ -902,7 +1025,8 @@ impl PinFile {
             .statements
             .iter()
             .filter(|s| s.port == port)
-            .find_map(|s| s.fields.last());
+            .flat_map(|s| &s.fields)
+            .rfind(|f| f.setting == Setting::Pull);
         if let (Some(strength), Some(pull)) = (strength, pull) {
             let at = pull.token.end;
             self.apply(vec![(at..at, format!(" -pullup_resistor {strength}"))]);
@@ -918,6 +1042,13 @@ impl PinFile {
             ));
         }
         let Some(last) = self.statements.iter().rfind(|s| s.port == port) else {
+            if port == WHOLE_DESIGN {
+                if let (Some(new), Some(o)) = (written, option_of(self.toolchain, setting)) {
+                    let edit = self.at_end(&format!("SYSCONFIG {}={new};", o.keys[0]));
+                    self.apply(vec![edit]);
+                }
+                return Ok(());
+            }
             return Err(format!(
                 "The pin file doesn't name {port}: set its pin first."
             ));
@@ -980,6 +1111,7 @@ impl PinFile {
     /// Whether the file's format has the setting.
     fn has(&self, setting: Setting) -> bool {
         settings_of(self.toolchain).contains(&setting)
+            || option_of(self.toolchain, setting).is_some()
     }
 
     /// The edit that adds a setting the port doesn't have.
@@ -997,15 +1129,12 @@ impl PinFile {
             (_, Setting::IoStandard) => "IO_TYPE",
             (_, Setting::Pull) => "PULL_MODE",
             (_, Setting::BankVoltage) => "BANK_VCCIO",
-            (Toolchain::Openxc7, Setting::SlewRate) => "SLEW",
-            (Toolchain::Ecp5, Setting::SlewRate) => "SLEWRATE",
-            (_, Setting::SlewRate) => "SLEW_RATE",
-            (Toolchain::Ecp5, Setting::OpenDrain) => "OPENDRAIN",
-            (_, Setting::OpenDrain) => "OPEN_DRAIN",
-            _ => "DRIVE",
+            (_, Setting::DriveMa) => "DRIVE",
+            _ => option_of(self.toolchain, setting).map_or("", |o| o.keys[0]),
         };
         let own = || self.statements.iter().filter(|s| s.port == port);
         let line = match (self.toolchain, setting) {
+            (Toolchain::Ice40, Setting::ClockMhz) => format!("set_frequency {port} {new}"),
             (Toolchain::Ice40, _) => {
                 let at = own().find_map(|s| s.add_at).unwrap_or(last.range.end);
                 return (at..at, format!(" -pullup {new}"));
@@ -1063,22 +1192,13 @@ impl PinFile {
             },
             Setting::ClockMhz => match value.parse::<f64>() {
                 Ok(mhz) if mhz.is_finite() && (0.001..=1000.0).contains(&mhz) => {
-                    if self.toolchain == Toolchain::Openxc7 {
-                        format!("{:.3}", 1000.0 / mhz)
-                    } else {
-                        format!("{} MHZ", mhz_text(mhz))
+                    match self.toolchain {
+                        Toolchain::Openxc7 => format!("{:.3}", 1000.0 / mhz),
+                        Toolchain::Ice40 => mhz_text(mhz),
+                        _ => format!("{} MHZ", mhz_text(mhz)),
                     }
                 }
                 _ => return bad("a clock speed in MHz, such as 100"),
-            },
-            Setting::SlewRate => match slew_name(value) {
-                Some(v) => v.to_ascii_uppercase(),
-                None => return bad("a slew rate: fast or slow"),
-            },
-            Setting::OpenDrain => match value {
-                "on" => "ON".into(),
-                "off" => "OFF".into(),
-                _ => return bad("on or off"),
             },
             Setting::Pull => {
                 let Some(pull) = pull_name(value) else {
@@ -1090,31 +1210,45 @@ impl PinFile {
                     (Toolchain::Ice40, _) => return bad("a pull resistor iCE40 has: up or none"),
                     (Toolchain::Openxc7, "up") => "PULLUP".into(),
                     (Toolchain::Openxc7, "down") => "PULLDOWN".into(),
+                    (Toolchain::Ecp5, "keeper") => {
+                        return bad("a pull resistor ECP5 has: up, down or none");
+                    }
                     (_, p) => p.to_ascii_uppercase(),
                 }
             }
+            _ => match option_of(self.toolchain, setting).map(|o| (o, o.write(value))) {
+                Some((_, Some(v))) => v.into(),
+                Some((o, None)) => {
+                    let values: Vec<&str> = o.values.iter().map(|v| v.0).collect();
+                    return bad(&format!("one of its values: {}", values.join(", ")));
+                }
+                // set_one says it has none.
+                None => value.into(),
+            },
         })
     }
 }
 
-/// The settings a toolchain's pin files have.
+/// The settings a toolchain's pin files have, besides the options.
 pub fn settings_of(toolchain: Toolchain) -> &'static [Setting] {
     use Setting::*;
     match toolchain {
-        Toolchain::Ice40 => &[Pull],
-        Toolchain::Ecp5 => &[ClockMhz, IoStandard, Pull, DriveMa, SlewRate, OpenDrain],
-        Toolchain::Openxc7 => &[ClockMhz, IoStandard, Pull, DriveMa, SlewRate],
-        Toolchain::Gowin => &[
-            IoStandard,
-            Pull,
-            DriveMa,
-            GlobalClock,
-            BankVoltage,
-            SlewRate,
-            OpenDrain,
-        ],
+        Toolchain::Ice40 => &[ClockMhz, Pull],
+        Toolchain::Ecp5 | Toolchain::Openxc7 => &[ClockMhz, IoStandard, Pull, DriveMa],
+        Toolchain::Gowin => &[IoStandard, Pull, DriveMa, GlobalClock, BankVoltage],
     }
 }
+
+/// The options' names in a sentence.
+const OPTION_NAMES: &[(Setting, &str)] = &[
+    (Setting::SlewRate, "slew rate"),
+    (Setting::OpenDrain, "open drain"),
+    (Setting::Hysteresis, "hysteresis"),
+    (Setting::Clamp, "clamp"),
+    (Setting::PullStrength, "pull strength"),
+    (Setting::Termination, "termination"),
+    (Setting::DiffResistor, "differential resistor"),
+];
 
 /// A setting's name in a sentence.
 fn setting_name(setting: Setting) -> &'static str {
@@ -1125,8 +1259,10 @@ fn setting_name(setting: Setting) -> &'static str {
         Setting::ClockMhz => "clock speed",
         Setting::GlobalClock => "global clock line",
         Setting::BankVoltage => "group supply",
-        Setting::SlewRate => "slew rate",
-        Setting::OpenDrain => "open drain",
+        _ => OPTION_NAMES
+            .iter()
+            .find(|n| n.0 == setting)
+            .map_or("such", |n| n.1),
     }
 }
 
@@ -1165,17 +1301,12 @@ mod tests {
             (Some("18"), Some("up"), 2)
         );
         assert_eq!(b.unread, ["-nowarn"]);
-        assert_eq!(
-            p.others(),
-            [OtherLine {
-                line: 4,
-                text: "set_frequency clk 12".into()
-            }]
-        );
+        assert_eq!(p.port("clk").unwrap().clock_mhz, Some(12.0));
+        assert!(p.others().is_empty());
 
         let p = PinFile::read(
             Ecp5,
-            "LOCATE COMP \"clk\"\n  SITE \"P3\"; // c\nIOBUF PORT \"clk\" PULLMODE=NONE IO_TYPE=LVDS SLEWRATE=FAST HYSTERESIS=ON;\nFREQUENCY PORT \"clk\" 100.0 MHZ;\nSYSCONFIG COMPRESS_CONFIG=ON;\n",
+            "LOCATE COMP \"clk\"\n  SITE \"P3\"; // c\nIOBUF PORT \"clk\" PULLMODE=NONE IO_TYPE=LVDS SLEWRATE=FAST DIFFDRIVE=3.5;\nFREQUENCY PORT \"clk\" 100.0 MHZ;\nSYSCONFIG COMPRESS_CONFIG=ON;\n",
         );
         let c = p.port("clk").unwrap();
         assert_eq!(
@@ -1187,8 +1318,8 @@ mod tests {
             ),
             (Some("P3"), Some("LVDS"), Some("none"), Some(100.0))
         );
-        assert_eq!(c.slew_rate.as_deref(), Some("fast"));
-        assert_eq!(c.unread, ["HYSTERESIS=ON"]);
+        assert_eq!(c.options["slew_rate"], "fast");
+        assert_eq!(c.unread, ["DIFFDRIVE=3.5"]);
         assert_eq!(p.others()[0].line, 5);
 
         let p = PinFile::read(
@@ -1204,12 +1335,12 @@ mod tests {
 
         let p = PinFile::read(
             Openxc7,
-            "set_property -dict { PACKAGE_PIN W5 IOSTANDARD LVCMOS33 SLEW FAST IN_TERM NONE } [get_ports { clk }]; # c\ncreate_clock -add -name c -period 10.000 [get_ports clk]\nset_property PACKAGE_PIN E3 [get_ports led[0]]\nset_property IOSTANDARD LVCMOS18 [get_ports {led[0]}]\nset_property IOSTANDARD LVCMOS33 [get_ports {a b}]\n",
+            "set_property -dict { PACKAGE_PIN W5 IOSTANDARD LVCMOS33 SLEW FAST KEEP TRUE } [get_ports { clk }]; # c\ncreate_clock -add -name c -period 10.000 [get_ports clk]\nset_property PACKAGE_PIN E3 [get_ports led[0]]\nset_property IOSTANDARD LVCMOS18 [get_ports {led[0]}]\nset_property IOSTANDARD LVCMOS33 [get_ports {a b}]\n",
         );
         let c = p.port("clk").unwrap();
         assert_eq!((c.pin.as_deref(), c.clock_mhz), (Some("W5"), Some(100.0)));
-        assert_eq!(c.slew_rate.as_deref(), Some("fast"));
-        assert_eq!(c.unread, ["IN_TERM NONE"]);
+        assert_eq!(c.options["slew_rate"], "fast");
+        assert_eq!(c.unread, ["KEEP TRUE"]);
         let l = p.port("led[0]").unwrap();
         assert_eq!(
             (l.pin.as_deref(), l.io_standard.as_deref()),
@@ -1600,5 +1731,95 @@ mod tests {
             assert!(f.set("a", s, Some(v)).is_err(), "{v}");
         }
         assert_eq!(f.text(), "IO_LOC \"a\" 1;\n");
+    }
+
+    #[test]
+    fn options_are_read_set_and_taken_out() {
+        let mut f = PinFile::read(
+            Toolchain::Ecp5,
+            "LOCATE COMP \"a\" SITE \"B2\";\nIOBUF PORT \"a\" IO_TYPE=LVCMOS33 HYSTERESIS=OFF DIFFDRIVE=3.5;\n",
+        );
+        let a = f.port("a").unwrap();
+        assert_eq!(a.options["hysteresis"], "off");
+        assert_eq!(a.unread, ["DIFFDRIVE=3.5"]);
+        f.set("a", Setting::Hysteresis, None).unwrap();
+        f.set("a", Setting::OpenDrain, Some("on")).unwrap();
+        assert_eq!(
+            f.text(),
+            "LOCATE COMP \"a\" SITE \"B2\";\nIOBUF PORT \"a\" IO_TYPE=LVCMOS33 DIFFDRIVE=3.5 OPENDRAIN=ON;\n"
+        );
+        assert!(f.set("a", Setting::Hysteresis, Some("high")).is_err());
+
+        let mut f = PinFile::read(Toolchain::Gowin, "IO_LOC \"a\" 5;\n");
+        f.set("a", Setting::Clamp, Some("off")).unwrap();
+        f.set("a", Setting::Hysteresis, Some("h2l")).unwrap();
+        assert_eq!(
+            f.text(),
+            "IO_LOC \"a\" 5;\nIO_PORT \"a\" PCI_CLAMP=OFF HYSTERESIS=H2L;\n"
+        );
+        f.set("a", Setting::Clamp, None).unwrap();
+        f.set("a", Setting::Hysteresis, None).unwrap();
+        assert_eq!(f.text(), "IO_LOC \"a\" 5;\n");
+
+        let mut f = PinFile::read(
+            Toolchain::Openxc7,
+            "set_property -dict {PACKAGE_PIN K5 IOSTANDARD SSTL135} [get_ports {a}]\n",
+        );
+        f.set("a", Setting::Termination, Some("50")).unwrap();
+        assert_eq!(
+            f.text(),
+            "set_property -dict {PACKAGE_PIN K5 IOSTANDARD SSTL135 IN_TERM UNTUNED_SPLIT_50} [get_ports {a}]\n"
+        );
+    }
+
+    #[test]
+    fn the_whole_designs_settings_are_ecp5s_sysconfig() {
+        let mut f = PinFile::read(
+            Toolchain::Ecp5,
+            "LOCATE COMP \"a\" SITE \"B2\";\nSYSCONFIG MCCLK_FREQ=62.0 COMPRESS_CONFIG=ON;\n",
+        );
+        assert_eq!(f.options()["config_clock_mhz"], "62");
+        // It isn't a port, and what isn't a setting is still listed.
+        assert_eq!(f.ports().len(), 1);
+        assert_eq!(f.others().len(), 1);
+        assert_eq!(f.others()[0].text, "SYSCONFIG COMPRESS_CONFIG=ON");
+        f.set_option(Setting::ConfigClockMhz, Some("38.8")).unwrap();
+        f.set_option(Setting::MasterSpiPort, Some("on")).unwrap();
+        assert!(
+            f.text().ends_with(
+                "SYSCONFIG MCCLK_FREQ=38.8 COMPRESS_CONFIG=ON MASTER_SPI_PORT=ENABLE;\n"
+            )
+        );
+
+        let first = "LOCATE COMP \"a\" SITE \"B2\";\n";
+        let mut f = PinFile::read(Toolchain::Ecp5, first);
+        f.set_option(Setting::Transfr, None).unwrap();
+        assert_eq!(f.text(), first);
+        f.set_option(Setting::Transfr, Some("on")).unwrap();
+        assert_eq!(f.text(), format!("{first}\nSYSCONFIG TRANSFR=ON;\n"));
+        f.set_option(Setting::Transfr, None).unwrap();
+        assert!(f.options().is_empty() && !f.text().contains("SYSCONFIG"));
+    }
+
+    #[test]
+    fn an_ice40_clock_has_a_speed() {
+        let mut f = PinFile::read(
+            Toolchain::Ice40,
+            "set_frequency clk 12\nset_io clk 35\nset_frequency pll_clk 48\n",
+        );
+        assert_eq!(f.port("clk").unwrap().clock_mhz, Some(12.0));
+        // The PLL's clock is inside the design, not a port.
+        assert_eq!(f.ports().len(), 1);
+        assert_eq!(f.others()[0].text, "set_frequency pll_clk 48");
+        assert_eq!(f.others()[0].line, 3);
+        f.set("clk", Setting::ClockMhz, Some("24")).unwrap();
+        assert!(f.text().starts_with("set_frequency clk 24\n"));
+        f.set("clk", Setting::ClockMhz, None).unwrap();
+        assert_eq!(f.text(), "set_io clk 35\nset_frequency pll_clk 48\n");
+        f.set("clk", Setting::ClockMhz, Some("12")).unwrap();
+        assert_eq!(
+            f.text(),
+            "set_io clk 35\nset_frequency clk 12\nset_frequency pll_clk 48\n"
+        );
     }
 }

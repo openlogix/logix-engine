@@ -11,11 +11,13 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::board::ResolvedBoard;
-use crate::catalog::Toolchain;
+use crate::catalog::{Family, Toolchain};
 use crate::errors::ToolError;
 use crate::fpga_pins;
 use crate::pin_file::{PULL_UPS, Setting, mhz_text, settings_of};
+use crate::pin_options::{PinOption, file_options, port_options};
 use crate::resources::{Position, Requirement, Requires, Resource};
+use crate::tools::list_ports::PortDirection;
 
 /// How a group's pins are best shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
@@ -92,6 +94,10 @@ pub struct PinInfo {
     /// take one (Xilinx). Omitted when that doesn't matter.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock_pin: Option<bool>,
+    /// The FPGA's I/O bank it's in, such as 7: a bank's pins share their
+    /// supply. Omitted when it isn't known (iCE40).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bank: Option<String>,
 }
 
 /// An I/O standard to offer.
@@ -102,9 +108,13 @@ pub struct IoStandardChoice {
     /// For people: "3.3 V", or its name for one that isn't just a voltage,
     /// such as LVDS.
     pub text: String,
-    /// Whether it's just a voltage. Offer the others only on pins the
-    /// board uses them on (a pin's io_standard) or that have them already.
+    /// Whether it's just a voltage, as most designs need. Show the others
+    /// apart, such as at the end of the list.
     pub plain: bool,
+    /// The only ports that can have it: input or output. Omitted when every
+    /// port can.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only: Option<PortDirection>,
     /// The drive strengths it has, in mA.
     pub drive_ma: Vec<u32>,
 }
@@ -114,6 +124,43 @@ pub struct IoStandardChoice {
 pub struct Choice {
     pub value: String,
     pub text: String,
+}
+
+/// A setting with a few values to choose from.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct OptionChoice {
+    /// The setting, as set_option and set_file_option take it.
+    pub name: Setting,
+    /// Its name for people.
+    pub text: String,
+    /// What it does, for people, in a sentence.
+    pub about: String,
+    pub values: Vec<Choice>,
+    /// The value it has when the file doesn't set it; omitted when it isn't
+    /// known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+}
+
+/// The options as hosts get them.
+pub fn offered<'a>(options: impl IntoIterator<Item = &'a PinOption>) -> Vec<OptionChoice> {
+    options
+        .into_iter()
+        .map(|o| OptionChoice {
+            name: o.setting,
+            text: o.text.into(),
+            about: o.about.into(),
+            values: o
+                .values
+                .iter()
+                .map(|v| Choice {
+                    value: v.0.into(),
+                    text: v.2.into(),
+                })
+                .collect(),
+            default: o.default.map(String::from),
+        })
+        .collect()
 }
 
 /// What the board's pin file can say about a port, besides its pin.
@@ -132,14 +179,11 @@ pub struct PinSettings {
     /// The drive strength when none is set, in mA, when known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_drive_ma: Option<u32>,
-    /// The slew rates to offer; empty when the format has none (iCE40).
-    pub slew_rates: Vec<Choice>,
-    /// What an unset slew rate means, for people; omitted when it isn't
-    /// known.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_slew_rate: Option<String>,
-    /// What to offer for an open drain; empty when the format has none.
-    pub open_drains: Vec<Choice>,
+    /// A port's other settings, each with its values, such as the slew rate.
+    /// An entry's offers says which ones a port has a use for.
+    pub options: Vec<OptionChoice>,
+    /// The whole design's settings, not one port's: how an ECP5 starts.
+    pub file_options: Vec<OptionChoice>,
     /// The global clock lines to offer (Gowin).
     pub global_clocks: Vec<Choice>,
     /// The bank supply voltages to offer (Gowin).
@@ -172,7 +216,43 @@ pub fn standard_text(standard: &str) -> &str {
 
 /// Whether a standard is just a voltage.
 pub fn is_plain(standard: &str) -> bool {
-    standard.starts_with("LVCMOS")
+    // LVCMOS33D is a pair of pins.
+    standard.starts_with("LVCMOS") && !standard.ends_with('D')
+}
+
+/// The standards that aren't just a voltage: those the FPGA tools build,
+/// tried one by one as an input and as an output (2026-12-26). Left out are
+/// those they fail on, such as ECP5's BLVDS25E and Xilinx's SSTL12.
+const ECP5_STANDARDS: &str = "LVTTL33 SSTL18_I SSTL18_II SSTL15_I SSTL15_II SSTL135_I SSTL135_II \
+    HSUL12 LVDS LVCMOS33D LVCMOS25D LVCMOS18D SSTL18D_I SSTL18D_II SSTL15D_I SSTL15D_II SSTL135D_I \
+    SSTL135D_II HSUL12D BLVDS25 MLVDS25 LVPECL33 SLVS SUBLVDS LVDS25E MLVDS25E LVPECL33E";
+const GOWIN_STANDARDS: &str = "LVTTL33 SSTL33_I SSTL33_II SSTL25_I SSTL25_II SSTL18_I SSTL18_II \
+    SSTL15 HSTL18_I HSTL18_II HSTL15_I LVDS25 LVDS25E BLVDS25 BLVDS25E MLVDS25 MLVDS25E RSDS25 \
+    RSDS25E MINILVDS PPLVDS LVPECL33 LVPECL33E LVCMOS33D LVCMOS25D LVCMOS18D LVCMOS15D LVCMOS12D \
+    SSTL33D_I SSTL33D_II SSTL25D_I SSTL25D_II SSTL18D_I SSTL18D_II SSTL15D HSTL18D_I HSTL18D_II \
+    HSTL15D_I";
+const XILINX_STANDARDS: &str = "LVTTL SSTL15 SSTL135 LVDS_25 TMDS_33 DIFF_SSTL15 DIFF_SSTL135";
+
+fn special_standards(toolchain: Toolchain) -> impl Iterator<Item = &'static str> {
+    match toolchain {
+        Toolchain::Ice40 => "",
+        Toolchain::Ecp5 => ECP5_STANDARDS,
+        Toolchain::Gowin => GOWIN_STANDARDS,
+        Toolchain::Openxc7 => XILINX_STANDARDS,
+    }
+    .split_whitespace()
+}
+
+/// The only ports that can have a standard, when not every one can.
+fn only(toolchain: Toolchain, standard: &str) -> Option<PortDirection> {
+    if toolchain != Toolchain::Ecp5 {
+        return None;
+    }
+    match standard {
+        "BLVDS25" | "MLVDS25" | "LVPECL33" | "SLVS" | "SUBLVDS" => Some(PortDirection::Input),
+        "LVDS25E" | "MLVDS25E" | "LVPECL33E" => Some(PortDirection::Output),
+        _ => None,
+    }
 }
 
 /// The voltage of a plain standard as a Gowin bank's supply, such as 3.3.
@@ -188,6 +268,8 @@ pub fn drives(toolchain: Toolchain, standard: &str) -> Vec<u32> {
         (Toolchain::Gowin, "LVCMOS33" | "LVTTL") => &[4, 8, 12, 16, 24],
         (Toolchain::Openxc7, "LVCMOS18" | "LVTTL") => &[4, 8, 12, 16, 24],
         (Toolchain::Openxc7, "LVCMOS15") => &[4, 8, 12, 16],
+        // nextpnr sets an ECP5's only at 3.3 V.
+        (Toolchain::Ecp5, s) if s != "LVCMOS33" => &[],
         (_, "LVCMOS33" | "LVCMOS25") => &[4, 8, 12, 16],
         (_, "LVCMOS18") | (Toolchain::Openxc7, "LVCMOS12") => &[4, 8, 12],
         (_, "LVCMOS15" | "LVCMOS12") => &[4, 8],
@@ -584,6 +666,7 @@ fn board_pins(
                     .or_else(|| bank_standards.get(banks.get(&p.pin)?).cloned().flatten()),
                 clock_mhz: clocks.get(&p.pin).copied(),
                 warning,
+                bank: banks.get(&p.pin).cloned(),
                 // The P side of a pair with a clock input (MRCC, SRCC).
                 clock_pin: (toolchain == Toolchain::Openxc7).then(|| {
                     function.contains("P_") && ["MRCC", "SRCC"].iter().any(|c| function.contains(c))
@@ -613,7 +696,7 @@ fn board_pins(
         ));
     }
     ranked.sort_by_key(|(rank, _)| *rank);
-    let mut settings = pin_settings(toolchain, standards.values());
+    let mut settings = pin_settings(board.fpga.family, standards.values());
     if toolchain == Toolchain::Ice40 && has_pull_up_strengths(&board.fpga.nextpnr_device) {
         settings.pulls = PULL_UPS
             .iter()
@@ -647,7 +730,8 @@ fn has_pull_up_strengths(device: &str) -> bool {
 
 /// The settings of a toolchain's pin files, with the standards the board
 /// uses.
-fn pin_settings<'a>(toolchain: Toolchain, used: impl Iterator<Item = &'a String>) -> PinSettings {
+fn pin_settings<'a>(family: Family, used: impl Iterator<Item = &'a String>) -> PinSettings {
+    let toolchain = family.toolchain();
     let choice = |value: &str, text: &str| Choice {
         value: value.into(),
         text: text.into(),
@@ -656,6 +740,7 @@ fn pin_settings<'a>(toolchain: Toolchain, used: impl Iterator<Item = &'a String>
     if toolchain != Toolchain::Ice40 {
         names
             .extend(["LVCMOS33", "LVCMOS25", "LVCMOS18", "LVCMOS15", "LVCMOS12"].map(String::from));
+        names.extend(special_standards(toolchain).map(String::from));
         let mut more: Vec<String> = used.filter(|s| !names.contains(s)).cloned().collect();
         more.sort();
         more.dedup();
@@ -668,6 +753,9 @@ fn pin_settings<'a>(toolchain: Toolchain, used: impl Iterator<Item = &'a String>
     if matches!(toolchain, Toolchain::Ecp5 | Toolchain::Gowin) {
         pulls.push(choice("none", "None"));
     }
+    if matches!(toolchain, Toolchain::Gowin | Toolchain::Openxc7) {
+        pulls.push(choice("keeper", "Keep the last value"));
+    }
     let gowin = toolchain == Toolchain::Gowin;
     PinSettings {
         settings: settings_of(toolchain).to_vec(),
@@ -676,6 +764,7 @@ fn pin_settings<'a>(toolchain: Toolchain, used: impl Iterator<Item = &'a String>
             .map(|value| IoStandardChoice {
                 text: standard_text(&value).to_string(),
                 plain: is_plain(&value),
+                only: only(toolchain, &value),
                 drive_ma: drives(toolchain, &value),
                 value,
             })
@@ -683,7 +772,7 @@ fn pin_settings<'a>(toolchain: Toolchain, used: impl Iterator<Item = &'a String>
         pulls,
         default_pull: match toolchain {
             Toolchain::Gowin => Some("pull-up".into()),
-            Toolchain::Ecp5 => None,
+            Toolchain::Ecp5 => Some("pull-down".into()),
             Toolchain::Ice40 | Toolchain::Openxc7 => Some("none".into()),
         },
         default_drive_ma: match toolchain {
@@ -691,21 +780,12 @@ fn pin_settings<'a>(toolchain: Toolchain, used: impl Iterator<Item = &'a String>
             Toolchain::Openxc7 => Some(12),
             _ => None,
         },
-        slew_rates: if toolchain == Toolchain::Ice40 {
-            Vec::new()
-        } else {
-            vec![choice("slow", "Slow"), choice("fast", "Fast")]
-        },
-        default_slew_rate: match toolchain {
-            Toolchain::Gowin => Some("fast".into()),
-            Toolchain::Ecp5 | Toolchain::Openxc7 => Some("slow".into()),
-            Toolchain::Ice40 => None,
-        },
-        open_drains: if matches!(toolchain, Toolchain::Ecp5 | Toolchain::Gowin) {
-            vec![choice("on", "Yes")]
-        } else {
-            Vec::new()
-        },
+        options: offered(
+            port_options(toolchain)
+                .iter()
+                .filter(|o| o.in_family(family)),
+        ),
+        file_options: offered(file_options(toolchain)),
         global_clocks: if gowin {
             vec![choice("BUFG", "Yes (BUFG)")]
         } else {
@@ -803,7 +883,7 @@ mod tests {
             pmod4.grid[1][5].as_ref().unwrap().pin.as_deref(),
             Some("21")
         );
-        assert_eq!(p.settings.settings, [Setting::Pull]);
+        assert_eq!(p.settings.settings, [Setting::ClockMhz, Setting::Pull]);
         let pulls: Vec<&str> = p.settings.pulls.iter().map(|c| c.text.as_str()).collect();
         assert_eq!(
             pulls,
@@ -839,8 +919,15 @@ mod tests {
     }
 
     #[test]
-    fn special_standards_are_offered_where_the_board_has_them() {
+    fn special_standards_are_offered_too() {
         let p = pins("versa", &[], &[]);
+        let only = |name: &str| {
+            let mut all = p.settings.io_standards.iter();
+            all.find(|s| s.value == name).unwrap().only
+        };
+        assert_eq!(only("SLVS"), Some(PortDirection::Input));
+        assert_eq!(only("SSTL15_I"), None);
+        assert!(is_plain("LVCMOS33") && !is_plain("LVCMOS33D"));
         let lvds = p
             .settings
             .io_standards

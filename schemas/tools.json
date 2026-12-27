@@ -3259,6 +3259,13 @@
                 "boolean",
                 "null"
               ]
+            },
+            "bank": {
+              "description": "The FPGA's I/O bank it's in, such as 7: a bank's pins share their\nsupply. Omitted when it isn't known (iCE40).",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -3306,25 +3313,18 @@
               ],
               "minimum": 0
             },
-            "slew_rates": {
-              "description": "The slew rates to offer; empty when the format has none (iCE40).",
+            "options": {
+              "description": "A port's other settings, each with its values, such as the slew rate.\nAn entry's offers says which ones a port has a use for.",
               "type": "array",
               "items": {
-                "$ref": "#/$defs/Choice"
+                "$ref": "#/$defs/OptionChoice"
               }
             },
-            "default_slew_rate": {
-              "description": "What an unset slew rate means, for people; omitted when it isn't\nknown.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "open_drains": {
-              "description": "What to offer for an open drain; empty when the format has none.",
+            "file_options": {
+              "description": "The whole design's settings, not one port's: how an ECP5 starts.",
               "type": "array",
               "items": {
-                "$ref": "#/$defs/Choice"
+                "$ref": "#/$defs/OptionChoice"
               }
             },
             "global_clocks": {
@@ -3346,8 +3346,8 @@
             "settings",
             "io_standards",
             "pulls",
-            "slew_rates",
-            "open_drains",
+            "options",
+            "file_options",
             "global_clocks",
             "bank_voltages"
           ]
@@ -3386,14 +3386,79 @@
               "const": "bank_voltage"
             },
             {
-              "description": "How fast an output changes: fast or slow (not iCE40).",
+              "description": "How fast an output changes. This and the next ones are options:\nget_board_pins lists each with its values.",
               "type": "string",
               "const": "slew_rate"
             },
             {
-              "description": "Whether an output only pulls low, for lines several chips share,\nsuch as I2C's: on or off (ECP5 and Gowin).",
+              "description": "Whether an output only pulls low, for lines several chips share,\nsuch as I2C's.",
               "type": "string",
               "const": "open_drain"
+            },
+            {
+              "description": "Whether an input ignores small changes.",
+              "type": "string",
+              "const": "hysteresis"
+            },
+            {
+              "description": "Whether the pin's voltage is limited to its bank's supply.",
+              "type": "string",
+              "const": "clamp"
+            },
+            {
+              "description": "How strong the pull resistors of the pin's bank are.",
+              "type": "string",
+              "const": "pull_strength"
+            },
+            {
+              "description": "The resistor that ends an input's wire.",
+              "type": "string",
+              "const": "termination"
+            },
+            {
+              "description": "The resistor between a differential input's two pins.",
+              "type": "string",
+              "const": "diff_resistor"
+            },
+            {
+              "description": "How fast the FPGA loads its design, in MHz. This and the next ones\nare the whole design's (ECP5's SYSCONFIG), not a port's.",
+              "type": "string",
+              "const": "config_clock_mhz"
+            },
+            {
+              "description": "The supply of the pins the FPGA loads its design through.",
+              "type": "string",
+              "const": "config_voltage"
+            },
+            {
+              "description": "Whether the FPGA keeps the pins to its flash after it starts.",
+              "type": "string",
+              "const": "master_spi_port"
+            },
+            {
+              "description": "Whether it keeps its SPI programming pins.",
+              "type": "string",
+              "const": "slave_spi_port"
+            },
+            {
+              "description": "Whether it keeps its parallel programming pins.",
+              "type": "string",
+              "const": "slave_parallel_port"
+            },
+            {
+              "description": "Whether its configuration can be accessed while the design runs.",
+              "type": "string",
+              "const": "background_reconfig"
+            },
+            {
+              "description": "Whether the outputs hold their values while it loads a design.",
+              "type": "string",
+              "const": "transfr"
+            },
+            {
+              "description": "Whether the design waits for the DONE pin.",
+              "type": "string",
+              "const": "done_ex"
             }
           ]
         },
@@ -3410,8 +3475,19 @@
               "type": "string"
             },
             "plain": {
-              "description": "Whether it's just a voltage. Offer the others only on pins the\nboard uses them on (a pin's io_standard) or that have them already.",
+              "description": "Whether it's just a voltage, as most designs need. Show the others\napart, such as at the end of the list.",
               "type": "boolean"
+            },
+            "only": {
+              "description": "The only ports that can have it: input or output. Omitted when every\nport can.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PortDirection"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "drive_ma": {
               "description": "The drive strengths it has, in mA.",
@@ -3429,6 +3505,15 @@
             "drive_ma"
           ]
         },
+        "PortDirection": {
+          "description": "A port's direction.",
+          "type": "string",
+          "enum": [
+            "input",
+            "output",
+            "inout"
+          ]
+        },
         "Choice": {
           "description": "A value to offer, with its text for people.",
           "type": "object",
@@ -3443,6 +3528,43 @@
           "required": [
             "value",
             "text"
+          ]
+        },
+        "OptionChoice": {
+          "description": "A setting with a few values to choose from.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "The setting, as set_option and set_file_option take it.",
+              "$ref": "#/$defs/Setting"
+            },
+            "text": {
+              "description": "Its name for people.",
+              "type": "string"
+            },
+            "about": {
+              "description": "What it does, for people, in a sentence.",
+              "type": "string"
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Choice"
+              }
+            },
+            "default": {
+              "description": "The value it has when the file doesn't set it; omitted when it isn't\nknown.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "text",
+            "about",
+            "values"
           ]
         }
       }
@@ -3614,7 +3736,7 @@
   },
   {
     "name": "edit_constraint_file",
-    "description": "Reads and edits a pin (constraint) file's text (.pcf, .lpf, .cst or .xdc, by the board's FPGA family), changing only what the operations say: comments, layout and lines it doesn't read stay as they are. Give the board, the text (absent or empty for a new file) and operations, applied in order, each an object with its op and the port as pin files name it (clk, or one bit of a bus, led[0]): set_pin (pin: the FPGA pin; it also sets the I/O standard the board uses on that pin and, for an input on a board clock, the clock's speed, so call it alone for the usual case; without pin, the port leaves the file with its settings); set_io_standard (value, such as LVCMOS33), set_pull (value: up, down or none, or one of get_board_pins' pulls), set_drive (ma), set_clock (mhz), set_global_clock (value, such as BUFG; Gowin), set_bank_voltage (value, such as 3.3; Gowin), set_slew_rate (value: fast or slow) and set_open_drain (value: on or off; ECP5 and Gowin), each without its value to take the setting out. get_board_pins gives the pins and values to choose from. It returns the new text, for the host to write, changed, entries (every port the file names, with its pin and settings, and its problems: a pin used twice, a pin the FPGA doesn't have, a voltage other than the board's), missing (with ports, the bits without a pin) and other_lines, which it keeps but doesn't read. With ports (list_ports' answer, passed as it is), it also checks the file against the design. Without operations it only reads the file. It writes no files.",
+    "description": "Reads and edits a pin (constraint) file's text (.pcf, .lpf, .cst or .xdc, by the board's FPGA family), changing only what the operations say: comments, layout and lines it doesn't read stay as they are. Give the board, the text (absent or empty for a new file) and operations, applied in order, each an object with its op and the port as pin files name it (clk, or one bit of a bus, led[0]): set_pin (pin: the FPGA pin; it also sets the I/O standard the board uses on that pin and, for an input on a board clock, the clock's speed, so call it alone for the usual case; without pin, the port leaves the file with its settings); set_io_standard (value, such as LVCMOS33), set_pull (value: up, down or none, or one of get_board_pins' pulls), set_drive (ma), set_clock (mhz), set_global_clock (value, such as BUFG; Gowin), set_bank_voltage (value, such as 3.3; Gowin), set_option (a port's other settings: name and value, as get_board_pins' settings.options lists them, such as slew_rate and fast) and set_file_option (name and value, from settings.file_options), each without its value to take the setting out. get_board_pins gives the pins and values to choose from. It returns the new text, for the host to write, changed, entries (every port the file names, with its pin and settings, and its problems: a pin used twice, a pin the FPGA doesn't have, a voltage other than the board's), missing (with ports, the bits without a pin) and other_lines, which it keeps but doesn't read. With ports (list_ports' answer, passed as it is), it also checks the file against the design. Without operations it only reads the file. It writes no files.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "EditConstraintFileInput",
@@ -3877,15 +3999,18 @@
               ]
             },
             {
-              "description": "Sets how fast an output changes: fast or slow. Not iCE40.",
+              "description": "Sets one of a port's other settings, get_board_pins' settings.options:\nname and one of its values, such as slew_rate and fast.",
               "type": "object",
               "properties": {
                 "op": {
                   "type": "string",
-                  "const": "set_slew_rate"
+                  "const": "set_option"
                 },
                 "port": {
                   "type": "string"
+                },
+                "name": {
+                  "$ref": "#/$defs/Setting"
                 },
                 "value": {
                   "type": [
@@ -3898,19 +4023,20 @@
               "additionalProperties": false,
               "required": [
                 "op",
-                "port"
+                "port",
+                "name"
               ]
             },
             {
-              "description": "Sets whether an output only pulls low, for lines several chips\nshare, such as I2C's: on or off (ECP5 and Gowin).",
+              "description": "Sets one of the whole design's settings, get_board_pins'\nsettings.file_options: name and one of its values (ECP5's SYSCONFIG).",
               "type": "object",
               "properties": {
                 "op": {
                   "type": "string",
-                  "const": "set_open_drain"
+                  "const": "set_file_option"
                 },
-                "port": {
-                  "type": "string"
+                "name": {
+                  "$ref": "#/$defs/Setting"
                 },
                 "value": {
                   "type": [
@@ -3923,8 +4049,118 @@
               "additionalProperties": false,
               "required": [
                 "op",
-                "port"
+                "name"
               ]
+            }
+          ]
+        },
+        "Setting": {
+          "description": "A setting of a port in a pin file.",
+          "oneOf": [
+            {
+              "description": "The I/O standard, mostly the pin's voltage, such as LVCMOS33.",
+              "type": "string",
+              "const": "io_standard"
+            },
+            {
+              "description": "The pull resistor: up, down, keeper or none, and on iCE40 UltraPlus\nalso up_10k, up_6.8k and up_3.3k, stronger pull-ups than up.",
+              "type": "string",
+              "const": "pull"
+            },
+            {
+              "description": "The drive strength in mA.",
+              "type": "string",
+              "const": "drive_ma"
+            },
+            {
+              "description": "The speed of the clock on the port, in MHz.",
+              "type": "string",
+              "const": "clock_mhz"
+            },
+            {
+              "description": "Gowin's CLOCK_LOC: the clock line the port's signal takes, such as\nBUFG.",
+              "type": "string",
+              "const": "global_clock"
+            },
+            {
+              "description": "Gowin's BANK_VCCIO: the supply voltage of the pin's bank, such as\n3.3.",
+              "type": "string",
+              "const": "bank_voltage"
+            },
+            {
+              "description": "How fast an output changes. This and the next ones are options:\nget_board_pins lists each with its values.",
+              "type": "string",
+              "const": "slew_rate"
+            },
+            {
+              "description": "Whether an output only pulls low, for lines several chips share,\nsuch as I2C's.",
+              "type": "string",
+              "const": "open_drain"
+            },
+            {
+              "description": "Whether an input ignores small changes.",
+              "type": "string",
+              "const": "hysteresis"
+            },
+            {
+              "description": "Whether the pin's voltage is limited to its bank's supply.",
+              "type": "string",
+              "const": "clamp"
+            },
+            {
+              "description": "How strong the pull resistors of the pin's bank are.",
+              "type": "string",
+              "const": "pull_strength"
+            },
+            {
+              "description": "The resistor that ends an input's wire.",
+              "type": "string",
+              "const": "termination"
+            },
+            {
+              "description": "The resistor between a differential input's two pins.",
+              "type": "string",
+              "const": "diff_resistor"
+            },
+            {
+              "description": "How fast the FPGA loads its design, in MHz. This and the next ones\nare the whole design's (ECP5's SYSCONFIG), not a port's.",
+              "type": "string",
+              "const": "config_clock_mhz"
+            },
+            {
+              "description": "The supply of the pins the FPGA loads its design through.",
+              "type": "string",
+              "const": "config_voltage"
+            },
+            {
+              "description": "Whether the FPGA keeps the pins to its flash after it starts.",
+              "type": "string",
+              "const": "master_spi_port"
+            },
+            {
+              "description": "Whether it keeps its SPI programming pins.",
+              "type": "string",
+              "const": "slave_spi_port"
+            },
+            {
+              "description": "Whether it keeps its parallel programming pins.",
+              "type": "string",
+              "const": "slave_parallel_port"
+            },
+            {
+              "description": "Whether its configuration can be accessed while the design runs.",
+              "type": "string",
+              "const": "background_reconfig"
+            },
+            {
+              "description": "Whether the outputs hold their values while it loads a design.",
+              "type": "string",
+              "const": "transfr"
+            },
+            {
+              "description": "Whether the design waits for the DONE pin.",
+              "type": "string",
+              "const": "done_ex"
             }
           ]
         },
@@ -4004,6 +4240,13 @@
             "type": "string"
           }
         },
+        "file_options": {
+          "description": "The whole design's settings that the file sets, by name\n(get_board_pins' settings.file_options).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "other_lines": {
           "description": "The lines that aren't one port's pin or setting, such as SYSCONFIG.\nEdits keep them.",
           "type": "array",
@@ -4017,6 +4260,7 @@
         "changed",
         "entries",
         "missing",
+        "file_options",
         "other_lines"
       ],
       "$defs": {
@@ -4085,19 +4329,12 @@
                 "null"
               ]
             },
-            "slew_rate": {
-              "description": "fast or slow.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "open_drain": {
-              "description": "on or off.",
-              "type": [
-                "string",
-                "null"
-              ]
+            "options": {
+              "description": "Its other settings that the file sets, by name (get_board_pins'\nsettings.options), such as {\"slew_rate\": \"fast\"}.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
             },
             "settings_text": {
               "description": "Its settings for people, such as \"3.3 V, pull-up\"; empty for none.",
@@ -4127,6 +4364,7 @@
           "required": [
             "port",
             "line",
+            "options",
             "settings_text",
             "offers",
             "unread",
@@ -4167,14 +4405,79 @@
               "const": "bank_voltage"
             },
             {
-              "description": "How fast an output changes: fast or slow (not iCE40).",
+              "description": "How fast an output changes. This and the next ones are options:\nget_board_pins lists each with its values.",
               "type": "string",
               "const": "slew_rate"
             },
             {
-              "description": "Whether an output only pulls low, for lines several chips share,\nsuch as I2C's: on or off (ECP5 and Gowin).",
+              "description": "Whether an output only pulls low, for lines several chips share,\nsuch as I2C's.",
               "type": "string",
               "const": "open_drain"
+            },
+            {
+              "description": "Whether an input ignores small changes.",
+              "type": "string",
+              "const": "hysteresis"
+            },
+            {
+              "description": "Whether the pin's voltage is limited to its bank's supply.",
+              "type": "string",
+              "const": "clamp"
+            },
+            {
+              "description": "How strong the pull resistors of the pin's bank are.",
+              "type": "string",
+              "const": "pull_strength"
+            },
+            {
+              "description": "The resistor that ends an input's wire.",
+              "type": "string",
+              "const": "termination"
+            },
+            {
+              "description": "The resistor between a differential input's two pins.",
+              "type": "string",
+              "const": "diff_resistor"
+            },
+            {
+              "description": "How fast the FPGA loads its design, in MHz. This and the next ones\nare the whole design's (ECP5's SYSCONFIG), not a port's.",
+              "type": "string",
+              "const": "config_clock_mhz"
+            },
+            {
+              "description": "The supply of the pins the FPGA loads its design through.",
+              "type": "string",
+              "const": "config_voltage"
+            },
+            {
+              "description": "Whether the FPGA keeps the pins to its flash after it starts.",
+              "type": "string",
+              "const": "master_spi_port"
+            },
+            {
+              "description": "Whether it keeps its SPI programming pins.",
+              "type": "string",
+              "const": "slave_spi_port"
+            },
+            {
+              "description": "Whether it keeps its parallel programming pins.",
+              "type": "string",
+              "const": "slave_parallel_port"
+            },
+            {
+              "description": "Whether its configuration can be accessed while the design runs.",
+              "type": "string",
+              "const": "background_reconfig"
+            },
+            {
+              "description": "Whether the outputs hold their values while it loads a design.",
+              "type": "string",
+              "const": "transfr"
+            },
+            {
+              "description": "Whether the design waits for the DONE pin.",
+              "type": "string",
+              "const": "done_ex"
             }
           ]
         },

@@ -3,6 +3,8 @@
 //! form. As edit_debug_file and edit_wizards_file, it takes the text and
 //! gives it back, and writes no files.
 
+use std::collections::BTreeMap;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -12,6 +14,7 @@ use crate::board_pins::{self, BoardPins, PinInfo, bank_voltage, is_plain, standa
 use crate::catalog::Toolchain;
 use crate::errors::ToolError;
 use crate::pin_file::{OtherLine, PULL_UPS, PinFile, Placed, Setting, mhz_text, settings_of};
+use crate::pin_options::{PinOption, Use, file_options, port_options};
 use crate::state::EngineState;
 
 pub struct EditConstraintFile;
@@ -29,8 +32,9 @@ impl EngineTool for EditConstraintFile {
         set_io_standard (value, such as LVCMOS33), set_pull (value: up, down or none, \
         or one of get_board_pins' pulls), \
         set_drive (ma), set_clock (mhz), set_global_clock (value, such as BUFG; Gowin), \
-        set_bank_voltage (value, such as 3.3; Gowin), set_slew_rate (value: fast or slow) and \
-        set_open_drain (value: on or off; ECP5 and Gowin), each without its value to take the \
+        set_bank_voltage (value, such as 3.3; Gowin), set_option (a port's other settings: name and value, \
+        as get_board_pins' settings.options lists them, such as slew_rate and fast) and \
+        set_file_option (name and value, from settings.file_options), each without its value to take the \
         setting out. get_board_pins gives the pins and values to choose from. It returns \
         the new text, for the host to write, changed, entries (every port the file names, \
         with its pin and settings, and its problems: a pin used twice, a pin the FPGA \
@@ -117,16 +121,18 @@ pub enum PinOperation {
         #[serde(default)]
         value: Option<String>,
     },
-    /// Sets how fast an output changes: fast or slow. Not iCE40.
-    SetSlewRate {
+    /// Sets one of a port's other settings, get_board_pins' settings.options:
+    /// name and one of its values, such as slew_rate and fast.
+    SetOption {
         port: String,
+        name: Setting,
         #[serde(default)]
         value: Option<String>,
     },
-    /// Sets whether an output only pulls low, for lines several chips
-    /// share, such as I2C's: on or off (ECP5 and Gowin).
-    SetOpenDrain {
-        port: String,
+    /// Sets one of the whole design's settings, get_board_pins'
+    /// settings.file_options: name and one of its values (ECP5's SYSCONFIG).
+    SetFileOption {
+        name: Setting,
         #[serde(default)]
         value: Option<String>,
     },
@@ -178,12 +184,10 @@ pub struct PinEntry {
     pub global_clock: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bank_voltage: Option<String>,
-    /// fast or slow.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub slew_rate: Option<String>,
-    /// on or off.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub open_drain: Option<String>,
+    /// Its other settings that the file sets, by name (get_board_pins'
+    /// settings.options), such as {"slew_rate": "fast"}.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, String>,
     /// Its settings for people, such as "3.3 V, pull-up"; empty for none.
     pub settings_text: String,
     /// The settings to offer for it: those its direction has a use for, and
@@ -208,6 +212,10 @@ pub struct EditConstraintFileOutput {
     /// The design's bits that have no pin, in the ports' order; empty
     /// without ports.
     pub missing: Vec<String>,
+    /// The whole design's settings that the file sets, by name
+    /// (get_board_pins' settings.file_options).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub file_options: BTreeMap<String, String>,
     /// The lines that aren't one port's pin or setting, such as SYSCONFIG.
     /// Edits keep them.
     pub other_lines: Vec<OtherLine>,
@@ -269,9 +277,17 @@ fn edit(
         changed: file.text() != text,
         entries: placed.iter().map(|p| view.entry(p)).collect(),
         missing,
+        file_options: owned(&file.options()),
         other_lines: file.others().to_vec(),
         text: file.text().to_string(),
     })
+}
+
+fn owned(options: &BTreeMap<&str, &str>) -> BTreeMap<String, String> {
+    options
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
 }
 
 /// Whether a port's name can be in a pin file: a name, or a bus's bit.
@@ -309,8 +325,31 @@ fn apply(
         SetClock { port, mhz } => (port, Setting::ClockMhz, mhz.map(|m| m.to_string())),
         SetGlobalClock { port, value } => (port, Setting::GlobalClock, value.clone()),
         SetBankVoltage { port, value } => (port, Setting::BankVoltage, value.clone()),
-        SetSlewRate { port, value } => (port, Setting::SlewRate, value.clone()),
-        SetOpenDrain { port, value } => (port, Setting::OpenDrain, value.clone()),
+        SetOption { port, name, value } => {
+            let o = port_options(file.toolchain())
+                .iter()
+                .find(|o| o.setting == *name)
+                .ok_or("This board's pin file has no such setting of a port.")?;
+            let own = &name_in_file(file, ports, port);
+            if value.is_some()
+                && let Some(p) = file.port(own)
+                && let Some(why) = refused(o, file.toolchain(), board, &p)
+            {
+                return Err(why.into());
+            }
+            (port, *name, value.clone())
+        }
+        SetFileOption { name, value } => {
+            if !file_options(file.toolchain())
+                .iter()
+                .any(|o| o.setting == *name)
+            {
+                return Err(
+                    "This board's pin file has no such setting of the whole design.".into(),
+                );
+            }
+            return file.set_option(*name, value.as_deref().filter(|v| !v.is_empty()));
+        }
     };
     check_port(port)?;
     let port = &name_in_file(file, ports, port);
@@ -333,6 +372,21 @@ fn name_in_file(file: &PinFile, ports: Option<&[Port]>, port: &str) -> String {
         .map(|p| p.port)
         .find(|p| name_in_design(ports, p) == port)
         .unwrap_or_else(|| port.to_string())
+}
+
+/// Why a port's pin or I/O standard can't have an option.
+fn refused(
+    o: &PinOption,
+    toolchain: Toolchain,
+    board: &BoardPins,
+    p: &Placed,
+) -> Option<&'static str> {
+    if !board.settings.options.iter().any(|x| x.name == o.setting) {
+        return Some("This board's FPGA has no such setting: the build ignores it.");
+    }
+    let info = board.pins.iter().find(|i| Some(&i.pin) == p.pin.as_ref());
+    let bank = info.and_then(|i| i.bank.as_deref());
+    o.refused(toolchain, bank, p.io_standard.as_deref())
 }
 
 /// Whether a value is a pull-up strength the board's FPGA doesn't have.
@@ -385,7 +439,8 @@ fn place(
     if has(Setting::ClockMhz) && direction(ports, port) != Some(PortDirection::Output) {
         let set = was.as_ref().and_then(|w| w.clock_mhz);
         let follows = match (set, old.and_then(|o| o.clock_mhz)) {
-            (None, _) => true,
+            // iCE40's build knows the board's clocks without it.
+            (None, _) => file.toolchain() != Toolchain::Ice40,
             (Some(a), Some(b)) => same_speed(a, b),
             (Some(_), None) => false,
         };
@@ -469,9 +524,8 @@ impl View<'_> {
             clock_mhz: p.clock_mhz,
             global_clock: p.global_clock.clone(),
             bank_voltage: p.bank_voltage.clone(),
-            slew_rate: p.slew_rate.clone(),
-            open_drain: p.open_drain.clone(),
-            settings_text: settings_text(p),
+            options: owned(&p.options),
+            settings_text: settings_text(self.toolchain, p),
             offers: self.offers(p),
             unread: p.unread.clone(),
             problems: self.problems(p),
@@ -488,15 +542,30 @@ impl View<'_> {
             .copied()
             .filter(|s| match s {
                 Setting::ClockMhz => !output || p.clock_mhz.is_some(),
-                Setting::Pull => !output || p.pull.is_some(),
+                // An output that drives its pin has no use for one.
+                Setting::Pull => {
+                    !output || p.pull.is_some() || p.options.get("open_drain") == Some(&"on")
+                }
                 Setting::DriveMa => p.drive_ma.is_some() || (!input && plain),
                 Setting::GlobalClock => {
                     p.global_clock.is_some() || self.clocks(p) || direction.is_none()
                 }
-                Setting::SlewRate => !input || p.slew_rate.is_some(),
-                Setting::OpenDrain => !input || p.open_drain.is_some(),
-                Setting::IoStandard | Setting::BankVoltage => true,
+                _ => true,
             })
+            .chain(
+                port_options(self.toolchain)
+                    .iter()
+                    .filter(|o| {
+                        let used = match o.used_by {
+                            Use::Inputs => !output,
+                            Use::Outputs => !input,
+                            Use::All => true,
+                        };
+                        p.options.contains_key(o.name)
+                            || (used && refused(o, self.toolchain, self.board, p).is_none())
+                    })
+                    .map(|o| o.setting),
+            )
             .collect()
     }
 
@@ -517,6 +586,30 @@ impl View<'_> {
             .is_some_and(|v| lacks_strength(self.board, Setting::Pull, v))
         {
             say(Error, NO_STRENGTHS.into());
+        }
+        if let Some(s) = p.io_standard.as_deref()
+            && let Some(c) = self
+                .board
+                .settings
+                .io_standards
+                .iter()
+                .find(|c| c.value == s)
+            && let (Some(only), Some(is)) = (c.only, direction(self.ports, &p.port))
+            && only != is
+        {
+            let which = if only == PortDirection::Input {
+                "input"
+            } else {
+                "output"
+            };
+            say(Error, format!("Only an {which} can use {s}."));
+        }
+        for o in port_options(self.toolchain) {
+            if p.options.contains_key(o.name)
+                && let Some(why) = refused(o, self.toolchain, self.board, p)
+            {
+                say(Error, why.into());
+            }
         }
         let Some(pin) = p.pin.as_deref() else {
             return out;
@@ -575,7 +668,7 @@ impl View<'_> {
         }
         if has(Setting::ClockMhz) {
             match (info.clock_mhz, p.clock_mhz) {
-                (_, None) if self.clocks(p) => say(
+                (_, None) if self.clocks(p) && self.toolchain != Toolchain::Ice40 => say(
                     Warning,
                     "This port clocks your design, but its speed isn't set.".into(),
                 ),
@@ -597,11 +690,21 @@ impl View<'_> {
 }
 
 /// A port's settings for people.
-fn settings_text(p: &Placed) -> String {
+fn settings_text(toolchain: Toolchain, p: &Placed) -> String {
+    let options = port_options(toolchain).iter().filter_map(|o| {
+        let value = p.options.get(o.name)?;
+        let name = o.text.to_lowercase();
+        Some(match *value {
+            "on" => name,
+            "off" => format!("no {name}"),
+            v => format!("{} {name}", o.value_text(v)?.to_lowercase()),
+        })
+    });
     let pull = p.pull.as_deref().map(|p| match p {
         "up" => "pull-up".to_string(),
         "down" => "pull-down".to_string(),
         "none" => "no pull".to_string(),
+        "keeper" => "keeps its value".to_string(),
         other => match PULL_UPS.iter().find(|p| p.0 == other) {
             Some((_, _, ohms)) => format!("pull-up {ohms}"),
             None => other.to_string(),
@@ -616,14 +719,10 @@ fn settings_text(p: &Placed) -> String {
         p.drive_ma.map(|m| format!("{m} mA")),
         p.global_clock.as_ref().map(|_| "global clock".to_string()),
         p.bank_voltage.as_ref().map(|v| format!("group {v} V")),
-        p.slew_rate.as_ref().map(|v| format!("{v} slew")),
-        p.open_drain
-            .as_deref()
-            .filter(|v| *v == "on")
-            .map(|_| "open drain".to_string()),
     ]
     .into_iter()
     .flatten()
+    .chain(options)
     .collect::<Vec<_>>()
     .join(", ")
 }
@@ -648,6 +747,7 @@ mod tests {
                     io_standard: io.map(String::from),
                     clock_mhz: *mhz,
                     warning: None,
+                    bank: None,
                     clock_pin: (toolchain == Toolchain::Openxc7).then_some(mhz.is_some()),
                 })
                 .collect(),
@@ -657,9 +757,8 @@ mod tests {
                 pulls: Vec::new(),
                 default_pull: None,
                 default_drive_ma: None,
-                slew_rates: Vec::new(),
-                default_slew_rate: None,
-                open_drains: Vec::new(),
+                options: board_pins::offered(port_options(toolchain)),
+                file_options: board_pins::offered(file_options(toolchain)),
                 global_clocks: Vec::new(),
                 bank_voltages: Vec::new(),
             },
@@ -776,8 +875,8 @@ mod tests {
         ]))
         .unwrap();
         let ops: Vec<PinOperation> = serde_json::from_value(json!([
-            {"op": "set_open_drain", "port": "q[0]", "value": "on"},
-            {"op": "set_slew_rate", "port": "q[0]", "value": "slow"},
+            {"op": "set_option", "port": "q[0]", "name": "open_drain", "value": "on"},
+            {"op": "set_option", "port": "q[0]", "name": "slew_rate", "value": "slow"},
         ]))
         .unwrap();
         let text = "IO_LOC \"q\" 3;\nIO_LOC \"led\" 4;\n";
@@ -788,11 +887,70 @@ mod tests {
         );
         assert_eq!(r.entries[0].port, "q[0]");
         assert_eq!(r.entries[0].in_design, Some(true));
-        assert_eq!(r.entries[0].settings_text, "slow slew, open drain");
+        assert_eq!(r.entries[0].settings_text, "slow slew rate, open drain");
         assert!(r.entries[0].offers.contains(&Setting::OpenDrain));
         // A bus's name alone is no bit of it.
         assert_eq!(r.entries[1].in_design, Some(false));
         assert_eq!(r.missing, ["led[0]", "led[1]"]);
+    }
+
+    #[test]
+    fn options_are_offered_where_they_work() {
+        let mut b = board(
+            Toolchain::Ecp5,
+            &[("A1", &[], None, None), ("G1", &[], None, None)],
+        );
+        b.pins[0].bank = Some("0".into());
+        b.pins[1].bank = Some("7".into());
+        let text = "LOCATE COMP \"clk\" SITE \"G1\";\nIOBUF PORT \"clk\" IO_TYPE=LVCMOS18 CLAMP=ON;\n\
+                    LOCATE COMP \"led[0]\" SITE \"A1\";\nSYSCONFIG TRANSFR=ON;\n";
+        let r = run(Toolchain::Ecp5, &b, text, json!([]));
+        let clk = &r.entries[0];
+        assert!(clk.offers.contains(&Setting::Termination));
+        assert!(clk.offers.contains(&Setting::Hysteresis));
+        assert!(!clk.offers.contains(&Setting::DiffResistor));
+        assert!(!clk.offers.contains(&Setting::SlewRate));
+        // The file has it, so it's shown, with what's wrong.
+        assert!(clk.offers.contains(&Setting::Clamp));
+        assert!(clk.problems.iter().any(|p| p.text.contains("clamp")));
+        let led = &r.entries[1];
+        assert!(led.offers.contains(&Setting::SlewRate));
+        assert!(!led.offers.contains(&Setting::Hysteresis));
+        assert!(!led.offers.contains(&Setting::Pull));
+        assert_eq!(r.file_options["transfr"], "on");
+
+        let ops = |ops: serde_json::Value| {
+            let ops: Vec<PinOperation> = serde_json::from_value(ops).unwrap();
+            edit(Toolchain::Ecp5, &b, text, &ops, Some(&ports()))
+        };
+        let r = ops(json!([
+            {"op": "set_option", "port": "clk", "name": "clamp"},
+            {"op": "set_option", "port": "clk", "name": "termination", "value": "50"},
+            {"op": "set_option", "port": "led[0]", "name": "open_drain", "value": "on"},
+            {"op": "set_file_option", "name": "transfr"},
+            {"op": "set_file_option", "name": "config_clock_mhz", "value": "38.8"},
+        ]))
+        .unwrap();
+        assert_eq!(r.entries[0].options["termination"], "50");
+        assert!(
+            r.entries[0]
+                .problems
+                .iter()
+                .all(|p| p.level != ProblemLevel::Error)
+        );
+        // An open drain may need a pull-up.
+        assert!(r.entries[1].offers.contains(&Setting::Pull));
+        assert_eq!(r.file_options.len(), 1);
+        for refused in [
+            json!([{"op": "set_option", "port": "clk", "name": "diff_resistor", "value": "100"}]),
+            json!([{"op": "set_option", "port": "led[0]", "name": "termination", "value": "50"}]),
+            json!([{"op": "set_option", "port": "clk", "name": "pull_strength", "value": "weak"}]),
+            json!([{"op": "set_option", "port": "clk", "name": "transfr", "value": "on"}]),
+            json!([{"op": "set_file_option", "name": "slew_rate", "value": "fast"}]),
+            json!([{"op": "set_file_option", "name": "transfr", "value": "maybe"}]),
+        ] {
+            assert!(ops(refused.clone()).is_err(), "{refused}");
+        }
     }
 
     #[test]

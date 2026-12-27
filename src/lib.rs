@@ -30,6 +30,7 @@ pub mod output_rules;
 pub mod packages;
 pub mod paths;
 pub mod pin_file;
+pub mod pin_options;
 pub mod program;
 pub mod programmers;
 pub mod progress;
