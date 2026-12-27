@@ -1852,9 +1852,8 @@ fn debug_top(
 // --- A debug build that doesn't fit ----------------------------------------
 
 /// The toolchain type that ran out when a build failed for lack of room,
-/// such as ICESTORM_RAM, from nextpnr's "no BELs remaining to implement
-/// cell type 'ICESTORM_RAM'" or "Failed to expand region ... of 8259
-/// ICESTORM_LCs"; "" when it failed for lack of room without naming one,
+/// such as ICESTORM_RAM, from nextpnr's messages (`out_of_cells`) or "Failed
+/// to expand region ... of 8259 ICESTORM_LCs"; "" when it failed for lack of room without naming one,
 /// None for any other failure.
 fn out_of_room(err: &ToolError) -> Option<String> {
     if err.category != Category::Design {
@@ -2203,6 +2202,32 @@ mod tests {
             1
         );
         assert_eq!(ram_blocks(Toolchain::Openxc7, "   3   RAMB18E1\n"), 2);
+    }
+
+    #[test]
+    fn a_debugger_without_a_free_ram_block_says_what_to_free() {
+        let debugger = DebuggerUse {
+            luts: 227,
+            flip_flops: 199,
+            luts_percent: None,
+            flip_flops_percent: None,
+            report: String::new(),
+        };
+        let e = |cells| {
+            let err = ToolError::new(Category::Design, "nextpnr's message");
+            doesnt_fit(err, Toolchain::Ice40, cells, &debugger, 1)
+        };
+        let ram = e("ICESTORM_RAM");
+        assert_eq!(
+            ram.message,
+            "The design and the debugger don't fit in the FPGA together: there aren't enough RAM blocks. The debugger alone takes about 1 RAM block, 227 LUTs and 199 flip-flops. Free a RAM block in the design for the debugger's buffer."
+        );
+        assert_eq!(ram.details, "nextpnr's message");
+        assert!(
+            e("ICESTORM_LC")
+                .message
+                .ends_with("Watch or drive fewer nets or bits, or make room in the design.")
+        );
     }
 
     #[test]

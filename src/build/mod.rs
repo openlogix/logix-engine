@@ -801,11 +801,19 @@ pub fn set_checks_failed(build_folder: &Path, failed: bool) -> Result<(), ToolEr
 }
 
 /// What place and route ran out of, when it failed for lack of room: the
-/// toolchain's name of the cells.
+/// toolchain's name of the cells. nextpnr says it in two ways: when it can't
+/// place a cell, and, since December 2026, by counting the cells first
+/// ("Attempting to place 9 cells of category 'ICESTORM_DSP', but only 8
+/// available in device.").
 pub fn out_of_cells(text: &str) -> Option<&str> {
-    const START: &str = "no BELs remaining to implement cell type '";
-    let rest = &text[text.find(START)? + START.len()..];
-    rest.split('\'').next()
+    const CELL: &str = "no BELs remaining to implement cell type '";
+    const COUNT: &str = " cells of category '";
+    if let Some(at) = text.find(CELL) {
+        return text[at + CELL.len()..].split('\'').next();
+    }
+    let (_, rest) = text.split_once(COUNT)?;
+    let (cells, after) = rest.split_once('\'')?;
+    after.starts_with(", but only ").then_some(cells)
 }
 
 /// Says in plain words that a design has more multiplications than the
@@ -832,6 +840,24 @@ fn write_record(build_folder: &Path, record: &BuildRecord) -> Result<(), ToolErr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn out_of_cells_reads_both_of_nextpnrs_messages() {
+        for (text, cells) in [
+            (
+                "ERROR: Unable to place cell 'x', no BELs remaining to implement cell type 'ICESTORM_RAM'",
+                Some("ICESTORM_RAM"),
+            ),
+            (
+                "ERROR: Attempting to place 9 cells of category 'ICESTORM_DSP', but only 8 available in device.",
+                Some("ICESTORM_DSP"),
+            ),
+            ("ERROR: 3 cells of category 'X' were moved", None),
+            ("ERROR: main.v:3: syntax error", None),
+        ] {
+            assert_eq!(out_of_cells(text), cells, "{text}");
+        }
+    }
 
     #[test]
     fn includes_are_found_recursively_and_must_stay_inside() {

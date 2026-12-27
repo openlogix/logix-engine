@@ -2283,7 +2283,11 @@ async fn a_debug_build_keeps_the_designs_attributes() {
     }
     let design =
         std::fs::read_to_string(src.join("_build_debug/debug_src/design_debug.il")).unwrap();
-    assert!(design.contains("attribute \\src \"main.v:"), "{design}");
+    // Since December 2026, yosys keeps the places in a table of their own, and
+    // the attribute has a number in it.
+    let in_line = design.contains("attribute \\src \"main.v:");
+    let in_table = design.contains("attribute \\src \"@") && design.contains(" \"main.v\"");
+    assert!(in_line || in_table, "{design}");
 }
 
 /// A design whose logic runs on an internal clock, half the board's.
@@ -2409,17 +2413,24 @@ async fn a_debug_build_that_doesnt_fit_says_so() {
         "{}",
         err.message
     );
+    // The design fills the FPGA's RAM blocks and nearly all its logic cells, so
+    // with the debugger both run out: nextpnr names the RAM blocks, or, since
+    // December 2026, the logic cells first.
+    let (short, cells) = if err.message.contains("there aren't enough RAM blocks") {
+        ("Free a RAM block in the design", "ICESTORM_RAM")
+    } else {
+        ("there aren't enough logic cells", "ICESTORM_LC")
+    };
     assert!(
-        err.message.contains("there aren't enough RAM blocks")
+        err.message.contains(short)
             && err
                 .message
-                .contains("The debugger alone takes about 1 RAM block")
-            && err.message.contains("Free a RAM block in the design"),
+                .contains("The debugger alone takes about 1 RAM block"),
         "{}",
         err.message
     );
     // nextpnr's own words stay in the details.
-    assert!(err.details.contains("ICESTORM_RAM"), "{}", err.details);
+    assert!(err.details.contains(cells), "{}", err.details);
 }
 
 /// Test points: nets routed to free board pins, for a scope or a logic analyzer.
