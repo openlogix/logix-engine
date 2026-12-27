@@ -486,10 +486,6 @@ impl crate::progress::OutputSink for DisplayOutput {
     fn message(&self, text: &str) {
         self.inner.message(&self.display.text(text));
     }
-
-    fn warning(&self, text: &str) {
-        self.inner.warning(&self.display.text(text));
-    }
 }
 
 #[cfg(test)]

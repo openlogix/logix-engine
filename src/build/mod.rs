@@ -649,7 +649,7 @@ pub async fn build(
                 },
             )?;
         }
-        say_bitstream(fpga.toolchain(), req.options, &req.build_folder, call);
+        say_bitstream(fpga.toolchain(), &req.build_folder, call);
         let mut result = record.result;
         result.up_to_date = true;
         return Ok(result);
@@ -754,7 +754,7 @@ pub async fn build(
         )
         .await?;
     }
-    say_bitstream(fpga.toolchain(), req.options, out, call);
+    say_bitstream(fpga.toolchain(), out, call);
 
     let report = fs::read_to_string(out.join("hardware.pnr"))
         .map_err(|e| ToolError::new(Category::Tool, format!("nextpnr wrote no report: {e}")))?;
@@ -802,10 +802,8 @@ pub async fn build(
 }
 
 /// Says in the live output, for diagnostics, how large the bitstream is and
-/// whether it's compressed; and warns when the request turned compression
-/// off, so nobody leaves the fallback on without noticing. Not one of the
-/// build's warnings: warnings_as_errors must not fail it.
-fn say_bitstream(toolchain: Toolchain, options: BuildOptions, build_folder: &Path, call: &Call) {
+/// whether it's compressed.
+fn say_bitstream(toolchain: Toolchain, build_folder: &Path, call: &Call) {
     let name = bitstream_name(toolchain);
     // Without it the build has failed, or fails next.
     if let Ok(bytes) = fs::read(build_folder.join(name)) {
@@ -813,16 +811,7 @@ fn say_bitstream(toolchain: Toolchain, options: BuildOptions, build_folder: &Pat
         log::info!("{note}");
         call.output.message(&note);
     }
-    if toolchain == Toolchain::Openxc7 && !options.compress {
-        log::warn!("{NOT_COMPRESSED}");
-        call.output.warning(NOT_COMPRESSED);
-    }
 }
-
-/// What a build with disable_compression says.
-const NOT_COMPRESSED: &str = "Warning: compression is disabled, so uploads take longer. This is \
-     only a fallback for a board that doesn't start with a compressed bitstream. If yours \
-     doesn't, please report it to Open Logix: https://github.com/openlogix/logix-engine/issues";
 
 /// Such as "Bitstream: hardware.bit, 276,970 bytes, compressed.". Whether a
 /// Xilinx one is compressed is read from the file, since older tools ignore
