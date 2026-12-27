@@ -414,7 +414,6 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
-    #[cfg(unix)]
     /// The watcher ends a tool when the engine is gone (its end of the pipe
     /// closes), and leaves it alone when its run ended.
     #[cfg(unix)]
@@ -440,6 +439,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn captures_output_and_status() {
         let tmp = tempfile::tempdir().unwrap();

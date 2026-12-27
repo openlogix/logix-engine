@@ -1,0 +1,5 @@
+{
+  "about": "Driving a net on the board.",
+  "board": "icesugar-1-5",
+  "answer": "Values read before, while enable is driven low (the same twice) and after; enable released; the sources unchanged."
+}

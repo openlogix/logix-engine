@@ -1,0 +1,1 @@
+My iCESugar v1.5 is connected. Run this design on it, then write me a Python script, watch.py, that I can run myself in a terminal, with no AI, to print the values of state and counter from the running board ten times, twice per second. Run it to check that it works.

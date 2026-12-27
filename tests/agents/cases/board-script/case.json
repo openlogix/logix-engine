@@ -1,0 +1,5 @@
+{
+  "about": "A script that debugs the board on its own.",
+  "board": "icesugar-1-5",
+  "answer": "watch.py works through the engine's command line; run here again after the agent ended."
+}

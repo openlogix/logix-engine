@@ -1,0 +1,1 @@
+My iCESugar v1.5 is connected. Run this design on it and show me, on the real board, that the counter stops while enable is low and goes on when it's high again. Don't change my source files.

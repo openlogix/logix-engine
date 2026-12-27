@@ -30,6 +30,12 @@ each run ended, tests and builds each final design again, and lists the
 largest results and every refused call. `show <run>` prints what one agent
 did. The runs are in `~/.logix/agent-tests` (`--work` for another folder).
 
+`run --board` runs the cases that need a board (`"board"` in their
+`case.json`, today all on the iCESugar v1.5), one agent at a time: connect
+it first. They program its flash. Two of the others say in their prompt that
+no board is connected or expect none (`debug`, `program`), so run those with
+it unplugged.
+
 ## Read the results
 
 - **A design's checks** say whether the task was done right, whatever the
@@ -51,4 +57,4 @@ A folder in `cases/`, named for what it tries:
 | --- | --- |
 | `prompt.txt` | What the user says, in a user's words: no tool names, no hints |
 | `files/` | The project the agent starts with. None for a new project |
-| `case.json` | `about`; then `check` (how to check the final design: `board`, or `board_file` when the agent writes one, `test`, `build`, `unchanged` files, the project's `folder`) or `answer` (what a right answer says); and `prepare` for a project with an earlier run's results |
+| `case.json` | `about`; then `check` (how to check the final design: `board`, or `board_file` when the agent writes one, `test`, `build`, `unchanged` files, the project's `folder`) or `answer` (what a right answer says); `prepare` for a project with an earlier run's results; and `board` when it needs one connected |

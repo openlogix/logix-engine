@@ -160,7 +160,7 @@ def run_one(work, options, case, model, n):
     server = {
         "command": str(work / "engine-program/logix-engine"),
         "args": ["--engine-folder", str(work / "engine-data")],
-        "env": {"HOME": str(work / "home")},
+        "env": {"HOME": str(work / "home"), "PATH": f"{work}/engine-program:/usr/bin:/bin:/usr/sbin:/sbin"},
     }
     (folder / "mcp.json").write_text(json.dumps({"mcpServers": {"logix-engine": server}}))
     (folder / "sandbox.sb").write_text(sandbox(work, folder, options.hide))
@@ -198,12 +198,21 @@ def run(options):
     program.mkdir(parents=True, exist_ok=True)
     shutil.copy2(options.engine, program / "logix-engine")
     stand_in_viewer(work)
+    # Nor does the debug panel open in the browser here.
+    (program / "open").write_text("#!/bin/sh\n")
+    (program / "open").chmod(0o755)
     # Its packages, downloaded once for every agent.
     engine = Engine(work)
     ready, error = engine.call("check_updates")
     print(error or "\n".join(ready["summary"]) or "The engine's packages are up to date.")
     engine.close()
-    cases = options.case or sorted(p.name for p in CASES.iterdir() if p.is_dir())
+    cases = [p.parent.name for p in sorted(CASES.glob("*/case.json"))]
+    cases = [c for c in cases if ("board" in json.loads((CASES / c / "case.json").read_text())) == options.board]
+    if set(options.case or []) - set(cases):
+        raise SystemExit("--board runs only the cases that need a board, and without it they don't run.")
+    cases = options.case or cases
+    if options.board:
+        options.at_once = 1
     jobs = [(c, m, n) for n in range(1, options.times + 1) for c in cases for m in options.model or MODELS]
     with concurrent.futures.ThreadPoolExecutor(options.at_once) as pool:
         for job in [pool.submit(run_one, work, options, *j) for j in jobs]:
@@ -369,6 +378,8 @@ def main():
     p.add_argument("--model", action="append", help=f"a model (repeat for more; default: {', '.join(MODELS)})")
     p.add_argument("--times", type=int, default=1, help="runs of each case with each model")
     p.add_argument("--at-once", type=int, default=5, help="agents at the same time")
+    p.add_argument("--board", action="store_true",
+                   help="only the cases that need a board, connected, one agent at a time")
     p.add_argument("--minutes", type=int, default=15, help="an agent's time limit")
     p.add_argument("--budget", type=float, default=4, help="an agent's limit in US dollars")
     p.add_argument("--hide", action="append", type=pathlib.Path, default=[],

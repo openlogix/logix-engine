@@ -1,0 +1,1 @@
+This design should answer every small letter sent over the serial port with its capital. The simulation passes, but my iCESugar v1.5 answers nothing. The board is connected. Find out why, fix it, and check on the board that it works.

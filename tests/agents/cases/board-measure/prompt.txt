@@ -1,0 +1,1 @@
+This design measures the FPGA's own oscillator against the crystal of my iCESugar v1.5, which is connected. What frequency does my chip's oscillator really have? I need the value from the board, not the datasheet's. Don't change my design.

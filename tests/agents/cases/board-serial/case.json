@@ -1,0 +1,5 @@
+{
+  "about": "A fault that only the board shows: rx and tx on each other's pins.",
+  "board": "icesugar-1-5",
+  "answer": "rx is pin 4 and tx pin 6, which pinout.pcf had the other way round; checked by sending letters to the board."
+}
