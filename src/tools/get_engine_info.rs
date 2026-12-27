@@ -56,6 +56,10 @@ pub struct GetEngineInfoOutput {
     /// tool needs them. On by default. The host turns it off with the
     /// --no-auto-download command-line argument.
     pub auto_download: bool,
+    /// This engine's own program, an absolute path, such as for a script of
+    /// the user's that starts it with the arguments in command_line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine_program: Option<String>,
     /// The command-line arguments the engine was launched with, as given.
     pub command_line: Vec<String>,
     /// The log file this engine process writes, in the logs subfolder of the
@@ -289,6 +293,9 @@ pub fn run(
         engine_commit: Some(state::ENGINE_COMMIT.to_string()).filter(|c| !c.is_empty()),
         engine_folder: state.engine_folder.clone(),
         auto_download: state.auto_download,
+        engine_program: std::env::current_exe()
+            .ok()
+            .map(|p| p.display().to_string()),
         command_line: state.command_line.clone(),
         log_file: state.log_file.display().to_string(),
         packages: package_list(state),
@@ -523,6 +530,7 @@ mod tests {
             engine_commit: Some("abc1234".into()),
             engine_folder: "/Users/you/.logix/ide/engine-data".into(),
             auto_download: true,
+            engine_program: None,
             command_line: vec![
                 "--engine-folder".into(),
                 "/Users/you/.logix/ide/engine-data".into(),

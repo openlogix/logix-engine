@@ -155,6 +155,7 @@ def run_one(work, options, case, model, n):
     # A name that tells the agent nothing.
     folder = work / "runs" / hashlib.sha1(name.encode()).hexdigest()[:8]
     shutil.rmtree(folder, ignore_errors=True)
+    about = json.loads((CASES / case / "case.json").read_text())
     prepare(work, folder, case)
     (folder / "case").write_text(name)
     server = {
@@ -163,7 +164,7 @@ def run_one(work, options, case, model, n):
         "env": {"HOME": str(work / "home"), "PATH": f"{work}/engine-program:/usr/bin:/bin:/usr/sbin:/sbin"},
     }
     (folder / "mcp.json").write_text(json.dumps({"mcpServers": {"logix-engine": server}}))
-    (folder / "sandbox.sb").write_text(sandbox(work, folder, options.hide))
+    (folder / "sandbox.sb").write_text(sandbox(work, folder, [*options.hide, *about.get("hide", [])]))
     home = os.environ["HOME"]
     environment = {k: os.environ[k] for k in ("HOME", "USER", "LOGNAME", "TMPDIR") if k in os.environ}
     environment |= {"LANG": "en_US.UTF-8", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
@@ -196,6 +197,8 @@ def run(options):
     work = options.work.resolve()
     program = work / "engine-program"
     program.mkdir(parents=True, exist_ok=True)
+    # A new file: macOS stops a program whose file was written over.
+    (program / "logix-engine").unlink(missing_ok=True)
     shutil.copy2(options.engine, program / "logix-engine")
     stand_in_viewer(work)
     # Nor does the debug panel open in the browser here.

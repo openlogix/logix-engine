@@ -68,6 +68,10 @@ const INSTRUCTIONS: &str = "Logix Engine builds, simulates and tests FPGA design
     https://www.openlogix.org/logix-engine/debugging-with-ai/ first. Then list_nets, a debug \
     file (edit_debug_file, check_debug_file), build with debug_file, program_board, \
     open_debug, read_debug and write_debug, open_debug_panel for the user, and close_debug.\n\
+    SCRIPT for the user to run without you: it starts the engine and calls its tools over MCP \
+    (stdin and stdout, a JSON message per line; get_engine_info gives its program and \
+    arguments). It never runs the FPGA tools in the engine's \
+    folder, which move and change with updates.\n\
     PROJECT: one that has a layout of its own, such as a frontend's, keeps it: follow its \
     AGENTS.md or CLAUDE.md. Open Logix frontends, such as IDEs, may have their own project \
     model: read https://www.openlogix.org/llms.txt, or, if it isn't there, \

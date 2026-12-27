@@ -600,7 +600,25 @@ Program the board with the design.
 The agent reports that the board isn't detected, and what to check.
 Connect it again and ask again.
 
-## 14. Keep going
+## 14. Upload without the agent (optional)
+
+The agent can also write a script for what you do often, such as building
+the design and programming the board. You then run it yourself, with no AI.
+
+**AI prompt:**
+
+```text
+Write a script that uses Logix Engine to build the design and program the board, so I can run it myself in a terminal, without you. Write it in a language my computer already has, so I have nothing to install. Each time it runs, it should use the files that are in the folder then, so it still works after I add, change or remove files. Run it to check that it works, then tell me how to run it.
+```
+
+The agent picks the language, so your script may differ from someone
+else's. It ends with the command that runs the script.
+
+Try it: change something in the design, such as the rainbow's speed, save
+the file, and run the script. The board shows the change. If the design has a
+mistake, the script says what's wrong and leaves the board as it is.
+
+## 15. Keep going
 
 Some ideas, each one prompt:
 

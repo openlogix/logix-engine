@@ -50,6 +50,13 @@
           "description": "Whether the engine downloads and repairs packages automatically when a\ntool needs them. On by default. The host turns it off with the\n--no-auto-download command-line argument.",
           "type": "boolean"
         },
+        "engine_program": {
+          "description": "This engine's own program, an absolute path, such as for a script of\nthe user's that starts it with the arguments in command_line.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "command_line": {
           "description": "The command-line arguments the engine was launched with, as given.",
           "type": "array",

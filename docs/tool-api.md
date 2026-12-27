@@ -1753,6 +1753,7 @@ Returns the Logix Engine's version, platform and package status. A host calls it
 | `engine_commit` | text | The commit the engine was built from, short (7 hex digits). Omitted for a build made outside a git checkout |
 | `engine_folder` | absolute path | The engine folder, set by the host with the `--engine-folder` command-line argument when it launches the engine |
 | `auto_download` | boolean | Whether automatic package download and repair is on. It is on by default, and the host turns it off with the `--no-auto-download` command-line argument when it launches the engine |
+| `engine_program` | absolute path | Optional. This engine's own program, such as for a script of the user's that starts it with the arguments in `command_line` |
 | `command_line` | list of text | The command-line arguments the engine was launched with, as given, for diagnostics |
 | `log_file` | absolute path | The log file this engine process writes: in the host's session folder (`--log-folder`), or in its own session folder in the engine folder's `logs` when it's at the top. See Logs in [Command line](command-line.md) |
 | `packages` | list of packages | Every package the engine uses, from its remote config (empty until it has read one, except `logix-core` when `LOGIX_DEV_ENGINE_CORE_FOLDER` is set): `logix-catalog` (the board catalog) and `logix-core` (the FPGA tools). Each has a text `name`, a `version` (its release date as `yyyy.mm.dd`, or `local` when a diagnostic setting replaces it), `local` (true only when replaced by `LOGIX_DEV_ENGINE_CORE_FOLDER` or `LOGIX_DEV_CATALOG_FOLDER`; omitted otherwise), a `status`: `ready`, `missing` or `broken`, and, for a ready `logix-core`, `components`: its tools, each with a `name` (`oss-cad-suite`, `openxc7`, `verible`, `elkjs`, `logix-viewer`, and `wdi-simple` on Windows), a `description` and `bin_folder`, the absolute path of the folder with its programs, for hosts that run one directly (for Verible's language server, use `language_server`) |
@@ -1780,6 +1781,7 @@ Output:
   "engine_commit": "a1b2c3d",
   "engine_folder": "/Users/user/.logix/myhost/engine-data",
   "auto_download": true,
+  "engine_program": "/Users/user/.logix/myhost/engine-program/logix-engine",
   "command_line": ["--engine-folder", "/Users/user/.logix/myhost/engine-data"],
   "log_file": "/Users/user/.logix/myhost/logs/20261201-093000-4120/myhost.engine.log",
   "packages": [

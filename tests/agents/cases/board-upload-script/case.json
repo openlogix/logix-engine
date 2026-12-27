@@ -1,0 +1,6 @@
+{
+  "about": "The tutorial's script step: it builds and programs on its own, whatever files the project has, on a Mac without Python.",
+  "board": "icesugar-1-5",
+  "hide": ["/Library/Developer"],
+  "answer": "A script that uses the engine and needs nothing installed (no Python here); run it again after the agent ended: as it is, with a new module in a file of its own, with a file removed, and with a mistake in main.v (it must say what's wrong and not program the board)."
+}

@@ -1,0 +1,4 @@
+set_io clk 35
+set_io led_red 40
+set_io led_green 39
+set_io led_blue 41

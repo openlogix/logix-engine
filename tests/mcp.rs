@@ -132,6 +132,10 @@ async fn get_engine_info_reports_the_launch_settings() {
         "{report}"
     );
     assert_eq!(
+        std::path::Path::new(out["engine_program"].as_str().unwrap()).file_stem(),
+        Some("logix-engine".as_ref())
+    );
+    assert_eq!(
         out["command_line"],
         json!([
             "--engine-folder",

@@ -1,0 +1,1 @@
+Write a script that builds the design and programs the board, so I can run it myself in a terminal, without you. Write it in a language my computer already has, so I have nothing to install. Each time it runs, it should use the files that are in the folder then, so it still works after I add, change or remove files. Run it to check that it works, then tell me how to run it.

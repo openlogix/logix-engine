@@ -57,4 +57,4 @@ A folder in `cases/`, named for what it tries:
 | --- | --- |
 | `prompt.txt` | What the user says, in a user's words: no tool names, no hints |
 | `files/` | The project the agent starts with. None for a new project |
-| `case.json` | `about`; then `check` (how to check the final design: `board`, or `board_file` when the agent writes one, `test`, `build`, `unchanged` files, the project's `folder`) or `answer` (what a right answer says); `prepare` for a project with an earlier run's results; and `board` when it needs one connected |
+| `case.json` | `about`; then `check` (how to check the final design: `board`, or `board_file` when the agent writes one, `test`, `build`, `unchanged` files, the project's `folder`) or `answer` (what a right answer says); `prepare` for a project with an earlier run's results; `board` when it needs one connected; and `hide`, folders of this computer a user may not have, such as Apple's developer tools |
