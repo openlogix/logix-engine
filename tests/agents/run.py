@@ -272,7 +272,9 @@ def check_copy(engine, work, folder, case, check, options):
         if not boards:
             return ["NO BOARD FILE"]
         inputs["board"], inputs["custom_boards_folder"] = boards[0].stem, str(boards[0].parent)
-    if check.get("test"):
+    if check.get("test") and not testbenches:
+        said.append("no testbench")
+    elif check.get("test"):
         result, error = engine.call("test", testbench_files=testbenches, **inputs)
         said.append("tests pass" if result and result["passed"] else f"TESTS FAIL {error or ''}")
     if check.get("build"):
