@@ -67,6 +67,7 @@ struct DebugBuildInput {
     verbose_synthesis: bool,
     verbose_pnr: bool,
     use_dsp: Option<bool>,
+    disable_compression: bool,
     clocks: BTreeMap<String, crate::build::clocks::ClockTarget>,
 }
 
@@ -201,6 +202,7 @@ pub async fn run(
         verbose_synthesis: request.verbose_synthesis,
         verbose_pnr: request.verbose_pnr,
         use_dsp: request.use_dsp,
+        disable_compression: request.disable_compression,
         clocks: request.clocks,
     };
     // The request, checked as build checks it.
@@ -405,6 +407,7 @@ pub async fn run(
         lint: false,
         debug_file: None,
         use_dsp: input.use_dsp,
+        disable_compression: input.disable_compression,
         check_clocks: false,
         warnings_as_errors: false,
         clocks: input.clocks.clone(),

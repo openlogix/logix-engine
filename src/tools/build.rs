@@ -136,6 +136,13 @@ pub struct BuildInput {
     /// omitted there).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub use_dsp: Option<bool>,
+    /// Write a Xilinx bitstream whole instead of compressed. Bitstreams for
+    /// Xilinx FPGAs are compressed, for faster uploads and starts; this is
+    /// for a board that fails to start with one. Temporary: once
+    /// compression has proved itself on more boards, this is accepted and
+    /// does nothing. Ignored for other FPGAs. Defaults to false.
+    #[serde(default)]
+    pub disable_compression: bool,
     /// Check that the design's clocks are fast enough: the build is a
     /// design error (action fix_clocks) when a clock can't reach its target
     /// speed with its margin, when a clock's speed isn't known and clocks
@@ -376,7 +383,7 @@ pub fn check(input: BuildInput) -> Result<BuildRequest, ToolError> {
     check_constraint_extension(&board, &input.constraint_file)?;
     let build_folder = check_build_folder(&input.build_folder, &src)?;
     Ok(BuildRequest {
-        options: BuildOptions::new(&board.fpga, input.use_dsp),
+        options: BuildOptions::new(&board.fpga, input.use_dsp, input.disable_compression),
         board,
         top_module: input.top_module,
         source_folder: src,

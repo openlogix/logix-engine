@@ -762,7 +762,17 @@ async fn builds_a_xilinx_design() {
         std::fs::copy(from.join(f), src.join(f)).unwrap();
     }
     let input = json!({"board": "arty-a7-35t", "constraint_file": "main.xdc"});
+    let mut whole_input = input.clone();
+    whole_input["disable_compression"] = json!(true);
+    let out = build_it(&state, &src, whole_input).await.unwrap();
+    assert!(!out.commands[3].args.iter().any(|a| a.contains("compress")));
+    let whole = 2_192_000..2_193_000;
+    let bit = std::fs::read(src.join("_build/hardware.bit")).unwrap();
+    assert!(whole.contains(&bit.len()), "{}", bit.len());
+
+    // Built again without the option: it's part of what a build depends on.
     let out = build_it(&state, &src, input.clone()).await.unwrap();
+    assert!(!out.up_to_date);
     let tools: Vec<_> = out.commands.iter().map(|c| c.tool.as_str()).collect();
     assert_eq!(
         tools,
@@ -822,7 +832,6 @@ async fn builds_a_xilinx_design() {
             .args
             .ends_with(&["--compress".into(), "--undefok=compress".into()])
     );
-    let whole = 2_192_000..2_193_000;
     assert!(
         (100_000..500_000).contains(&bit.len()) || whole.contains(&bit.len()),
         "{}",

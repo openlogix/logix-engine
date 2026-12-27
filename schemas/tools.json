@@ -8126,6 +8126,11 @@
             "null"
           ]
         },
+        "disable_compression": {
+          "description": "Write a Xilinx bitstream whole instead of compressed. Bitstreams for\nXilinx FPGAs are compressed, for faster uploads and starts; this is\nfor a board that fails to start with one. Temporary: once\ncompression has proved itself on more boards, this is accepted and\ndoes nothing. Ignored for other FPGAs. Defaults to false.",
+          "type": "boolean",
+          "default": false
+        },
         "check_clocks": {
           "description": "Check that the design's clocks are fast enough: the build is a\ndesign error (action fix_clocks) when a clock can't reach its target\nspeed with its margin, when a clock's speed isn't known and clocks\ngives no target, or when clocks names a clock the design doesn't\nhave. The error's data.build holds the whole build result. A debug\nbuild isn't checked. Defaults to false.",
           "type": "boolean",

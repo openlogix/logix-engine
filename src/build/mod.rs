@@ -205,6 +205,7 @@ pub fn pnr_command(
 pub fn pack_commands(
     fpga: &FpgaDefinition,
     package_dir: &Path,
+    options: BuildOptions,
 ) -> Vec<(&'static str, Vec<OsString>)> {
     match fpga.toolchain() {
         Toolchain::Ice40 => vec![(
@@ -236,6 +237,24 @@ pub fn pack_commands(
             let db = package_dir
                 .join("share/nextpnr/external/prjxray-db")
                 .join(fpga.family.prjxray_family().unwrap_or_default());
+            let mut to_bit: Vec<OsString> = vec![
+                "--part_file".into(),
+                db.join(device).join("part.yaml").into(),
+                "--part_name".into(),
+                device.into(),
+                "--frm_file".into(),
+                "hardware.frames".into(),
+                "--output_file".into(),
+                "hardware.bit".into(),
+            ];
+            if options.compress {
+                // Equal frames once: most are empty, so the file is several
+                // times smaller, and uploads and starts from flash are
+                // faster (an Arty A7-35T: 35 s and 6 s became 8 s and 1 s).
+                // Tools from before 2026-12-25 don't have the flag, and
+                // ignore it with --undefok.
+                to_bit.extend(["--compress".into(), "--undefok=compress".into()]);
+            }
             vec![
                 (
                     "fasm2frames",
@@ -248,26 +267,7 @@ pub fn pack_commands(
                         "hardware.frames".into(),
                     ],
                 ),
-                (
-                    "xc7frames2bit",
-                    vec![
-                        "--part_file".into(),
-                        db.join(device).join("part.yaml").into(),
-                        "--part_name".into(),
-                        device.into(),
-                        "--frm_file".into(),
-                        "hardware.frames".into(),
-                        "--output_file".into(),
-                        "hardware.bit".into(),
-                        // Equal frames once: most are empty, so the file is
-                        // several times smaller, and uploads and starts from
-                        // flash are faster (an Arty A7-35T: 35 s and 6 s
-                        // became 8 s and 1 s). Tools from before 2026-12-25
-                        // don't have the flag, and ignore it with --undefok.
-                        "--compress".into(),
-                        "--undefok=compress".into(),
-                    ],
-                ),
+                ("xc7frames2bit", to_bit),
             ]
         }
     }
@@ -292,17 +292,20 @@ pub fn pnr_package(arch: Toolchain) -> &'static str {
 pub struct BuildOptions {
     /// Use the FPGA's DSP blocks for multiplications.
     pub dsp: bool,
+    /// Compress the bitstream: Xilinx only (ECP5's always is).
+    pub compress: bool,
 }
 
 impl BuildOptions {
     /// The options for an FPGA: its own default where the request says
     /// nothing, and never DSP blocks it doesn't have.
-    pub fn new(fpga: &FpgaDefinition, use_dsp: Option<bool>) -> Self {
+    pub fn new(fpga: &FpgaDefinition, use_dsp: Option<bool>, disable_compression: bool) -> Self {
         BuildOptions {
             dsp: match fpga.dsp_default() {
                 Some(default) => use_dsp.unwrap_or(default),
                 None => false,
             },
+            compress: fpga.toolchain() == Toolchain::Openxc7 && !disable_compression,
         }
     }
 }
@@ -739,7 +742,7 @@ pub async fn build(
 
     // Bitstream.
     phases.start("Packing bitstream");
-    for (pack_tool, args) in pack_commands(fpga, &pnr_dir) {
+    for (pack_tool, args) in pack_commands(fpga, &pnr_dir, req.options) {
         run_step(
             "packing the bitstream",
             pack_tool,
