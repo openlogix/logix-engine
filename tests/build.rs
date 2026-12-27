@@ -762,9 +762,37 @@ async fn builds_a_xilinx_design() {
         std::fs::copy(from.join(f), src.join(f)).unwrap();
     }
     let input = json!({"board": "arty-a7-35t", "constraint_file": "main.xdc"});
+    // Whole, with its warning, which isn't one of the build's: it must not
+    // fail a build with warnings_as_errors.
+    #[derive(Default)]
+    struct Said(std::sync::Mutex<Vec<String>>);
+    impl logix_engine::progress::OutputSink for Said {
+        fn line(&self, _: &logix_engine::progress::ToolLine) {}
+        fn message(&self, text: &str) {
+            self.0.lock().unwrap().push(format!("message {text}"));
+        }
+        fn warning(&self, text: &str) {
+            self.0.lock().unwrap().push(format!("warning {text}"));
+        }
+    }
+    let said = Arc::new(Said::default());
+    let mut c = Call::new(Arc::new(NoProgress), CancellationToken::new());
+    c.output = said.clone();
     let mut whole_input = input.clone();
     whole_input["disable_compression"] = json!(true);
-    let out = build_it(&state, &src, whole_input).await.unwrap();
+    let out = build::run(&state, request(&src, whole_input), &c)
+        .await
+        .unwrap();
+    {
+        let said = said.0.lock().unwrap();
+        let [size, warning] = &said[..] else {
+            panic!("{said:?}")
+        };
+        assert!(size.starts_with("message Bitstream: hardware.bit, 2,192,"));
+        assert!(size.ends_with(" bytes, not compressed."), "{size}");
+        assert!(warning.starts_with("warning Warning: compression is disabled"));
+        assert!(!out.diagnostics.iter().any(|d| d.text.contains("compress")));
+    }
     assert!(!out.commands[3].args.iter().any(|a| a.contains("compress")));
     let whole = 2_192_000..2_193_000;
     let bit = std::fs::read(src.join("_build/hardware.bit")).unwrap();

@@ -649,6 +649,7 @@ pub async fn build(
                 },
             )?;
         }
+        say_bitstream(fpga.toolchain(), req.options, &req.build_folder, call);
         let mut result = record.result;
         result.up_to_date = true;
         return Ok(result);
@@ -753,6 +754,7 @@ pub async fn build(
         )
         .await?;
     }
+    say_bitstream(fpga.toolchain(), req.options, out, call);
 
     let report = fs::read_to_string(out.join("hardware.pnr"))
         .map_err(|e| ToolError::new(Category::Tool, format!("nextpnr wrote no report: {e}")))?;
@@ -797,6 +799,59 @@ pub async fn build(
     write_record(out, &record)?;
     log::info!("Build in {} done", out.display());
     Ok(result)
+}
+
+/// Says in the live output, for diagnostics, how large the bitstream is and
+/// whether it's compressed; and warns when the request turned compression
+/// off, so nobody leaves the fallback on without noticing. Not one of the
+/// build's warnings: warnings_as_errors must not fail it.
+fn say_bitstream(toolchain: Toolchain, options: BuildOptions, build_folder: &Path, call: &Call) {
+    let name = bitstream_name(toolchain);
+    // Without it the build has failed, or fails next.
+    if let Ok(bytes) = fs::read(build_folder.join(name)) {
+        let note = bitstream_note(toolchain, name, &bytes);
+        log::info!("{note}");
+        call.output.message(&note);
+    }
+    if toolchain == Toolchain::Openxc7 && !options.compress {
+        log::warn!("{NOT_COMPRESSED}");
+        call.output.warning(NOT_COMPRESSED);
+    }
+}
+
+/// What a build with disable_compression says.
+const NOT_COMPRESSED: &str = "Warning: compression is disabled, so uploads take longer. This is \
+     only a fallback for a board that doesn't start with a compressed bitstream. If yours \
+     doesn't, please report it to Open Logix: https://github.com/openlogix/logix-engine/issues";
+
+/// Such as "Bitstream: hardware.bit, 276,970 bytes, compressed.". Whether a
+/// Xilinx one is compressed is read from the file, since older tools ignore
+/// the request for it. iCE40's and Gowin's have no compression to speak of.
+fn bitstream_note(toolchain: Toolchain, name: &str, bytes: &[u8]) -> String {
+    let compression = match toolchain {
+        Toolchain::Openxc7 if is_whole_xilinx(bytes) => ", not compressed",
+        Toolchain::Openxc7 | Toolchain::Ecp5 => ", compressed",
+        Toolchain::Ice40 | Toolchain::Gowin => "",
+    };
+    let digits = bytes.len().to_string();
+    let mut size = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            size.push(',');
+        }
+        size.push(c);
+    }
+    format!("Bitstream: {name}, {size} bytes{compression}.")
+}
+
+/// Whether a 7 series bitstream writes all its frames at once: near its
+/// start, an empty write to the frame data register (FDRI), then a type 2
+/// packet with the words of every frame. A compressed one writes frame by
+/// frame (UG470, "Configuration Packets").
+fn is_whole_xilinx(bytes: &[u8]) -> bool {
+    bytes[..bytes.len().min(2048)]
+        .windows(5)
+        .any(|w| w[..4] == [0x30, 0x00, 0x40, 0x00] && w[4] >> 4 == 5)
 }
 
 /// Notes in the build record whether the checks the request asks for failed.
@@ -850,6 +905,36 @@ fn write_record(build_folder: &Path, record: &BuildRecord) -> Result<(), ToolErr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bitstreams_note_says_its_size_and_compression() {
+        let whole = [&[0xff; 334][..], &[0x30, 0, 0x40, 0, 0x50, 8, 0x5a, 0x5c]].concat();
+        let frames = [&[0xff; 334][..], &[0x30, 0, 0x40, 0x65, 0x50, 0, 0, 0]].concat();
+        for (toolchain, bytes, note) in [
+            (
+                Toolchain::Openxc7,
+                &whole[..],
+                "Bitstream: b, 342 bytes, not compressed.",
+            ),
+            (
+                Toolchain::Openxc7,
+                &frames[..],
+                "Bitstream: b, 342 bytes, compressed.",
+            ),
+            (
+                Toolchain::Ecp5,
+                &[0; 1_234_567][..],
+                "Bitstream: b, 1,234,567 bytes, compressed.",
+            ),
+            (
+                Toolchain::Ice40,
+                &[0; 1000][..],
+                "Bitstream: b, 1,000 bytes.",
+            ),
+        ] {
+            assert_eq!(bitstream_note(toolchain, "b", bytes), note);
+        }
+    }
 
     #[test]
     fn out_of_cells_reads_both_of_nextpnrs_messages() {

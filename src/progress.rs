@@ -91,6 +91,8 @@ pub trait OutputSink: Send + Sync {
     /// A line from the engine itself, such as how the board will be
     /// programmed.
     fn message(&self, _text: &str) {}
+    /// A line from the engine itself that people should notice.
+    fn warning(&self, _text: &str) {}
 }
 
 /// A sink that drops output, for hosts that didn't ask for it.

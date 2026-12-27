@@ -103,6 +103,20 @@ impl ProgressSink for McpNotifier {
     }
 }
 
+impl McpNotifier {
+    /// Sends a line from the engine itself.
+    fn engine_line(&self, level: OutputLevel, text: &str) {
+        let Some(id) = &self.output_for else { return };
+        self.send(Note::Output(json!({
+            "request_id": id,
+            "tool": "logix-engine",
+            "kind": "message",
+            "level": level,
+            "text": text,
+        })));
+    }
+}
+
 impl OutputSink for McpNotifier {
     fn line(&self, line: &ToolLine) {
         let Some(id) = &self.output_for else { return };
@@ -135,13 +149,10 @@ impl OutputSink for McpNotifier {
     }
 
     fn message(&self, text: &str) {
-        let Some(id) = &self.output_for else { return };
-        self.send(Note::Output(json!({
-            "request_id": id,
-            "tool": "logix-engine",
-            "kind": "message",
-            "level": OutputLevel::Info,
-            "text": text,
-        })));
+        self.engine_line(OutputLevel::Info, text);
+    }
+
+    fn warning(&self, text: &str) {
+        self.engine_line(OutputLevel::Warning, text);
     }
 }
