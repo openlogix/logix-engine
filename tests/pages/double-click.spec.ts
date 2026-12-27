@@ -88,7 +88,7 @@ for (const width of [1400, 600, 360]) {
   test(`the waveform help is wide when it can be and never scrolls sideways (${width} px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await open(page, "plain", VIEWER_FEATURES);
-    await page.locator("#helpBtn").click();
+    await page.locator("#keysBtn").click();
     const m = await checkHelp(page, page.locator(".pop"), width);
     expect(m.width).toBeCloseTo(Math.min(440, width - 16), 0);
   });
@@ -99,7 +99,7 @@ for (const width of [1400, 600, 360]) {
     const file = fs.readdirSync(dir).find((f) => f.endsWith(".html"))!;
     await page.goto("file://" + path.join(dir, file) + "?theme=light");
     await expect(page.locator("svg.logix-diagram").first()).toBeVisible();
-    await page.locator("#helpBtn").click();
+    await page.locator("#keysBtn").click();
     const m = await checkHelp(page, page.locator(".help"), width);
     expect(m.width).toBeCloseTo(Math.min(440, width - 16), 0);
   });

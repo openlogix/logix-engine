@@ -52,7 +52,7 @@ test("a waveform opened without its testbench says so on a double-click, and ope
 test("the help list fits a short window and scrolls to its last line", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 320 });
   await open(page, "plain");
-  await page.locator("#helpBtn").click();
+  await page.locator("#keysBtn").click();
   const pop = page.locator(".pop");
   const box = (await pop.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(0);
@@ -137,7 +137,7 @@ test("in a host that opens sources, double-clicking a diagram block opens no sou
   await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
   await page.waitForTimeout(200);
   expect((await hostCalls(page)).some((c) => c[0] === "openSource")).toBe(false);
-  await page.locator("#helpBtn").click();
+  await page.locator("#keysBtn").click();
   await expect(page.locator(".help")).not.toContainText("Double-click a block");
   await expect(page.locator(".help")).toContainText("Go to source");
 });
@@ -171,7 +171,7 @@ test("in Logix Viewer, with no openSource, the diagram offers no source: its pla
   await page.goto("file://" + path.join(dir, file) + "?theme=light");
   await expect(page.locator("svg.logix-diagram")).toBeVisible();
   await expect(page.locator("#source")).toBeHidden();
-  await page.locator("#helpBtn").click();
+  await page.locator("#keysBtn").click();
   await expect(page.locator(".help")).toBeVisible();
   await expect(page.locator(".help")).not.toContainText("Double-click a block");
   expect((await hostCalls(page)).some((c) => c[0] === "openSource")).toBe(false);
@@ -369,23 +369,22 @@ for (const [name, file, box] of [
   ["waveform", () => path.join(PAGES, "plain.html"), ".pop"],
   ["diagram", diagramFile, ".help"],
 ] as const) {
-  test(`the ${name} page's help opens the host's documentation, when it has one`, async ({ page }) => {
+  test(`the ${name} page's ? opens the host's documentation, next to the keyboard button`, async ({ page }) => {
     await page.addInitScript(helpHost(["openHelp"]));
     await page.goto("file://" + file() + "?theme=light");
-    await expect(page.locator("#helpBtn")).toHaveAttribute("title", "Help: keyboard, mouse and documentation");
-    await page.locator("#helpBtn").click();
-    await page.locator(box).getByRole("button", { name: "Documentation" }).click();
+    await page.locator("#keysBtn").click();
+    await expect(page.locator(box)).toContainText("Keyboard and mouse");
+    await page.getByRole("button", { name: "Help", exact: true }).click();
     expect(await helpCalls(page)).toBe(1);
     await expect(page.locator(box)).toHaveCount(0);
   });
 
-  test(`the ${name} page's help has no documentation in a host without it`, async ({ page }) => {
+  test(`the ${name} page has no ? in a host without documentation, only the keyboard button`, async ({ page }) => {
     await page.addInitScript(helpHost([]));
     await page.goto("file://" + file() + "?theme=light");
-    await expect(page.locator("#helpBtn")).toHaveAttribute("title", "Help: keyboard and mouse");
-    await page.locator("#helpBtn").click();
+    await expect(page.locator("#helpBtn")).toBeHidden();
+    await page.getByRole("button", { name: "Keyboard and mouse", exact: true }).click();
     await expect(page.locator(box)).toContainText("Keyboard and mouse");
-    await expect(page.locator(box).getByRole("button", { name: "Documentation" })).toHaveCount(0);
   });
 }
 

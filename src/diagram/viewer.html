@@ -148,7 +148,8 @@ button[hidden] { display: none; }
     <button class="btn" id="exportBtn" title="Copy or save the diagram, to share">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></svg><span>Export</span>
     </button>
-    <button class="btn icon-btn" id="helpBtn" aria-label="Help" title="Help: keyboard and mouse">?</button>
+    <button class="btn icon-btn" id="keysBtn" aria-label="Keyboard and mouse" title="What the keyboard and the mouse do"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg></button>
+    <button class="btn icon-btn" id="helpBtn" aria-label="Help" title="Help about the Diagram window, in the documentation" hidden>?</button>
   </div>
 </header>
 <main class="canvas" id="canvas" aria-label="Diagram"></main>
@@ -655,8 +656,10 @@ button[hidden] { display: none; }
     menu = menuOf(items);
     placeAt(menu, e.currentTarget);
   });
-  if ((host()?.features || []).includes("openHelp")) $("helpBtn").title = "Help: keyboard, mouse and documentation";
-  $("helpBtn").addEventListener("click", (e) => {
+  // The host's documentation of this window, when it has one.
+  $("helpBtn").hidden = !(host()?.features || []).includes("openHelp");
+  $("helpBtn").addEventListener("click", () => { closeMenus(); host().openHelp(); });
+  $("keysBtn").addEventListener("click", (e) => {
     if (help) { closeMenus(); return; }
     closeMenus();
     help = document.createElement("div"); help.className = "help"; help.setAttribute("role", "dialog"); help.setAttribute("aria-label", "Keyboard and mouse");
@@ -668,18 +671,12 @@ button[hidden] { display: none; }
     ].concat(opensSource ? [["Go to source", "The module's source"], ["Right-click a block", "Expand a module, or go to its source"]]
       : [["Right-click a module", "Expand it"]]).concat([["Right-click a name", "Copy it"], ["Right-click, Up", "One module up"]]);
     help.innerHTML = `<h3>Keyboard and mouse</h3><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join("")}</div>`;
-    // The host's documentation of this window, when it has one.
-    if ((host()?.features || []).includes("openHelp")) {
-      const docs = document.createElement("button"); docs.className = "btn"; docs.textContent = "Documentation"; docs.style.marginTop = "12px";
-      docs.addEventListener("click", () => { host().openHelp(); closeMenus(); });
-      help.appendChild(docs);
-    }
     placeAt(help, e.currentTarget);
     // In a short window, as tall as the room below the button, scrolling.
     help.style.maxHeight = Math.max(80, window.innerHeight - help.getBoundingClientRect().top - 8) + "px";
   });
   document.addEventListener("pointerdown", (e) => {
-    if ((menu && !menu.contains(e.target) && !e.target.closest("#exportBtn")) || (help && !help.contains(e.target) && !e.target.closest("#helpBtn"))) closeMenus();
+    if ((menu && !menu.contains(e.target) && !e.target.closest("#exportBtn")) || (help && !help.contains(e.target) && !e.target.closest("#keysBtn"))) closeMenus();
   }, true);
   window.addEventListener("blur", closeMenus);
 
