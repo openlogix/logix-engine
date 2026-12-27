@@ -11,7 +11,7 @@ use super::{Call, EngineTool};
 use crate::board_pins::{self, BoardPins, PinInfo, bank_voltage, is_plain, standard_text};
 use crate::catalog::Toolchain;
 use crate::errors::ToolError;
-use crate::pin_file::{OtherLine, PinFile, Placed, Setting, mhz_text, settings_of};
+use crate::pin_file::{OtherLine, PULL_UPS, PinFile, Placed, Setting, mhz_text, settings_of};
 use crate::state::EngineState;
 
 pub struct EditConstraintFile;
@@ -26,9 +26,11 @@ impl EngineTool for EditConstraintFile {
         led[0]): set_pin (pin: the FPGA pin; it also sets the I/O standard the board uses \
         on that pin and, for an input on a board clock, the clock's speed, so call it alone \
         for the usual case; without pin, the port leaves the file with its settings); \
-        set_io_standard (value, such as LVCMOS33), set_pull (value: up, down or none), \
-        set_drive (ma), set_clock (mhz), set_global_clock (value, such as BUFG; Gowin) and \
-        set_bank_voltage (value, such as 3.3; Gowin), each without its value to take the \
+        set_io_standard (value, such as LVCMOS33), set_pull (value: up, down or none, \
+        or one of get_board_pins' pulls), \
+        set_drive (ma), set_clock (mhz), set_global_clock (value, such as BUFG; Gowin), \
+        set_bank_voltage (value, such as 3.3; Gowin), set_slew_rate (value: fast or slow) and \
+        set_open_drain (value: on or off; ECP5 and Gowin), each without its value to take the \
         setting out. get_board_pins gives the pins and values to choose from. It returns \
         the new text, for the host to write, changed, entries (every port the file names, \
         with its pin and settings, and its problems: a pin used twice, a pin the FPGA \
@@ -83,7 +85,9 @@ pub enum PinOperation {
         #[serde(default)]
         value: Option<String>,
     },
-    /// Sets the pull resistor: up, down or none.
+    /// Sets the pull resistor: up, down or none, or on iCE40 UltraPlus a
+    /// stronger pull-up, one of get_board_pins' settings.pulls (up_10k,
+    /// up_6.8k, up_3.3k).
     SetPull {
         port: String,
         #[serde(default)]
@@ -109,6 +113,19 @@ pub enum PinOperation {
     },
     /// Sets the supply voltage of the pin's bank, such as 3.3 (Gowin).
     SetBankVoltage {
+        port: String,
+        #[serde(default)]
+        value: Option<String>,
+    },
+    /// Sets how fast an output changes: fast or slow. Not iCE40.
+    SetSlewRate {
+        port: String,
+        #[serde(default)]
+        value: Option<String>,
+    },
+    /// Sets whether an output only pulls low, for lines several chips
+    /// share, such as I2C's: on or off (ECP5 and Gowin).
+    SetOpenDrain {
         port: String,
         #[serde(default)]
         value: Option<String>,
@@ -161,13 +178,19 @@ pub struct PinEntry {
     pub global_clock: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bank_voltage: Option<String>,
+    /// fast or slow.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slew_rate: Option<String>,
+    /// on or off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_drain: Option<String>,
     /// Its settings for people, such as "3.3 V, pull-up"; empty for none.
     pub settings_text: String,
     /// The settings to offer for it: those its direction has a use for, and
     /// those it has.
     pub offers: Vec<Setting>,
     /// What the file says about it that this tool doesn't read, as written,
-    /// such as SLEW_RATE=SLOW. Edits keep it.
+    /// such as HYSTERESIS=ON. Edits keep it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unread: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -225,7 +248,10 @@ fn edit(
         apply(&mut file, board, ports, op)
             .map_err(|why| ToolError::request(format!("operations[{i}]: {why}")))?;
     }
-    let placed = file.ports();
+    let mut placed = file.ports();
+    for p in &mut placed {
+        p.port = name_in_design(ports, &p.port);
+    }
     let view = View {
         toolchain,
         board,
@@ -268,6 +294,7 @@ fn apply(
     let (port, setting, value) = match op {
         SetPin { port, pin } => {
             check_port(port)?;
+            let port = &name_in_file(file, ports, port);
             return match pin.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
                 Some(pin) => place(file, board, ports, port, pin),
                 None => {
@@ -282,10 +309,40 @@ fn apply(
         SetClock { port, mhz } => (port, Setting::ClockMhz, mhz.map(|m| m.to_string())),
         SetGlobalClock { port, value } => (port, Setting::GlobalClock, value.clone()),
         SetBankVoltage { port, value } => (port, Setting::BankVoltage, value.clone()),
+        SetSlewRate { port, value } => (port, Setting::SlewRate, value.clone()),
+        SetOpenDrain { port, value } => (port, Setting::OpenDrain, value.clone()),
     };
     check_port(port)?;
+    let port = &name_in_file(file, ports, port);
+    if value
+        .as_deref()
+        .is_some_and(|v| lacks_strength(board, setting, v))
+    {
+        return Err(NO_STRENGTHS.into());
+    }
     file.set(port, setting, value.as_deref().filter(|v| !v.is_empty()))
 }
+
+/// The pin file's name for a port of the design (name_in_design).
+fn name_in_file(file: &PinFile, ports: Option<&[Port]>, port: &str) -> String {
+    if file.port(port).is_some() {
+        return port.to_string();
+    }
+    file.ports()
+        .into_iter()
+        .map(|p| p.port)
+        .find(|p| name_in_design(ports, p) == port)
+        .unwrap_or_else(|| port.to_string())
+}
+
+/// Whether a value is a pull-up strength the board's FPGA doesn't have.
+fn lacks_strength(board: &BoardPins, setting: Setting, value: &str) -> bool {
+    setting == Setting::Pull
+        && PULL_UPS[1..].iter().any(|p| p.0 == value)
+        && !board.settings.pulls.iter().any(|c| c.value == value)
+}
+
+const NO_STRENGTHS: &str = "This FPGA's pull-ups have only one strength.";
 
 /// Puts a port on a pin, with what the board says of that pin.
 fn place(
@@ -349,6 +406,26 @@ fn port_of<'a>(ports: Option<&'a [Port]>, bit: &str) -> Option<&'a Port> {
     ports?.iter().find(|p| p.bits.iter().any(|b| b == bit))
 }
 
+/// The design's name for a port the pin file names. nextpnr takes a port of
+/// one bit with or without [0]: led for `output [0:0] led`, or led[0] for
+/// `output led`.
+fn name_in_design(ports: Option<&[Port]>, port: &str) -> String {
+    let plain = |s: &str| s.strip_suffix("[0]").unwrap_or(s).to_string();
+    let one = || {
+        ports?
+            .iter()
+            .filter_map(|p| match p.bits.as_slice() {
+                [one] => Some(one),
+                _ => None,
+            })
+            .find(|one| plain(one) == plain(port))
+    };
+    if port_of(ports, port).is_some() {
+        return port.to_string();
+    }
+    one().cloned().unwrap_or_else(|| port.to_string())
+}
+
 fn direction(ports: Option<&[Port]>, bit: &str) -> Option<PortDirection> {
     port_of(ports, bit).map(|p| p.direction)
 }
@@ -392,6 +469,8 @@ impl View<'_> {
             clock_mhz: p.clock_mhz,
             global_clock: p.global_clock.clone(),
             bank_voltage: p.bank_voltage.clone(),
+            slew_rate: p.slew_rate.clone(),
+            open_drain: p.open_drain.clone(),
             settings_text: settings_text(p),
             offers: self.offers(p),
             unread: p.unread.clone(),
@@ -414,6 +493,8 @@ impl View<'_> {
                 Setting::GlobalClock => {
                     p.global_clock.is_some() || self.clocks(p) || direction.is_none()
                 }
+                Setting::SlewRate => !input || p.slew_rate.is_some(),
+                Setting::OpenDrain => !input || p.open_drain.is_some(),
                 Setting::IoStandard | Setting::BankVoltage => true,
             })
             .collect()
@@ -430,6 +511,12 @@ impl View<'_> {
         use ProblemLevel::*;
         if p.placed > 1 {
             say(Error, "Several lines give this port a pin.".into());
+        }
+        if p.pull
+            .as_deref()
+            .is_some_and(|v| lacks_strength(self.board, Setting::Pull, v))
+        {
+            say(Error, NO_STRENGTHS.into());
         }
         let Some(pin) = p.pin.as_deref() else {
             return out;
@@ -515,7 +602,10 @@ fn settings_text(p: &Placed) -> String {
         "up" => "pull-up".to_string(),
         "down" => "pull-down".to_string(),
         "none" => "no pull".to_string(),
-        other => other.to_string(),
+        other => match PULL_UPS.iter().find(|p| p.0 == other) {
+            Some((_, _, ohms)) => format!("pull-up {ohms}"),
+            None => other.to_string(),
+        },
     });
     [
         p.clock_mhz.map(|m| format!("{} MHz", mhz_text(m))),
@@ -526,6 +616,11 @@ fn settings_text(p: &Placed) -> String {
         p.drive_ma.map(|m| format!("{m} mA")),
         p.global_clock.as_ref().map(|_| "global clock".to_string()),
         p.bank_voltage.as_ref().map(|v| format!("group {v} V")),
+        p.slew_rate.as_ref().map(|v| format!("{v} slew")),
+        p.open_drain
+            .as_deref()
+            .filter(|v| *v == "on")
+            .map(|_| "open drain".to_string()),
     ]
     .into_iter()
     .flatten()
@@ -562,6 +657,9 @@ mod tests {
                 pulls: Vec::new(),
                 default_pull: None,
                 default_drive_ma: None,
+                slew_rates: Vec::new(),
+                default_slew_rate: None,
+                open_drains: Vec::new(),
                 global_clocks: Vec::new(),
                 bank_voltages: Vec::new(),
             },
@@ -642,6 +740,59 @@ mod tests {
         );
         let none = run(t, &b, &two.text, json!([{"op": "set_pin", "port": "clk"}]));
         assert_eq!((none.text.as_str(), none.changed), ("", true));
+    }
+
+    #[test]
+    fn pull_up_strengths_are_the_ultraplus_only() {
+        let t = Toolchain::Ice40;
+        let mut b = board(t, &[("2", &[], None, None)]);
+        let text = "set_io -pullup yes -pullup_resistor 3P3K clk 2\n";
+        let refused = run(t, &b, text, json!([]));
+        assert_eq!(refused.entries[0].problems[0].text, NO_STRENGTHS);
+        let op: Vec<PinOperation> =
+            serde_json::from_value(json!([{"op": "set_pull", "port": "clk", "value": "up_10k"}]))
+                .unwrap();
+        assert!(edit(t, &b, text, &op, None).is_err());
+        b.settings.pulls = PULL_UPS
+            .iter()
+            .map(|p| board_pins::Choice {
+                value: p.0.into(),
+                text: p.2.into(),
+            })
+            .collect();
+        let r = edit(t, &b, text, &op, None).unwrap();
+        assert_eq!(r.text, "set_io -pullup yes -pullup_resistor 10K clk 2\n");
+        assert_eq!(r.entries[0].settings_text, "pull-up 10 kΩ");
+        assert!(r.entries[0].problems.is_empty());
+    }
+
+    // nextpnr takes a port of one bit with or without [0].
+    #[test]
+    fn a_port_of_one_bit_goes_by_the_designs_name() {
+        let b = board(Toolchain::Gowin, &[("3", &[], None, None)]);
+        let ports: Vec<Port> = serde_json::from_value(json!([
+            {"name": "q", "direction": "output", "range": "[0:0]", "bits": ["q[0]"]},
+            {"name": "led", "direction": "output", "range": "[1:0]", "bits": ["led[0]", "led[1]"]},
+        ]))
+        .unwrap();
+        let ops: Vec<PinOperation> = serde_json::from_value(json!([
+            {"op": "set_open_drain", "port": "q[0]", "value": "on"},
+            {"op": "set_slew_rate", "port": "q[0]", "value": "slow"},
+        ]))
+        .unwrap();
+        let text = "IO_LOC \"q\" 3;\nIO_LOC \"led\" 4;\n";
+        let r = edit(Toolchain::Gowin, &b, text, &ops, Some(&ports)).unwrap();
+        assert_eq!(
+            r.text,
+            "IO_LOC \"q\" 3;\nIO_PORT \"q\" OPEN_DRAIN=ON SLEW_RATE=SLOW;\nIO_LOC \"led\" 4;\n"
+        );
+        assert_eq!(r.entries[0].port, "q[0]");
+        assert_eq!(r.entries[0].in_design, Some(true));
+        assert_eq!(r.entries[0].settings_text, "slow slew, open drain");
+        assert!(r.entries[0].offers.contains(&Setting::OpenDrain));
+        // A bus's name alone is no bit of it.
+        assert_eq!(r.entries[1].in_design, Some(false));
+        assert_eq!(r.missing, ["led[0]", "led[1]"]);
     }
 
     #[test]

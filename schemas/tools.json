@@ -3306,6 +3306,27 @@
               ],
               "minimum": 0
             },
+            "slew_rates": {
+              "description": "The slew rates to offer; empty when the format has none (iCE40).",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Choice"
+              }
+            },
+            "default_slew_rate": {
+              "description": "What an unset slew rate means, for people; omitted when it isn't\nknown.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "open_drains": {
+              "description": "What to offer for an open drain; empty when the format has none.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Choice"
+              }
+            },
             "global_clocks": {
               "description": "The global clock lines to offer (Gowin).",
               "type": "array",
@@ -3325,6 +3346,8 @@
             "settings",
             "io_standards",
             "pulls",
+            "slew_rates",
+            "open_drains",
             "global_clocks",
             "bank_voltages"
           ]
@@ -3338,7 +3361,7 @@
               "const": "io_standard"
             },
             {
-              "description": "The pull resistor: up, down, keeper or none.",
+              "description": "The pull resistor: up, down, keeper or none, and on iCE40 UltraPlus\nalso up_10k, up_6.8k and up_3.3k, stronger pull-ups than up.",
               "type": "string",
               "const": "pull"
             },
@@ -3361,6 +3384,16 @@
               "description": "Gowin's BANK_VCCIO: the supply voltage of the pin's bank, such as\n3.3.",
               "type": "string",
               "const": "bank_voltage"
+            },
+            {
+              "description": "How fast an output changes: fast or slow (not iCE40).",
+              "type": "string",
+              "const": "slew_rate"
+            },
+            {
+              "description": "Whether an output only pulls low, for lines several chips share,\nsuch as I2C's: on or off (ECP5 and Gowin).",
+              "type": "string",
+              "const": "open_drain"
             }
           ]
         },
@@ -3581,7 +3614,7 @@
   },
   {
     "name": "edit_constraint_file",
-    "description": "Reads and edits a pin (constraint) file's text (.pcf, .lpf, .cst or .xdc, by the board's FPGA family), changing only what the operations say: comments, layout and lines it doesn't read stay as they are. Give the board, the text (absent or empty for a new file) and operations, applied in order, each an object with its op and the port as pin files name it (clk, or one bit of a bus, led[0]): set_pin (pin: the FPGA pin; it also sets the I/O standard the board uses on that pin and, for an input on a board clock, the clock's speed, so call it alone for the usual case; without pin, the port leaves the file with its settings); set_io_standard (value, such as LVCMOS33), set_pull (value: up, down or none), set_drive (ma), set_clock (mhz), set_global_clock (value, such as BUFG; Gowin) and set_bank_voltage (value, such as 3.3; Gowin), each without its value to take the setting out. get_board_pins gives the pins and values to choose from. It returns the new text, for the host to write, changed, entries (every port the file names, with its pin and settings, and its problems: a pin used twice, a pin the FPGA doesn't have, a voltage other than the board's), missing (with ports, the bits without a pin) and other_lines, which it keeps but doesn't read. With ports (list_ports' answer, passed as it is), it also checks the file against the design. Without operations it only reads the file. It writes no files.",
+    "description": "Reads and edits a pin (constraint) file's text (.pcf, .lpf, .cst or .xdc, by the board's FPGA family), changing only what the operations say: comments, layout and lines it doesn't read stay as they are. Give the board, the text (absent or empty for a new file) and operations, applied in order, each an object with its op and the port as pin files name it (clk, or one bit of a bus, led[0]): set_pin (pin: the FPGA pin; it also sets the I/O standard the board uses on that pin and, for an input on a board clock, the clock's speed, so call it alone for the usual case; without pin, the port leaves the file with its settings); set_io_standard (value, such as LVCMOS33), set_pull (value: up, down or none, or one of get_board_pins' pulls), set_drive (ma), set_clock (mhz), set_global_clock (value, such as BUFG; Gowin), set_bank_voltage (value, such as 3.3; Gowin), set_slew_rate (value: fast or slow) and set_open_drain (value: on or off; ECP5 and Gowin), each without its value to take the setting out. get_board_pins gives the pins and values to choose from. It returns the new text, for the host to write, changed, entries (every port the file names, with its pin and settings, and its problems: a pin used twice, a pin the FPGA doesn't have, a voltage other than the board's), missing (with ports, the bits without a pin) and other_lines, which it keeps but doesn't read. With ports (list_ports' answer, passed as it is), it also checks the file against the design. Without operations it only reads the file. It writes no files.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "EditConstraintFileInput",
@@ -3718,7 +3751,7 @@
               ]
             },
             {
-              "description": "Sets the pull resistor: up, down or none.",
+              "description": "Sets the pull resistor: up, down or none, or on iCE40 UltraPlus a\nstronger pull-up, one of get_board_pins' settings.pulls (up_10k,\nup_6.8k, up_3.3k).",
               "type": "object",
               "properties": {
                 "op": {
@@ -3825,6 +3858,56 @@
                 "op": {
                   "type": "string",
                   "const": "set_bank_voltage"
+                },
+                "port": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "port"
+              ]
+            },
+            {
+              "description": "Sets how fast an output changes: fast or slow. Not iCE40.",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_slew_rate"
+                },
+                "port": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "port"
+              ]
+            },
+            {
+              "description": "Sets whether an output only pulls low, for lines several chips\nshare, such as I2C's: on or off (ECP5 and Gowin).",
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "const": "set_open_drain"
                 },
                 "port": {
                   "type": "string"
@@ -4002,6 +4085,20 @@
                 "null"
               ]
             },
+            "slew_rate": {
+              "description": "fast or slow.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "open_drain": {
+              "description": "on or off.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "settings_text": {
               "description": "Its settings for people, such as \"3.3 V, pull-up\"; empty for none.",
               "type": "string"
@@ -4014,7 +4111,7 @@
               }
             },
             "unread": {
-              "description": "What the file says about it that this tool doesn't read, as written,\nsuch as SLEW_RATE=SLOW. Edits keep it.",
+              "description": "What the file says about it that this tool doesn't read, as written,\nsuch as HYSTERESIS=ON. Edits keep it.",
               "type": "array",
               "items": {
                 "type": "string"
@@ -4045,7 +4142,7 @@
               "const": "io_standard"
             },
             {
-              "description": "The pull resistor: up, down, keeper or none.",
+              "description": "The pull resistor: up, down, keeper or none, and on iCE40 UltraPlus\nalso up_10k, up_6.8k and up_3.3k, stronger pull-ups than up.",
               "type": "string",
               "const": "pull"
             },
@@ -4068,6 +4165,16 @@
               "description": "Gowin's BANK_VCCIO: the supply voltage of the pin's bank, such as\n3.3.",
               "type": "string",
               "const": "bank_voltage"
+            },
+            {
+              "description": "How fast an output changes: fast or slow (not iCE40).",
+              "type": "string",
+              "const": "slew_rate"
+            },
+            {
+              "description": "Whether an output only pulls low, for lines several chips share,\nsuch as I2C's: on or off (ECP5 and Gowin).",
+              "type": "string",
+              "const": "open_drain"
             }
           ]
         },

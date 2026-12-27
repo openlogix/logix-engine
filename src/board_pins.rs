@@ -14,7 +14,7 @@ use crate::board::ResolvedBoard;
 use crate::catalog::Toolchain;
 use crate::errors::ToolError;
 use crate::fpga_pins;
-use crate::pin_file::{Setting, mhz_text, settings_of};
+use crate::pin_file::{PULL_UPS, Setting, mhz_text, settings_of};
 use crate::resources::{Position, Requirement, Requires, Resource};
 
 /// How a group's pins are best shown.
@@ -132,6 +132,14 @@ pub struct PinSettings {
     /// The drive strength when none is set, in mA, when known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_drive_ma: Option<u32>,
+    /// The slew rates to offer; empty when the format has none (iCE40).
+    pub slew_rates: Vec<Choice>,
+    /// What an unset slew rate means, for people; omitted when it isn't
+    /// known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_slew_rate: Option<String>,
+    /// What to offer for an open drain; empty when the format has none.
+    pub open_drains: Vec<Choice>,
     /// The global clock lines to offer (Gowin).
     pub global_clocks: Vec<Choice>,
     /// The bank supply voltages to offer (Gowin).
@@ -605,7 +613,16 @@ fn board_pins(
         ));
     }
     ranked.sort_by_key(|(rank, _)| *rank);
-    let settings = pin_settings(toolchain, standards.values());
+    let mut settings = pin_settings(toolchain, standards.values());
+    if toolchain == Toolchain::Ice40 && has_pull_up_strengths(&board.fpga.nextpnr_device) {
+        settings.pulls = PULL_UPS
+            .iter()
+            .map(|(value, _, ohms)| Choice {
+                value: value.to_string(),
+                text: format!("Pull-up, {ohms}"),
+            })
+            .collect();
+    }
     BoardPins {
         groups: ranked.into_iter().map(|(_, g)| g).collect(),
         pins,
@@ -620,6 +637,12 @@ fn is_transceiver(package: &[fpga_pins::FpgaPin], pin: &str) -> bool {
         .find(|p| p.pin == pin)
         .and_then(|p| p.function.as_deref())
         .is_some_and(|f| f.starts_with("MGT"))
+}
+
+/// Whether an iCE40's pull-ups come in several strengths: only the
+/// UltraPlus's do (nextpnr refuses the option on the others).
+fn has_pull_up_strengths(device: &str) -> bool {
+    matches!(device, "up5k" | "up3k")
 }
 
 /// The settings of a toolchain's pin files, with the standards the board
@@ -667,6 +690,21 @@ fn pin_settings<'a>(toolchain: Toolchain, used: impl Iterator<Item = &'a String>
             Toolchain::Gowin => Some(8),
             Toolchain::Openxc7 => Some(12),
             _ => None,
+        },
+        slew_rates: if toolchain == Toolchain::Ice40 {
+            Vec::new()
+        } else {
+            vec![choice("slow", "Slow"), choice("fast", "Fast")]
+        },
+        default_slew_rate: match toolchain {
+            Toolchain::Gowin => Some("fast".into()),
+            Toolchain::Ecp5 | Toolchain::Openxc7 => Some("slow".into()),
+            Toolchain::Ice40 => None,
+        },
+        open_drains: if matches!(toolchain, Toolchain::Ecp5 | Toolchain::Gowin) {
+            vec![choice("on", "Yes")]
+        } else {
+            Vec::new()
         },
         global_clocks: if gowin {
             vec![choice("BUFG", "Yes (BUFG)")]
@@ -766,6 +804,16 @@ mod tests {
             Some("21")
         );
         assert_eq!(p.settings.settings, [Setting::Pull]);
+        let pulls: Vec<&str> = p.settings.pulls.iter().map(|c| c.text.as_str()).collect();
+        assert_eq!(
+            pulls,
+            [
+                "Pull-up, 100 kΩ",
+                "Pull-up, 10 kΩ",
+                "Pull-up, 6.8 kΩ",
+                "Pull-up, 3.3 kΩ"
+            ]
+        );
         assert!(p.settings.io_standards.is_empty());
     }
 
