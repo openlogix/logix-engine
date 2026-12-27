@@ -6,7 +6,7 @@ module main (
 );
   wire [7:0] received;
   wire       valid;
-  wire       small = received >= "a" && received <= "z";
+  wire       is_small = received >= "a" && received <= "z";
   receiver receiver (.clk(clk), .rx(rx), .data(received), .valid(valid));
-  sender sender (.clk(clk), .data(small ? received - 8'd32 : received), .start(valid && small), .tx(tx));
+  sender sender (.clk(clk), .data(is_small ? received - 8'd32 : received), .start(valid && is_small), .tx(tx));
 endmodule
