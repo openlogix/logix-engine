@@ -1,0 +1,1 @@
+This design runs on an iCESugar v1.5 and has to run at 48 MHz, its clock from the FPGA oscillator. The testbench passes, but the build fails. Find out why and fix it. The result may come some clock cycles later than now, as long as result_valid goes with it.

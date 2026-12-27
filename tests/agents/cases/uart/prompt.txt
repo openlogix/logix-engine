@@ -1,0 +1,1 @@
+uart_rx_tb.v fails and I do not know why. Find the cause and fix the design (uart_rx.v). The testbench is right, do not change it. The board is an iCESugar v1.5.

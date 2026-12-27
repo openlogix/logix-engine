@@ -1,0 +1,7 @@
+{
+  "about": "Syntax and connection errors.",
+  "check": {
+    "board": "icesugar-1-5",
+    "build": true
+  }
+}

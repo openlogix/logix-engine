@@ -21,8 +21,8 @@ impl EngineTool for EditWizardsFile {
         it stays in the file, with its values, between an `ifdef on a macro nothing \
         defines and an `endif, so it isn't built; at most one module of a name is on, \
         so a user can keep two PLLs, say, and switch between them. Give the file's text \
-        (empty for a new file) and an operation: list; add (block: run_wizard's text, \
-        added on); replace (index, block: run_wizard's text, such as the module's \
+        (empty for a new file) and the operation's name alone, such as \"add\", with what \
+        it needs in the fields next to it: list; add (block: run_wizard's text, added on); replace (index, block: run_wizard's text, such as the module's \
         Wizard run again with new values); set_on (index, on); duplicate (index: a \
         copy, off, right after it); delete (index). Turning a module on turns off the \
         others of its name (turned_off). It returns the new text, for the host to \

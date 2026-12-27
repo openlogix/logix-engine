@@ -1587,6 +1587,7 @@ async fn get_artifacts_of_simulations_tests_and_diagrams() {
     let simulated = [
         "tb/main_tb.vcd",
         "tb/main_tb.html",
+        "tb/main_tb.output.txt",
         "tb/main_tb.out",
         "tb/main_tb.timescale.v",
         "tb/main_tb.limit.v",
@@ -1611,7 +1612,12 @@ async fn get_artifacts_of_simulations_tests_and_diagrams() {
     );
     assert_eq!(
         names,
-        ["tb/main_tb.vcd", "tb/main_tb.out", "tb/main_tb.timescale.v"]
+        [
+            "tb/main_tb.vcd",
+            "tb/main_tb.output.txt",
+            "tb/main_tb.out",
+            "tb/main_tb.timescale.v"
+        ]
     );
 
     // A testbench that doesn't compile: no waveform.

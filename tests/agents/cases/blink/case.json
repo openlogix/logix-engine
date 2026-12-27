@@ -1,0 +1,8 @@
+{
+  "about": "A design from nothing.",
+  "check": {
+    "board": "icesugar-1-5",
+    "build": true,
+    "test": true
+  }
+}

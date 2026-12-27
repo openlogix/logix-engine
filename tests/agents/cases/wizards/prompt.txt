@@ -1,0 +1,1 @@
+In this folder, make a project for my Sipeed Tang Nano 9K: the first button changes the brightness of the first LED in steps, off, 25, 50, 75 and 100 percent, then off again. The button must not bounce, and the LED must not flicker. Simulate it and build it.

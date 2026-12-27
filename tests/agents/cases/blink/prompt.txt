@@ -1,0 +1,1 @@
+Make the RGB LED of my iCESugar v1.5 board blink green once per second. Create the project in this folder, simulate it, and build it.

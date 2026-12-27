@@ -16,16 +16,32 @@ pub struct GetCatalog;
 
 impl EngineTool for GetCatalog {
     const NAME: &'static str = "get_catalog";
-    const DESCRIPTION: &'static str = "Returns board and FPGA definitions from the engine's \
-        read-only catalog. Use it to find a board's catalog ID, such as icesugar-1-5, to pass as \
-        the board of other tools, or to see a board's FPGA and how it is programmed. Each \
-        section is returned only when asked for: {\"boards\": {\"fetch\": true}} returns all \
-        boards, and {\"boards\": {\"fetch\": true, \"ids\": [\"icesugar-1-5\"]}} only the listed \
-        ones. Boards include those of the request's custom_boards_folder, marked custom, a custom board \
-        replacing the catalog board with its ID. The families section gives each FPGA family's name for people, the \
-        extension of its pin constraint files, their comment marker, the toolchain that builds it and its libraries: the toolchain's read-only Verilog files of the FPGA's primitives (cells), with their ports and parameters. Board descriptions are the boards' names for \
-        people; resources come with words for people (type_label, pins_text, notes_text), \
-        drive requirements with a text, and FPGAs with a label.";
+    const DESCRIPTION: &'static str = "Returns board and FPGA definitions from the engine's read-only catalog: a board's \
+        catalog ID, such as icesugar-1-5, to pass as the board of other tools, its FPGA, how \
+        it's programmed and what its pins are wired to. Each section is returned only when \
+        asked for. To find a board, list them with {\"boards\": {\"brief\": true}}: each \
+        one's ID, name and FPGA. Then fetch the ones you need, with {\"boards\": {\"fetch\": \
+        true, \"ids\": [\"icesugar-1-5\"]}}. Fetching a section without ids returns every \
+        entry in full, which is too long for most AI agents. fpgas works the same way. The \
+        families section gives each FPGA family's name for people, the extension of its pin \
+        constraint files, their comment marker, the toolchain that builds it and its \
+        libraries: the toolchain's read-only Verilog files of the FPGA's primitives (cells), \
+        with their ports and parameters. Boards include those of the request's \
+        custom_boards_folder, marked custom. For a board that isn't in the catalog, write a \
+        board file in such a folder, named by an ID of your choice, such as \
+        boards/my-board.json: {\"name\": \"My board\", \"fpga_id\": \"ice40up5k-sg48\", \
+        \"variants\": [{\"selector\": {\"connection\": \"usb\", \"memory\": \"flash\"}, \
+        \"programmer\": \"iceprog\", \"args\": \"-d d:${BUS}/${DEV} ${BITSTREAM}\", \"usb\": \
+        {\"vid\": \"0403\", \"pid\": \"6014\"}, \"tested\": false}], \"resources\": {\"clk\": \
+        {\"type\": \"clock\", \"pin\": \"35\", \"mhz\": 12}, \"led\": {\"type\": \"leds\", \
+        \"pins\": [\"11\"], \"active\": \"low\"}, \"btn\": {\"type\": \"buttons\", \"pins\": \
+        [\"10\"], \"active\": \"low\"}, \"uart\": {\"type\": \"uart\", \"tx\": \"14\", \
+        \"rx\": \"15\"}}}. Take the variant from a catalog board that's programmed the same \
+        way, without its label, and add usb, the board's USB IDs (list_devices shows them). \
+        The words for people that this tool adds (label, type_label, pins_text, notes_text, \
+        text) aren't part of a board file. Leave out what you don't know, and get every pin \
+        from the user or the schematic, never from a guess. The format in full: \
+        https://www.openlogix.org/logix-engine/custom-boards/.";
     const READ_ONLY: bool = true;
     type Input = GetCatalogInput;
     type Output = GetCatalogOutput;
@@ -118,6 +134,27 @@ pub struct CatalogQuery {
     /// ID that isn't in the section is an error.
     #[serde(default)]
     pub ids: Option<Vec<String>>,
+    /// Lists every entry in a line, instead of returning definitions: the
+    /// boards in board_list, the FPGAs in fpga_list. To choose from, before
+    /// fetching the ones needed by their ids. fetch isn't needed with it,
+    /// and ids narrows the list. The families have no brief form: they're
+    /// returned in full. Defaults to false.
+    #[serde(default)]
+    pub brief: bool,
+}
+
+/// A board in a line, for choosing one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BoardLine {
+    /// The board's name for people, such as "iCESugar v1.5".
+    pub name: String,
+    /// The board's FPGA, as a catalog ID of the fpgas section.
+    pub fpga_id: String,
+    /// True for a board from the request's custom_boards_folder, omitted for
+    /// catalog boards.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub custom: bool,
 }
 
 /// A catalog board, as get_catalog returns it.
@@ -270,28 +307,72 @@ pub struct GetCatalogOutput {
     /// FPGA families, by ID, such as ice40 or gw1n.
     #[serde(default)]
     pub families: BTreeMap<String, FamilyInfo>,
+    /// With boards.brief: each board's name and FPGA, by catalog ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub board_list: BTreeMap<String, BoardLine>,
+    /// With fpgas.brief: each FPGA's name for people, such as "Lattice iCE40
+    /// ICE40HX4K-TQ144 (8k)", by catalog ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fpga_list: BTreeMap<String, String>,
+}
+
+/// The IDs like one that isn't there, for its error: those that share the
+/// most characters in a row with it, separators aside, such as
+/// sipeed-tang-nano-9k for tangnano9k, the likest first.
+fn similar<'a>(id: &str, all: impl Iterator<Item = &'a String>) -> Vec<&'a str> {
+    let plain = |s: &str| -> Vec<char> {
+        s.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect()
+    };
+    let wanted = plain(id);
+    let shared = |known: &[char]| {
+        let mut longest = 0;
+        for i in 0..known.len() {
+            for j in 0..wanted.len() {
+                let same = known[i..].iter().zip(&wanted[j..]);
+                longest = longest.max(same.take_while(|(a, b)| a == b).count());
+            }
+        }
+        longest
+    };
+    let mut found: Vec<(usize, &str)> = all
+        .map(|known| (shared(&plain(known)), known.as_str()))
+        .filter(|(same, _)| *same >= 4)
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+    found.into_iter().take(5).map(|(_, known)| known).collect()
 }
 
 fn select<T: Clone>(
     section: &str,
     all: &BTreeMap<String, T>,
-    query: Option<CatalogQuery>,
+    query: &Option<CatalogQuery>,
 ) -> Result<BTreeMap<String, T>, ToolError> {
-    let Some(query) = query.filter(|q| q.fetch) else {
+    let Some(query) = query.as_ref().filter(|q| q.fetch || q.brief) else {
         return Ok(BTreeMap::new());
     };
-    let Some(ids) = query.ids else {
+    let Some(ids) = &query.ids else {
         return Ok(all.clone());
     };
     let mut out = BTreeMap::new();
     for id in ids {
-        match all.get(&id) {
+        match all.get(id) {
             Some(entry) => {
-                out.insert(id, entry.clone());
+                out.insert(id.clone(), entry.clone());
             }
             None => {
+                let like = match similar(id, all.keys()).join(", ") {
+                    s if s.is_empty() => String::new(),
+                    s => format!(" Similar IDs: {s}."),
+                };
+                let list = match section {
+                    "families" => "Fetch the section without ids to list them all.".to_string(),
+                    _ => format!("List them all with {{\"{section}\": {{\"brief\": true}}}}."),
+                };
                 return Err(ToolError::request(format!(
-                    "{id:?} isn't in the {section} section. Fetch the section without ids to list them all."
+                    "{id:?} isn't in the {section} section.{like} {list}"
                 )));
             }
         }
@@ -314,19 +395,39 @@ fn answer(input: GetCatalogInput, yosys: Option<&Path>) -> Result<GetCatalogOutp
         .iter()
         .map(|(id, b)| (id.to_string(), b.into()))
         .collect();
-    Ok(GetCatalogOutput {
-        boards: select("boards", &known, input.boards)?,
-        fpgas: select(
-            "fpgas",
-            &catalog::get()
-                .fpgas
-                .iter()
-                .map(|(id, f)| (id.clone(), f.into()))
-                .collect(),
-            input.fpgas,
-        )?,
-        families: select("families", &families(yosys), input.families)?,
-    })
+    let fpgas: BTreeMap<String, CatalogFpga> = catalog::get()
+        .fpgas
+        .iter()
+        .map(|(id, f)| (id.clone(), f.into()))
+        .collect();
+    let mut out = GetCatalogOutput {
+        boards: select("boards", &known, &input.boards)?,
+        fpgas: select("fpgas", &fpgas, &input.fpgas)?,
+        families: select("families", &families(yosys), &input.families)?,
+        board_list: BTreeMap::new(),
+        fpga_list: BTreeMap::new(),
+    };
+    let brief = |query: &Option<CatalogQuery>| query.as_ref().is_some_and(|q| q.brief);
+    if brief(&input.boards) {
+        out.board_list = std::mem::take(&mut out.boards)
+            .into_iter()
+            .map(|(id, b)| {
+                let line = BoardLine {
+                    name: b.name,
+                    fpga_id: b.fpga_id,
+                    custom: b.custom,
+                };
+                (id, line)
+            })
+            .collect();
+    }
+    if brief(&input.fpgas) {
+        out.fpga_list = std::mem::take(&mut out.fpgas)
+            .into_iter()
+            .map(|(id, f)| (id, f.label))
+            .collect();
+    }
+    Ok(out)
 }
 
 /// The library files yosys, which synthesizes every family, has for a
@@ -451,6 +552,68 @@ mod tests {
                 .replace('\\', "/")
                 .ends_with("/boards/x.json")
         );
+    }
+
+    #[test]
+    fn brief_lists_name_every_entry_in_a_line() {
+        let ask = |v: serde_json::Value| {
+            answer(serde_json::from_value(v).unwrap(), None)
+                .map(|out| serde_json::to_value(out).unwrap())
+        };
+        let out = ask(json!({"boards": {"brief": true}, "fpgas": {"brief": true}})).unwrap();
+        assert_eq!(out["boards"], json!({}));
+        assert_eq!(out["fpgas"], json!({}));
+        assert_eq!(
+            out["board_list"]["icesugar-1-5"],
+            json!({"name": "iCESugar v1.5", "fpga_id": "ice40up5k-sg48"})
+        );
+        assert!(
+            out["fpga_list"]["ice40up5k-sg48"]
+                .as_str()
+                .unwrap()
+                .contains("iCE40")
+        );
+        // Short enough for an AI agent's client, whose limit is about 25,000 tokens.
+        let boards = ask(json!({"boards": {"brief": true}})).unwrap();
+        assert!(
+            boards.to_string().len() < 40_000,
+            "{}",
+            boards.to_string().len()
+        );
+        // Only when asked for.
+        let full = ask(json!({"boards": {"fetch": true, "ids": ["icesugar-1-5"]}})).unwrap();
+        assert!(full.get("board_list").is_none());
+        // An ID that's nearly right is told the ones it may mean.
+        let e = ask(json!({"boards": {"fetch": true, "ids": ["icesugar-v1.5"]}})).unwrap_err();
+        assert!(e.message.contains("Similar IDs: icesugar"), "{}", e.message);
+        let e = ask(json!({"boards": {"brief": true, "ids": ["tangnano9k"]}})).unwrap_err();
+        assert!(
+            e.message.contains("Similar IDs: sipeed-tang-nano-9k,"),
+            "{}",
+            e.message
+        );
+        assert!(
+            e.message.contains("{\"boards\": {\"brief\": true}}"),
+            "{}",
+            e.message
+        );
+    }
+
+    /// The description's board file is one the engine takes.
+    #[test]
+    fn the_description_s_board_file_is_valid() {
+        let text = GetCatalog::DESCRIPTION;
+        let start = text.find("{\"name\"").unwrap();
+        let file = serde_json::Deserializer::from_str(&text[start..])
+            .into_iter::<serde_json::Value>()
+            .next()
+            .unwrap()
+            .unwrap();
+        let (_tmp, folder) = crate::custom_boards::test_folder(&json!({"my-board": file}));
+        let input =
+            json!({"boards": {"brief": true, "ids": ["my-board"]}, "custom_boards_folder": folder});
+        let out = answer(serde_json::from_value(input).unwrap(), None).unwrap();
+        assert!(out.board_list["my-board"].custom);
     }
 
     #[test]
@@ -613,9 +776,9 @@ mod tests {
     fn families_have_labels_pin_file_extensions_and_toolchains() {
         let all = families(None);
         let q: CatalogQuery = serde_json::from_value(serde_json::json!({"fetch": true})).unwrap();
-        let out = select("families", &all, Some(q)).unwrap();
+        let out = select("families", &all, &Some(q)).unwrap();
         assert!(
-            select("families", &all, None).unwrap().is_empty(),
+            select("families", &all, &None).unwrap().is_empty(),
             "only when asked"
         );
         let ice40 = &out["ice40"];

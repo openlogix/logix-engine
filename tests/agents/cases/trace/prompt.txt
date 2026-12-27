@@ -1,0 +1,1 @@
+I simulated this design earlier with Logix Engine; the results are in _build. Without simulating again: what is the longest time producer b waited for the link (from its req going high to its grant), when did that wait start, and how many times did producer a get the link in the whole run?

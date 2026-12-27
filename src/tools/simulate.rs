@@ -146,7 +146,8 @@ pub struct SimulateOutput {
     /// messages, at file and line.
     pub diagnostics: Vec<Diagnostic>,
     /// What the testbench printed, such as with $display. May span several
-    /// lines.
+    /// lines. Long output is cut in the middle: get_artifacts names the file
+    /// with all of it.
     pub output: String,
     /// How many failures the testbench reported. diagnostics lists the first
     /// 100 of them, each with its time.

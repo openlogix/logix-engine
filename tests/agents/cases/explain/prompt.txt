@@ -1,0 +1,1 @@
+I got this design from a colleague. Explain how it works and how its modules connect, show me a diagram of it, and tell me about any problems you find. Do not change it. The board is an iCESugar v1.5.

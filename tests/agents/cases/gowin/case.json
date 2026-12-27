@@ -1,0 +1,8 @@
+{
+  "about": "A board that isn't in the catalog, on Gowin.",
+  "check": {
+    "board_file": true,
+    "build": true,
+    "test": true
+  }
+}

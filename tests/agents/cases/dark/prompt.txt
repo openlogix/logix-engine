@@ -1,0 +1,1 @@
+I programmed this design into my iCESugar v1.5. The red LED blinks, but the green one never does. It builds without errors. Why, and can you fix it? Both should blink, green at half the rate of red.

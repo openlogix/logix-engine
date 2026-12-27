@@ -81,7 +81,7 @@ pub struct Block {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory: Option<String>,
     /// Inputs fixed to a value, by port, such as {"B": "1"}.
-    #[serde(skip_serializing_if = "IndexMap::is_empty")]
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub fixed: IndexMap<String, String>,
     pub ports: IndexMap<String, PortInfo>,
 }
@@ -135,7 +135,7 @@ pub struct ModuleModel {
     pub note: Option<String>,
     /// It wasn't drawn because it's deeper than the diagram's `levels`: a
     /// diagram that starts at it shows it.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub too_deep: bool,
     pub blocks: IndexMap<String, Block>,
     pub labels: IndexMap<String, Label>,

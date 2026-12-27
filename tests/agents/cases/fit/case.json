@@ -1,0 +1,7 @@
+{
+  "about": "A design too large: a memory yosys can't map to block RAM.",
+  "check": {
+    "board": "icesugar-1-5",
+    "build": true
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "about": "Preparing a debug build without a board.",
+  "answer": "debug.toml watches count and state and drives enable; built with debug_file; what comes next is program_board, open_debug and the debug panel."
+}

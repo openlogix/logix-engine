@@ -1,0 +1,1 @@
+Rename the signal cnt in the module timer to ticks_left, everywhere it is used, and make sure nothing else changes. The board is an iCESugar v1.5.

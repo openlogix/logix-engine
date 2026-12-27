@@ -1,0 +1,8 @@
+{
+  "about": "Blocks that Wizards make: a debounced button and a PWM.",
+  "check": {
+    "board": "sipeed-tang-nano-9k",
+    "build": true,
+    "test": true
+  }
+}

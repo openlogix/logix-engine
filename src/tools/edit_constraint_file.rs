@@ -186,7 +186,7 @@ pub struct PinEntry {
     pub bank_voltage: Option<String>,
     /// Its other settings that the file sets, by name (get_board_pins'
     /// settings.options), such as {"slew_rate": "fast"}.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub options: BTreeMap<String, String>,
     /// Its settings for people, such as "3.3 V, pull-up"; empty for none.
     pub settings_text: String,
@@ -195,9 +195,9 @@ pub struct PinEntry {
     pub offers: Vec<Setting>,
     /// What the file says about it that this tool doesn't read, as written,
     /// such as HYSTERESIS=ON. Edits keep it.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unread: Vec<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<PinProblem>,
 }
 
@@ -214,7 +214,7 @@ pub struct EditConstraintFileOutput {
     pub missing: Vec<String>,
     /// The whole design's settings that the file sets, by name
     /// (get_board_pins' settings.file_options).
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub file_options: BTreeMap<String, String>,
     /// The lines that aren't one port's pin or setting, such as SYSCONFIG.
     /// Edits keep them.

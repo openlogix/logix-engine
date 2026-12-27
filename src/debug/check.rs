@@ -97,7 +97,7 @@ pub struct CheckDebugFileOutput {
     /// What cleaned took out, for people, such as "the unknown setting
     /// `colour` of [[watch]] main.led" or "line 3, `clock =`, which isn't
     /// valid TOML".
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed: Vec<String>,
     /// Why a debug build would still refuse cleaned; omitted when it's
     /// fine, or when there's no cleaned.

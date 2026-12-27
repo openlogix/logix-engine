@@ -1,0 +1,1 @@
+This design used to be meant for a larger FPGA. Now I need it on my iCESugar v1.5, and the build fails. Find out why and make it fit, without losing any of what it does. The read data may come one clock cycle later.

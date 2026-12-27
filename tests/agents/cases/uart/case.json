@@ -1,0 +1,10 @@
+{
+  "about": "A failing testbench: a receiver's bug.",
+  "check": {
+    "board": "icesugar-1-5",
+    "test": true,
+    "unchanged": [
+      "uart_rx_tb.v"
+    ]
+  }
+}

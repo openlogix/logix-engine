@@ -1,0 +1,10 @@
+set_io clk 35
+set_io link_valid 40
+set_io link_data[0] 47
+set_io link_data[1] 45
+set_io link_data[2] 3
+set_io link_data[3] 48
+set_io link_data[4] 46
+set_io link_data[5] 44
+set_io link_data[6] 2
+set_io link_data[7] 4

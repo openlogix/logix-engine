@@ -1023,10 +1023,10 @@ async fn runs_that_dont_end_are_stopped_by_the_limits() {
 async fn a_testbench_without_finish_fails_and_long_output_is_shortened() {
     let state = engine().await;
     let (_tmp, src) = project();
-    // Prints 6000 lines, then runs out of events without $finish.
+    // Prints 1000 lines, then runs out of events without $finish.
     std::fs::write(
         src.join("main_tb.v"),
-        "module main_tb;\n  integer i;\n  initial for (i = 0; i < 6000; i = i + 1) $display(\"line %0d\", i);\nendmodule\n",
+        "module main_tb;\n  integer i;\n  initial for (i = 0; i < 1000; i = i + 1) $display(\"line %0d\", i);\nendmodule\n",
     )
     .unwrap();
     let out = test::run(&state, test_input(&src, json!({})), &call())
@@ -1043,12 +1043,15 @@ async fn a_testbench_without_finish_fails_and_long_output_is_shortened() {
     assert!(!tb.passed);
     assert!(tb.output.starts_with("line 0\n"));
     assert!(
-        tb.output.contains("\n[... 1000 lines left out ...]\n"),
+        tb.output.contains("\n[... 600 lines left out ...]\n"),
         "{}",
         &tb.output[..100]
     );
-    assert!(tb.output.ends_with("line 5999"));
-    assert_eq!(tb.output.lines().count(), 5001);
+    assert!(tb.output.ends_with("line 999"));
+    assert_eq!(tb.output.lines().count(), 401);
+    // The file has all of it.
+    let all = std::fs::read_to_string(src.join("_build/main_tb.output.txt")).unwrap();
+    assert_eq!(all.lines().count(), 1000);
 }
 
 #[tokio::test]

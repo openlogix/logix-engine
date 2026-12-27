@@ -148,8 +148,13 @@ pub fn recorder(
 }
 
 /// The most lines of a testbench's output a result includes: the first and
-/// last half of them, when there are more.
-pub const MAX_OUTPUT_LINES: usize = 5000;
+/// last half of them, when there are more. The whole output is in the build
+/// folder (OUTPUT_EXTENSION). More than an AI agent's client accepts would
+/// lose the whole result (found with clean agents, 2026-12-27).
+pub const MAX_OUTPUT_LINES: usize = 400;
+
+/// The file of a testbench's whole output, next to its other files.
+pub const OUTPUT_EXTENSION: &str = "output.txt";
 
 /// What the time limit module prints when it stops the run.
 const LIMIT_REACHED: &str = "LOGIX ENGINE: simulation time limit reached";
@@ -332,7 +337,8 @@ pub async fn compile_and_run(
     let timescale_file = base.with_extension("timescale.v");
     fs::write(&timescale_file, DEFAULT_TIMESCALE)
         .map_err(|e| ToolError::setup(format!("Can't write in the build folder: {e}")))?;
-    for f in [&out_file, &vcd, &limit_file] {
+    let output_file = base.with_extension(OUTPUT_EXTENSION);
+    for f in [&out_file, &vcd, &limit_file, &output_file] {
         if f.is_file() {
             fs::remove_file(f)
                 .map_err(|e| ToolError::setup(format!("Can't delete {}: {e}", f.display())))?;
@@ -492,6 +498,9 @@ pub async fn compile_and_run(
         .lines()
         .filter(|l| !l.starts_with("VCD info: dumpfile"))
         .collect();
+    if let Err(e) = fs::write(&output_file, output_lines.join("\n") + "\n") {
+        log::warn!("Can't write {}: {e}", output_file.display());
+    }
     let output = shorten_output(&output_lines, MAX_OUTPUT_LINES);
     Ok(TestbenchRun {
         file: testbench.to_string(),

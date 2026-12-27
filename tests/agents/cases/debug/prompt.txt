@@ -1,0 +1,1 @@
+I want to watch the counter value and the state of this design live while it runs on my iCESugar v1.5, and to be able to force the enable signal. The board is not connected right now. Prepare everything so that I only have to plug it in, and tell me what happens next.

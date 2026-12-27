@@ -1,0 +1,1 @@
+I built and simulated this project earlier today with Logix Engine; the results are in _build. Without building or simulating again, tell me: how fast can the design run, what is its slowest path, how many flip-flops and LUTs does it use, and at what simulation time does the output done first go high?

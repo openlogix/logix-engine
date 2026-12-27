@@ -63,7 +63,7 @@ pub struct PinGroup {
     /// Its pins, in order. With a grid, those of the grid.
     pub pins: Vec<GroupPin>,
     /// A connector's rows, left to right; null for a gap. Only in a grid.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub grid: Vec<Vec<Option<GridCell>>>,
     /// What must be done before using it, such as removing jumpers.
     #[serde(skip_serializing_if = "Option::is_none")]

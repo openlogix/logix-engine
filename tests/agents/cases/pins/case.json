@@ -1,0 +1,7 @@
+{
+  "about": "A pin file for a Xilinx board.",
+  "check": {
+    "board": "arty-a7-35t",
+    "build": true
+  }
+}

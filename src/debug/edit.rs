@@ -199,7 +199,7 @@ pub struct EditDebugFileOutput {
     /// What was taken out of the text given before the operations (lines
     /// that aren't TOML, settings the engine refuses), for people, as
     /// check_debug_file's removed.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed: Vec<String>,
     /// Why a debug build would refuse text, in one line, without the
     /// design (check_debug_file with the design says more); omitted when

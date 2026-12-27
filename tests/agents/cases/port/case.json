@@ -1,0 +1,8 @@
+{
+  "about": "The same design on another FPGA family.",
+  "check": {
+    "board": "icesugar-pro",
+    "folder": "pro",
+    "build": true
+  }
+}

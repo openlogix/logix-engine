@@ -1,0 +1,1 @@
+I want to buy an FPGA board with a Lattice ECP5 that your tools support, and that has at least one PMOD connector and a user button. Which boards fit? For each one, tell me the FPGA size, the number of PMOD connectors and how it is programmed.

@@ -1,0 +1,7 @@
+{
+  "about": "Measuring in an earlier run's waveform.",
+  "prepare": {
+    "testbench": "main_tb.v"
+  },
+  "answer": "340 ns, from 269,370 ns; producer a got the link 503 times."
+}

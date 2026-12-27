@@ -1,0 +1,1 @@
+tone_tb.v fails: the tone I hear also has a click in it. Find the cause and fix it. The testbench is right, do not change it. The board is an iCESugar v1.5.

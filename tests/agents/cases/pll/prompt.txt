@@ -1,0 +1,1 @@
+My iCESugar v1.5 has a 12 MHz clock. I need this counter to run at 30 MHz. Change the project so it does, and check that it builds and is fast enough.

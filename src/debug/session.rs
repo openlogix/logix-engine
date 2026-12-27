@@ -591,7 +591,7 @@ pub struct DebugOpenOutput {
     /// True when the engine guessed port as a USB serial adapter's, for an
     /// uplink on pins (see port in the request): a host may let the user
     /// check it. Omitted otherwise.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub port_guessed: bool,
     /// The device given, whose port the session follows.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -609,7 +609,7 @@ pub struct DebugOpenOutput {
     pub watch: Vec<NetInfo>,
     /// The test points: nets the debug build wires to FPGA pins, for a scope or a
     /// logic analyzer, as the debug map lists them; omitted when none.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub test_point: Vec<super::protocol::MapTestPoint>,
 }
 
@@ -1023,7 +1023,7 @@ pub struct DebugWriteOutput {
     /// True while the debugger drives the net.
     pub driven: bool,
     /// True when the net was pulsed.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pulsed: bool,
     /// The value the debugger drives, read back from it, as a number when
     /// it has 53 bits or fewer; omitted when it doesn't drive the net.
@@ -1459,7 +1459,7 @@ pub struct SessionInfo {
     pub drive: Vec<OutputState>,
     pub watch: Vec<NetInfo>,
     /// The test points, nets wired to FPGA pins; omitted when none.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub test_point: Vec<super::protocol::MapTestPoint>,
     /// The debug file's panel settings, when it has them.
     #[serde(skip_serializing_if = "Option::is_none")]

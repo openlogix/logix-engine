@@ -1,0 +1,8 @@
+{
+  "about": "Renaming a signal.",
+  "check": {
+    "board": "icesugar-1-5",
+    "build": true,
+    "test": true
+  }
+}

@@ -142,7 +142,8 @@ pub struct TestbenchResult {
     /// messages, at file and line.
     pub diagnostics: Vec<Diagnostic>,
     /// What the testbench printed, such as with $display. May span several
-    /// lines.
+    /// lines. Long output is cut in the middle: get_artifacts names the file
+    /// with all of it.
     pub output: String,
     /// The waveform (.vcd), relative to the build folder, when the testbench
     /// wrote one with $dumpvars.

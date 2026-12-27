@@ -801,6 +801,50 @@ mod tests {
         }
     }
 
+    /// A field left out when it's empty mustn't be required by its tool's
+    /// output schema: strict clients, such as Claude Code, refuse the whole
+    /// result (found with clean agents, 2026-12-27). schemars takes a field
+    /// as optional when it's an Option or has a serde default.
+    #[test]
+    fn fields_that_may_be_left_out_are_optional_in_the_schemas() {
+        fn sources(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    sources(&path, files);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        let mut files = Vec::new();
+        sources(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut files,
+        );
+        let skip = concat!("skip_serializing", "_if = ");
+        let (mut checked, mut wrong) = (0, Vec::new());
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            for (at, _) in text.match_indices(skip) {
+                checked += 1;
+                let start = text[..at].rfind("#[serde(").unwrap();
+                let end = at + text[at..].find(")]").unwrap();
+                // The field: the first line that's no attribute or comment.
+                let field = text[end + 2..]
+                    .lines()
+                    .map(str::trim)
+                    .find(|l| !l.is_empty() && !l.starts_with("#[") && !l.starts_with("//"))
+                    .unwrap();
+                if !text[start..end].contains("default") && !field.contains(": Option<") {
+                    wrong.push(format!("{}: {field}", file.display()));
+                }
+            }
+        }
+        assert!(checked > 100, "{checked}");
+        assert!(wrong.is_empty(), "add `default` to serde's: {wrong:#?}");
+    }
+
     #[test]
     fn schemas_use_only_standard_formats() {
         let all = serde_json::to_string(&all_definitions()).unwrap();

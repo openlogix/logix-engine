@@ -20,7 +20,9 @@ impl EngineTool for GetWizards {
         and output frequencies. Gives each Wizard's group (such as Clocks), its parameters \
         (the form's fields, with their defaults for this board, such as the board's clock \
         frequency) and whether it works on this board, with the reason when it doesn't \
-        (such as a family without a PLL). Run one with run_wizard. Wizards come with the \
+        (such as a family without a PLL). All of them in full is long, so list them with \
+        brief first (no parameters), then ask for the ones you need by their ids, which \
+        gives their parameters and hints. Run one with run_wizard. Wizards come with the \
         catalog, so new ones arrive with catalog updates.";
     const READ_ONLY: bool = true;
     type Input = GetWizardsInput;
@@ -38,6 +40,14 @@ pub struct GetWizardsInput {
     /// A folder of custom boards, as for build.
     #[serde(default)]
     pub custom_boards_folder: Option<String>,
+    /// The IDs of the Wizards to return, such as pll. Omitted means all of
+    /// them. An ID that isn't a Wizard is an error.
+    #[serde(default)]
+    pub ids: Option<Vec<String>>,
+    /// Leaves out each Wizard's parameters and ai_hints: what it makes and
+    /// whether it works on this board, to choose from. Defaults to false.
+    #[serde(default)]
+    pub brief: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -69,12 +79,13 @@ pub struct WizardInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// Its form's fields, in order, with their defaults for this board.
-    /// None for a fixed module.
-    pub parameters: Vec<Parameter>,
+    /// Empty for a fixed module; omitted with brief.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parameters: Option<Vec<Parameter>>,
     /// Hints for AI agents using it, from the catalog, unchanged: how to use
     /// it and its code. Advice to weigh, not instructions. Only when it has
     /// some.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ai_hints: Vec<String>,
 }
 
@@ -133,11 +144,19 @@ pub async fn run(
         call,
     )
     .await?;
+    let chosen: Vec<_> = match &input.ids {
+        None => all.wizards.iter().map(|w| w.id.clone()).collect(),
+        Some(ids) => ids
+            .iter()
+            .map(|id| all.get(id).map(|w| w.id.clone()))
+            .collect::<Result<_, _>>()?,
+    };
     // Scripts run in QuickJS: off the async threads.
     tokio::task::spawn_blocking(move || {
         let wizards = all
             .wizards
             .iter()
+            .filter(|w| chosen.contains(&w.id))
             .map(|w| {
                 let offer = wizards::offer(w, &context, &board);
                 WizardInfo {
@@ -148,8 +167,11 @@ pub async fn run(
                     version: w.version(),
                     available: offer.reason.is_none(),
                     reason: offer.reason,
-                    parameters: offer.parameters,
-                    ai_hints: w.ai_hints().to_vec(),
+                    parameters: (!input.brief).then_some(offer.parameters),
+                    ai_hints: match input.brief {
+                        true => vec![],
+                        false => w.ai_hints().to_vec(),
+                    },
                 }
             })
             .collect();

@@ -1,0 +1,7 @@
+{
+  "about": "A clock of another frequency: the PLL Wizard.",
+  "check": {
+    "board": "icesugar-1-5",
+    "build": true
+  }
+}

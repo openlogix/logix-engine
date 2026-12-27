@@ -463,6 +463,11 @@ const VIEW: Kind = (
     "JSON, Logix Engine's own",
     "Logix Engine",
 );
+const OUTPUT: Kind = (
+    "Everything the testbench printed, in full: a result shortens it when it's long.",
+    "Text",
+    "vvp",
+);
 const COMPILED: Kind = (
     "The compiled testbench and design, which vvp runs.",
     "Text, vvp assembly (Icarus Verilog)",
@@ -565,6 +570,7 @@ fn testbench_files(folder: &Path, inputs: &OperationInputs) -> Vec<Artifact> {
     if written("vcd").is_some() && written("html") >= written("vcd") {
         files.extend(file("html", WAVEFORM_PAGE));
     }
+    files.extend(file(crate::sim::testbench::OUTPUT_EXTENSION, OUTPUT));
     files.extend(file(crate::wave::VIEW_EXTENSION, VIEW));
     files.extend(file("out", COMPILED));
     files.extend(file("timescale.v", TIMESCALE));

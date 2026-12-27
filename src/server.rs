@@ -30,83 +30,53 @@ impl EngineServer {
 /// other requirements, not a standard for frontends and hosts; the engine
 /// needs no project file in any format. Full text: docs/tool-api.md,
 /// Default project model.
-const INSTRUCTIONS: &str = "Logix Engine builds and tests FPGA designs and programs FPGA boards, using open source \
-    tools that it downloads into its own folder and runs itself. Getting them can take minutes, \
-    the first time and when newer releases come out, so make it a step of its own: before the \
-    first other call in a session, call check_updates with cached_config_ok and check_only, \
-    which is quick and downloads nothing. When its to_download and updates are empty, go on \
-    without mentioning it; otherwise download them as a step of its own in your plan, telling \
-    the user how much (its summary says), by calling check_updates with cached_config_ok, \
-    then show its summary lines. Every request is self-contained: it names its own \
-    board, source folder, source files and build folder, as absolute paths. Errors come back as \
-    data with a category (design, setup, request, tool, engine or cancelled), a message and, \
-    when there is one, a suggested action. Before writing a design for a board, read the \
-    board in get_catalog: its resources (clock, LEDs, buttons and their pins), what designs \
-    must drive (requires) and its ai_hints. Before writing a block a Wizard makes, such as \
-    a PLL for another clock frequency, call get_wizards for the board: a Wizard's code fits \
-    the FPGA's limits, so use run_wizard (read the Wizard's ai_hints) rather than writing the \
-    cell by hand, and keep its code in the project's Wizards file with edit_wizards_file \
-    (update_wizard_code tells which code a newer catalog would make differently; update it \
-    only when the user asks). To rename a signal, port, parameter or module, find its uses \
-    with find_name_uses rather than by a text search. To choose pins and write the pin \
-    file, get_board_pins names the board's pins, list_ports gives the design's ports, and \
-    edit_constraint_file edits the file's text, with the board's voltages and clock speeds, \
-    and tells what's missing or wrong. To use another FPGA primitive (a cell, such as a block RAM or an LED \
-    driver), read its ports and parameters in the library files \
-    get_catalog's families give for its family (libraries); they're read only, and never \
-    look for them in the engine folder. In testbenches, report each failed check with $error, giving the expected and actual \
-    values, and keep going; use $fatal only when going on makes no sense, since it stops the \
-    run there and simulate's waveform ends with it. test stops each testbench at its first \
-    failure, while simulate runs to the end and opens the viewer at the first failure. End \
-    with $finish, and call $dumpvars(0, <testbench module>) but never $dumpfile, as \
-    https://www.openlogix.org/logix-engine/tool-api/#writing-testbenches \
-    says. To show a build's resource use to people, prefer \
-    build's report and report_summary text, and each resource's display_percent, over \
-    numbers of your own: display_percent is \"0%\" only when none is used and \"100%\" only \
-    when all are used, and anything else is rounded up. Set build's check_clocks to have it \
-    fail when a clock of the design is slower than it needs to be, and clocks to give a \
-    clock its target speed when the engine doesn't know it. To find out why a build failed, \
-    why a design doesn't fit, is too slow or loses logic, or what a signal did in a \
-    simulation, call get_artifacts with the build folder: it lists the files builds, \
-    simulations, tests and diagrams left there, such as full logs, reports, netlists and \
-    waveforms, with what each holds, its format and when it was made. Read and parse those \
-    files freely, but lint, simulate, build and program with these tools rather than by \
-    running yosys, nextpnr or other FPGA tools yourself, and tell the user when something you \
-    need is missing. On Windows and Linux, a \
-    board whose list_devices driver isn't ready needs it first: ask the user before calling \
-    install_driver. On Windows it installs WinUSB (Windows then asks whether Logix Engine \
-    may make changes, and other connected devices with the same USB IDs get it too); on \
-    Linux it adds a udev rule for the board's USB IDs (the desktop asks for the user's \
-    password; without one, such as over SSH, the error's details have the commands for the \
-    user to run). uninstall_driver undoes it. \
-    To watch or drive a design's nets while it runs on the board: list_nets lists them; \
-    write a debug file (debug.toml) naming the clock, the uplink (such as the board's UART) \
-    and the nets to watch and drive; build with debug_file, then program_board; open_debug \
-    with the board's device (for an uplink on header pins it guesses a USB serial \
-    adapter's port, port_guessed: set_debug_port changes it); read_debug and write_debug \
-    read and drive the nets, open_debug_panel shows them to the person at the screen, \
-    debug_state lists open sessions, edit_debug_file writes or edits a debug file's \
-    text, check_debug_file checks it (with the design's fields, against the design), \
-    and close_debug \
-    ends the session, as https://www.openlogix.org/logix-engine/tool-api/#debugging-a-design-on-the-board \
-    says, with the debug file's format in https://www.openlogix.org/logix-engine/debugger/. \
-    Before debugging, read the guide for AI agents (what to watch first, how to narrow a bug \
-    down, when to ask the person), https://www.openlogix.org/logix-engine/debugging-with-ai/. \
-    The engine needs no project file. If your session \
-    has no other requirements and the project has no layout of its own, a suggested default \
-    project model is: one folder with logix.json (board, board_variant, top_module), \
-    main.v, a pinout constraint file, <name>_tb.v testbenches and a _build build folder, as \
-    https://www.openlogix.org/logix-engine/tool-api/#default-project-model \
-    describes. A project that already has a layout of its own, such as a frontend's, keeps it: \
-    follow its rules, which its AGENTS.md or CLAUDE.md may give, and don't add logix.json. Open \
-    Logix frontends, such as IDEs, may have their own project model; for those, read \
-    https://www.openlogix.org/llms.txt, or, if it isn't there, https://www.openlogix.org. When you set up Logix Engine for a host or an AI agent, keep it in that host's own \
-    folder in ~/.logix, as every Open Logix program does: the engine program in \
-    ~/.logix/<host>/engine-program and its engine folder (--engine-folder, where it \
-    downloads the FPGA tools and keeps its logs) in ~/.logix/<host>/engine-data, such as \
-    ~/.logix/antigravity/engine-data; never share one engine folder between hosts. Full reference, including how to launch the engine and \
-    write your own client: tool API https://www.openlogix.org/logix-engine/tool-api/, \
-    command line https://www.openlogix.org/logix-engine/command-line/.";
+const INSTRUCTIONS: &str = "Logix Engine builds, simulates and tests FPGA designs, and programs and debugs FPGA \
+    boards, with open source tools that it downloads and runs itself. Use its tools for this \
+    rather than running yosys, nextpnr or other FPGA tools yourself, and tell the user when \
+    something you need is missing. Each tool's description has its details.\n\
+    FIRST: before the first other call in a session, call check_updates with \
+    cached_config_ok and check_only (quick, downloads nothing). When its to_download and \
+    updates are empty, go on without mentioning it. Otherwise make the download a step of \
+    its own in your plan, since it can take minutes: tell the user how much (its summary \
+    says), call check_updates with cached_config_ok, and show its summary lines.\n\
+    REQUESTS are self-contained: each names its board, source folder, source files and build \
+    folder, as absolute paths. The engine needs no project file. Errors have a category \
+    (design, setup, request, tool, engine or cancelled), a message and, when there is one, a \
+    suggested action.\n\
+    DESIGN: before writing a design for a board, read the board in get_catalog (find its ID \
+    with boards.brief): its resources (clock, LEDs, buttons and their pins), what designs \
+    must drive (requires) and its ai_hints. A board that isn't there needs a board file: \
+    get_catalog's description has an example. Wizards make tested modules for common blocks, \
+    such as a PLL, clock divider, debouncer, PWM, UART, SPI, I2C, FIFO or RAM. When a design \
+    needs one, look in get_wizards for the board (brief, then the one you need by its ID) \
+    and use run_wizard rather than writing it by hand; keep its code in the project's \
+    Wizards file with edit_wizards_file, and update it (update_wizard_code) only when the \
+    user asks. For another FPGA primitive, read its ports in the library files that \
+    get_catalog's families give. For pins, use get_board_pins, list_ports and \
+    edit_constraint_file. To rename something, use find_name_uses rather than a text search.\n\
+    TEST: in testbenches, report each failed check with $error, with the expected and actual \
+    values, and keep going; end with $finish; call $dumpvars(0, <testbench module>), never \
+    $dumpfile. test checks testbenches; simulate also opens the waveform for the user.\n\
+    BUILD: set check_clocks to fail a build whose clock is too slow. Show people its report \
+    and display_percent rather than numbers of your own. To find out why a build failed, why \
+    a design doesn't fit, is too slow or loses logic, or what a signal did in a simulation, \
+    call get_artifacts with the build folder: it names the full logs, reports, netlists and \
+    waveforms, for you to read and parse freely.\n\
+    BOARD: list_devices finds connected boards, and program_board programs one. On Windows \
+    and Linux, ask the user before install_driver.\n\
+    DEBUG a design while it runs on the board: read \
+    https://www.openlogix.org/logix-engine/debugging-with-ai/ first. Then list_nets, a debug \
+    file (edit_debug_file, check_debug_file), build with debug_file, program_board, \
+    open_debug, read_debug and write_debug, open_debug_panel for the user, and close_debug.\n\
+    PROJECT: one that has a layout of its own, such as a frontend's, keeps it: follow its \
+    AGENTS.md or CLAUDE.md. Open Logix frontends, such as IDEs, may have their own project \
+    model: read https://www.openlogix.org/llms.txt, or, if it isn't there, \
+    https://www.openlogix.org. Otherwise, a suggested default is one folder with logix.json, \
+    such as {\"board\": \"icesugar-1-5\", \"top_module\": \"main\"}, main.v, a constraint \
+    file, <name>_tb.v testbenches and a _build build folder.\n\
+    REFERENCE: https://www.openlogix.org/logix-engine/tool-api/ and, to set the engine up \
+    for a host (each in its own ~/.logix folder), \
+    https://www.openlogix.org/logix-engine/command-line/.";
 
 impl ServerHandler for EngineServer {
     fn get_info(&self) -> ServerConfig {
@@ -195,6 +165,21 @@ impl ServerHandler for EngineServer {
 mod tests {
     use super::INSTRUCTIONS;
 
+    /// Claude Code shows an agent only this many characters of a server's
+    /// instructions, and of a tool's description, and cuts the rest without
+    /// a word (found with clean agents, 2026-12-27: a third of the
+    /// instructions never reached them).
+    const SHOWN: usize = 4096;
+
+    #[test]
+    fn agents_see_the_whole_instructions_and_descriptions() {
+        assert!(INSTRUCTIONS.len() <= SHOWN, "{}", INSTRUCTIONS.len());
+        for tool in crate::tools::all_definitions() {
+            let length = tool.description.as_deref().unwrap_or_default().len();
+            assert!(length <= SHOWN, "{}: {length}", tool.name);
+        }
+    }
+
     /// Every docs link in the instructions points to a page, and heading, of this repo's docs site
     /// (built from `docs/` by MkDocs: `docs/<page>.md` is served at `<prefix><page>/`).
     #[test]
@@ -204,18 +189,7 @@ mod tests {
             .split_whitespace()
             .filter_map(|word| word.trim_end_matches([',', '.']).strip_prefix(prefix))
             .collect();
-        assert_eq!(
-            links,
-            [
-                "tool-api/#writing-testbenches",
-                "tool-api/#debugging-a-design-on-the-board",
-                "debugger/",
-                "debugging-with-ai/",
-                "tool-api/#default-project-model",
-                "tool-api/",
-                "command-line/"
-            ]
-        );
+        assert_eq!(links, ["debugging-with-ai/", "tool-api/", "command-line/"]);
         for link in links {
             let (page, anchor) = link.split_once('#').unwrap_or((link, ""));
             let page = page

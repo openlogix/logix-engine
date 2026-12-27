@@ -1,0 +1,7 @@
+{
+  "about": "Writing a testbench that finds a bug.",
+  "check": {
+    "board": "icesugar-1-5",
+    "test": true
+  }
+}

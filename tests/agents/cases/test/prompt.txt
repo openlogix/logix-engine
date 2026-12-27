@@ -1,0 +1,1 @@
+Write a thorough testbench for fifo.v, run it, and fix any bug it finds in fifo.v. The board is an iCESugar v1.5.

@@ -1,0 +1,1 @@
+This project works on my iCESugar v1.5. Make a version for the iCESugar-Pro in a folder pro/, with the same behavior and the same blink rate, and build it.

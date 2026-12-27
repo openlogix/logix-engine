@@ -1,0 +1,7 @@
+{
+  "about": "A design that builds but doesn't work: an undriven net.",
+  "check": {
+    "board": "icesugar-1-5",
+    "build": true
+  }
+}

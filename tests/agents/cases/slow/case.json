@@ -1,0 +1,11 @@
+{
+  "about": "A design too slow for its clock.",
+  "check": {
+    "board": "icesugar-1-5",
+    "build": true,
+    "test": true,
+    "unchanged": [
+      "calc_tb.v"
+    ]
+  }
+}

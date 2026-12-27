@@ -1,0 +1,8 @@
+{
+  "about": "A board that isn't in the catalog, on iCE40.",
+  "check": {
+    "board_file": true,
+    "build": true,
+    "test": true
+  }
+}

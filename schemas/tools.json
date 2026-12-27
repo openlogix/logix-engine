@@ -942,7 +942,7 @@
   },
   {
     "name": "get_catalog",
-    "description": "Returns board and FPGA definitions from the engine's read-only catalog. Use it to find a board's catalog ID, such as icesugar-1-5, to pass as the board of other tools, or to see a board's FPGA and how it is programmed. Each section is returned only when asked for: {\"boards\": {\"fetch\": true}} returns all boards, and {\"boards\": {\"fetch\": true, \"ids\": [\"icesugar-1-5\"]}} only the listed ones. Boards include those of the request's custom_boards_folder, marked custom, a custom board replacing the catalog board with its ID. The families section gives each FPGA family's name for people, the extension of its pin constraint files, their comment marker, the toolchain that builds it and its libraries: the toolchain's read-only Verilog files of the FPGA's primitives (cells), with their ports and parameters. Board descriptions are the boards' names for people; resources come with words for people (type_label, pins_text, notes_text), drive requirements with a text, and FPGAs with a label.",
+    "description": "Returns board and FPGA definitions from the engine's read-only catalog: a board's catalog ID, such as icesugar-1-5, to pass as the board of other tools, its FPGA, how it's programmed and what its pins are wired to. Each section is returned only when asked for. To find a board, list them with {\"boards\": {\"brief\": true}}: each one's ID, name and FPGA. Then fetch the ones you need, with {\"boards\": {\"fetch\": true, \"ids\": [\"icesugar-1-5\"]}}. Fetching a section without ids returns every entry in full, which is too long for most AI agents. fpgas works the same way. The families section gives each FPGA family's name for people, the extension of its pin constraint files, their comment marker, the toolchain that builds it and its libraries: the toolchain's read-only Verilog files of the FPGA's primitives (cells), with their ports and parameters. Boards include those of the request's custom_boards_folder, marked custom. For a board that isn't in the catalog, write a board file in such a folder, named by an ID of your choice, such as boards/my-board.json: {\"name\": \"My board\", \"fpga_id\": \"ice40up5k-sg48\", \"variants\": [{\"selector\": {\"connection\": \"usb\", \"memory\": \"flash\"}, \"programmer\": \"iceprog\", \"args\": \"-d d:${BUS}/${DEV} ${BITSTREAM}\", \"usb\": {\"vid\": \"0403\", \"pid\": \"6014\"}, \"tested\": false}], \"resources\": {\"clk\": {\"type\": \"clock\", \"pin\": \"35\", \"mhz\": 12}, \"led\": {\"type\": \"leds\", \"pins\": [\"11\"], \"active\": \"low\"}, \"btn\": {\"type\": \"buttons\", \"pins\": [\"10\"], \"active\": \"low\"}, \"uart\": {\"type\": \"uart\", \"tx\": \"14\", \"rx\": \"15\"}}}. Take the variant from a catalog board that's programmed the same way, without its label, and add usb, the board's USB IDs (list_devices shows them). The words for people that this tool adds (label, type_label, pins_text, notes_text, text) aren't part of a board file. Leave out what you don't know, and get every pin from the user or the schematic, never from a guess. The format in full: https://www.openlogix.org/logix-engine/custom-boards/.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "GetCatalogInput",
@@ -1023,6 +1023,11 @@
                 "type": "string"
               },
               "default": null
+            },
+            "brief": {
+              "description": "Lists every entry in a line, instead of returning definitions: the\nboards in board_list, the FPGAs in fpga_list. To choose from, before\nfetching the ones needed by their ids. fetch isn't needed with it,\nand ids narrows the list. The families have no brief form: they're\nreturned in full. Defaults to false.",
+              "type": "boolean",
+              "default": false
             }
           },
           "additionalProperties": false
@@ -1098,6 +1103,20 @@
             "$ref": "#/$defs/FamilyInfo"
           },
           "default": {}
+        },
+        "board_list": {
+          "description": "With boards.brief: each board's name and FPGA, by catalog ID.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/BoardLine"
+          }
+        },
+        "fpga_list": {
+          "description": "With fpgas.brief: each FPGA's name for people, such as \"Lattice iCE40\nICE40HX4K-TQ144 (8k)\", by catalog ID.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false,
@@ -2824,6 +2843,29 @@
             "path",
             "description"
           ]
+        },
+        "BoardLine": {
+          "description": "A board in a line, for choosing one.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "The board's name for people, such as \"iCESugar v1.5\".",
+              "type": "string"
+            },
+            "fpga_id": {
+              "description": "The board's FPGA, as a catalog ID of the fpgas section.",
+              "type": "string"
+            },
+            "custom": {
+              "description": "True for a board from the request's custom_boards_folder, omitted for\ncatalog boards.",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "fpga_id"
+          ]
         }
       }
     },
@@ -3155,8 +3197,7 @@
           "required": [
             "title",
             "layout",
-            "pins",
-            "grid"
+            "pins"
           ]
         },
         "PinLayout": {
@@ -4260,7 +4301,6 @@
         "changed",
         "entries",
         "missing",
-        "file_options",
         "other_lines"
       ],
       "$defs": {
@@ -4364,11 +4404,8 @@
           "required": [
             "port",
             "line",
-            "options",
             "settings_text",
-            "offers",
-            "unread",
-            "problems"
+            "offers"
           ]
         },
         "Setting": {
@@ -4547,7 +4584,7 @@
   },
   {
     "name": "get_wizards",
-    "description": "Lists the Wizards for a board: each makes a Verilog module, or lines to paste, from what the user chooses, such as a PLL from the input and output frequencies. Gives each Wizard's group (such as Clocks), its parameters (the form's fields, with their defaults for this board, such as the board's clock frequency) and whether it works on this board, with the reason when it doesn't (such as a family without a PLL). Run one with run_wizard. Wizards come with the catalog, so new ones arrive with catalog updates.",
+    "description": "Lists the Wizards for a board: each makes a Verilog module, or lines to paste, from what the user chooses, such as a PLL from the input and output frequencies. Gives each Wizard's group (such as Clocks), its parameters (the form's fields, with their defaults for this board, such as the board's clock frequency) and whether it works on this board, with the reason when it doesn't (such as a family without a PLL). All of them in full is long, so list them with brief first (no parameters), then ask for the ones you need by their ids, which gives their parameters and hints. Run one with run_wizard. Wizards come with the catalog, so new ones arrive with catalog updates.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "GetWizardsInput",
@@ -4576,6 +4613,22 @@
             "null"
           ],
           "default": null
+        },
+        "ids": {
+          "description": "The IDs of the Wizards to return, such as pll. Omitted means all of\nthem. An ID that isn't a Wizard is an error.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "default": null
+        },
+        "brief": {
+          "description": "Leaves out each Wizard's parameters and ai_hints: what it makes and\nwhether it works on this board, to choose from. Defaults to false.",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false,
@@ -4691,8 +4744,11 @@
               ]
             },
             "parameters": {
-              "description": "Its form's fields, in order, with their defaults for this board.\nNone for a fixed module.",
-              "type": "array",
+              "description": "Its form's fields, in order, with their defaults for this board.\nEmpty for a fixed module; omitted with brief.",
+              "type": [
+                "array",
+                "null"
+              ],
               "items": {
                 "$ref": "#/$defs/Parameter"
               }
@@ -4711,9 +4767,7 @@
             "description",
             "group",
             "version",
-            "available",
-            "parameters",
-            "ai_hints"
+            "available"
           ]
         },
         "Parameter": {
@@ -5231,7 +5285,7 @@
   },
   {
     "name": "edit_wizards_file",
-    "description": "Lists and edits a project's Wizards file: one SystemVerilog file (such as wizards.sv) holding the project's Wizard modules, each the marked block run_wizard makes. The file builds as it is. A module can be off: it stays in the file, with its values, between an `ifdef on a macro nothing defines and an `endif, so it isn't built; at most one module of a name is on, so a user can keep two PLLs, say, and switch between them. Give the file's text (empty for a new file) and an operation: list; add (block: run_wizard's text, added on); replace (index, block: run_wizard's text, such as the module's Wizard run again with new values); set_on (index, on); duplicate (index: a copy, off, right after it); delete (index). Turning a module on turns off the others of its name (turned_off). It returns the new text, for the host to write, and the modules: each one's index, on, module name, Wizard and values (find_wizard_code's fields), group, values and a summary for people, and its ports. Its instantiation comes from run_wizard with the module's values. It writes no files.",
+    "description": "Lists and edits a project's Wizards file: one SystemVerilog file (such as wizards.sv) holding the project's Wizard modules, each the marked block run_wizard makes. The file builds as it is. A module can be off: it stays in the file, with its values, between an `ifdef on a macro nothing defines and an `endif, so it isn't built; at most one module of a name is on, so a user can keep two PLLs, say, and switch between them. Give the file's text (empty for a new file) and the operation's name alone, such as \"add\", with what it needs in the fields next to it: list; add (block: run_wizard's text, added on); replace (index, block: run_wizard's text, such as the module's Wizard run again with new values); set_on (index, on); duplicate (index: a copy, off, right after it); delete (index). Turning a module on turns off the others of its name (turned_off). It returns the new text, for the host to write, and the modules: each one's index, on, module name, Wizard and values (find_wizard_code's fields), group, values and a summary for people, and its ports. Its instantiation comes from run_wizard with the module's values. It writes no files.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "EditWizardsFileInput",
@@ -6306,7 +6360,7 @@
               }
             },
             "output": {
-              "description": "What the testbench printed, such as with $display. May span several\nlines.",
+              "description": "What the testbench printed, such as with $display. May span several\nlines. Long output is cut in the middle: get_artifacts names the file\nwith all of it.",
               "type": "string"
             },
             "waveform_file": {
@@ -6690,7 +6744,7 @@
           }
         },
         "output": {
-          "description": "What the testbench printed, such as with $display. May span several\nlines.",
+          "description": "What the testbench printed, such as with $display. May span several\nlines. Long output is cut in the middle: get_artifacts names the file\nwith all of it.",
           "type": "string"
         },
         "failure_count": {
@@ -12348,11 +12402,9 @@
       "required": [
         "session",
         "port",
-        "port_guessed",
         "build_id",
         "drive",
-        "watch",
-        "test_point"
+        "watch"
       ],
       "$defs": {
         "NetInfo": {
@@ -12640,7 +12692,6 @@
         "net",
         "width",
         "driven",
-        "pulsed",
         "time_ms"
       ]
     },
@@ -12890,8 +12941,7 @@
             "top_module",
             "verified",
             "drive",
-            "watch",
-            "test_point"
+            "watch"
           ]
         },
         "OutputState": {
@@ -13209,9 +13259,6 @@
           }
         }
       },
-      "required": [
-        "removed"
-      ],
       "$defs": {
         "Problem": {
           "description": "A problem of the debug file, against the design and the board.",
@@ -13743,7 +13790,6 @@
       "required": [
         "text",
         "changed",
-        "removed",
         "uplink",
         "watch",
         "drive",

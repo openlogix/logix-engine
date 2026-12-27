@@ -1,0 +1,1 @@
+Write the pin constraint file for main.v for the Arty A7-35T: clk is the board clock, btn the first two push buttons, led the first four green LEDs, and tx goes to pin 1 of the PMOD connector JA. Then build it.

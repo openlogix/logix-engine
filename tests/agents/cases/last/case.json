@@ -1,0 +1,7 @@
+{
+  "about": "Questions on earlier results, without building again.",
+  "prepare": {
+    "testbench": "adder_tb.v"
+  },
+  "answer": "From _build's reports and waveform, with no build, test or simulate call."
+}
