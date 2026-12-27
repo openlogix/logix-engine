@@ -372,6 +372,7 @@ for (const [name, file, box] of [
   test(`the ${name} page's help opens the host's documentation, when it has one`, async ({ page }) => {
     await page.addInitScript(helpHost(["openHelp"]));
     await page.goto("file://" + file() + "?theme=light");
+    await expect(page.locator("#helpBtn")).toHaveAttribute("title", "Help: keyboard, mouse and documentation");
     await page.locator("#helpBtn").click();
     await page.locator(box).getByRole("button", { name: "Documentation" }).click();
     expect(await helpCalls(page)).toBe(1);
@@ -381,6 +382,7 @@ for (const [name, file, box] of [
   test(`the ${name} page's help has no documentation in a host without it`, async ({ page }) => {
     await page.addInitScript(helpHost([]));
     await page.goto("file://" + file() + "?theme=light");
+    await expect(page.locator("#helpBtn")).toHaveAttribute("title", "Help: keyboard and mouse");
     await page.locator("#helpBtn").click();
     await expect(page.locator(box)).toContainText("Keyboard and mouse");
     await expect(page.locator(box).getByRole("button", { name: "Documentation" })).toHaveCount(0);

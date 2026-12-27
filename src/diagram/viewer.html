@@ -148,7 +148,7 @@ button[hidden] { display: none; }
     <button class="btn" id="exportBtn" title="Copy or save the diagram, to share">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></svg><span>Export</span>
     </button>
-    <button class="btn icon-btn" id="helpBtn" aria-label="Keyboard and mouse" title="Keyboard and mouse">?</button>
+    <button class="btn icon-btn" id="helpBtn" aria-label="Help" title="Help: keyboard and mouse">?</button>
   </div>
 </header>
 <main class="canvas" id="canvas" aria-label="Diagram"></main>
@@ -655,6 +655,7 @@ button[hidden] { display: none; }
     menu = menuOf(items);
     placeAt(menu, e.currentTarget);
   });
+  if ((host()?.features || []).includes("openHelp")) $("helpBtn").title = "Help: keyboard, mouse and documentation";
   $("helpBtn").addEventListener("click", (e) => {
     if (help) { closeMenus(); return; }
     closeMenus();
