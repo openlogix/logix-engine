@@ -345,7 +345,8 @@ pub struct ClockSummary {
     pub max_mhz: f64,
     /// The speed the engine knows the clock has, in MHz: a board clock's
     /// (from the board's data and the constraint file), what the FPGA's
-    /// PLLs and dividers make of one, or an oscillator's. Omitted when it
+    /// PLLs and dividers make of one, or the fastest an oscillator in the
+    /// FPGA may run at, its frequency being approximate. Omitted when it
     /// can't tell, such as for a clock made by a counter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub known_mhz: Option<f64>,

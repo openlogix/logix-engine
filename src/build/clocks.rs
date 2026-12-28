@@ -10,7 +10,9 @@
 //! A clock's speed is known when it comes from a board clock's pin, or from
 //! an oscillator in the FPGA, through any number of the FPGA's PLLs and
 //! clock dividers, whose settings are in the netlist. Anything else, such
-//! as a clock made by a counter, has no known speed.
+//! as a clock made by a counter, has no known speed. An oscillator's real
+//! frequency differs from chip to chip and with the temperature, so its
+//! speed is the fastest it may run at, by the FPGA's datasheet.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -317,9 +319,9 @@ fn made_by(cell: &Value, port: &str) -> Option<Makes> {
                 "0b11" | "11" => 8.0,
                 _ => return None,
             };
-            Some(Makes::Mhz(48.0 / div))
+            Some(fastest(48.0 / div, 20.0))
         }
-        "SB_LFOSC" => Some(Makes::Mhz(0.01)),
+        "SB_LFOSC" => Some(fastest(0.01, 10.0)),
         // Lattice FPGA-TN-02200 (ECP5 sysCLOCK PLL).
         "EHXPLLL" => {
             let div = |out: &str| or(&format!("{out}_DIV"), 8.0);
@@ -338,7 +340,7 @@ fn made_by(cell: &Value, port: &str) -> Option<Makes> {
                 or("CLKFB_DIV", 1.0)? * div(feedback)? / (or("CLKI_DIV", 1.0)? * div(port)?);
             Some(Makes::Times(input(&["CLKI"])?, factor))
         }
-        "OSCG" => Some(Makes::Mhz(310.0 / or("DIV", 128.0)?)),
+        "OSCG" => Some(fastest(310.0 / or("DIV", 128.0)?, 20.0)),
         "CLKDIVF" => {
             let div = match text(cell, "DIV").unwrap_or("2.0") {
                 "2.0" => 2.0,
@@ -362,6 +364,19 @@ fn made_by(cell: &Value, port: &str) -> Option<Makes> {
                 _ => return None,
             };
             Some(Makes::Times(input(&["CLKIN"])?, factor))
+        }
+        // Gowin UG286 (On-chip Oscillator) and each FPGA's datasheet. OSCZ
+        // is in several FPGAs: the largest tolerance.
+        "OSCH" if port == "OSCOUT" => Some(fastest(240.0 / or("FREQ_DIV", 96.0)?, 10.0)),
+        "OSCZ" if port == "OSCOUT" => Some(fastest(250.0 / or("FREQ_DIV", 100.0)?, 20.0)),
+        "OSC" if port == "OSCOUT" => {
+            let device = text(cell, "DEVICE").unwrap_or("GW1N-4");
+            let (mhz, tolerance) = match device {
+                "GW1N-4" | "GW1NR-4" => (210.0, 12.5),
+                d if d.starts_with("GW2A") => (250.0, 20.0),
+                _ => (250.0, 10.0),
+            };
+            Some(fastest(mhz / or("FREQ_DIV", 100.0)?, tolerance))
         }
         // Gowin UG306 (Arora V clock user guide): the VCO is the input
         // over IDIV, times FBDIV and MDIV.
@@ -394,8 +409,16 @@ fn made_by(cell: &Value, port: &str) -> Option<Makes> {
             let factor = or(mult, 5.0)? / (or("DIVCLK_DIVIDE", 1.0)? * or(&out, 1.0)?);
             Some(Makes::Times(input(&["CLKIN1"])?, factor))
         }
+        // Xilinx DS181 and DS189 (CFGMCLK).
+        "STARTUPE2" if port == "CFGMCLK" => Some(fastest(65.0, 50.0)),
         _ => None,
     }
+}
+
+/// An oscillator's fastest speed: its frequency plus its tolerance, in
+/// percent.
+fn fastest(mhz: f64, tolerance: f64) -> Makes {
+    Makes::Mhz(mhz * (100.0 + tolerance) / 100.0)
 }
 
 /// Where a clock comes from, back through PLLs and dividers.
@@ -620,17 +643,32 @@ mod tests {
         let mmcm = json!({"CLKFBOUT_MULT_F": "10.500", "CLKOUT0_DIVIDE_F": "21.000"});
         assert_eq!(made("MMCME2_BASE", mmcm, pins, "CLKOUT0"), Some(0.5));
 
-        let osc = json!({"CLKHF": [4]});
-        assert_eq!(
-            made("SB_HFOSC", json!({}), osc.clone(), "CLKHF"),
-            Some(48.0)
-        );
-        let div = json!({"CLKHF_DIV": "0b10"});
-        assert_eq!(made("SB_HFOSC", div, osc, "CLKHF"), Some(12.0));
         assert_eq!(
             made("SOMETHING", json!({}), json!({"CLKIN": [2]}), "O"),
             None
         );
+    }
+
+    #[test]
+    fn oscillators_have_their_fastest_speed() {
+        let speed = |kind: &str, parameters: Value, port: &str| {
+            let mhz = made(kind, parameters, json!({port: [4]}), port)?;
+            Some((mhz * 1000.0).round() / 1000.0)
+        };
+        assert_eq!(speed("SB_HFOSC", json!({}), "CLKHF"), Some(57.6));
+        let div = json!({"CLKHF_DIV": "0b10"});
+        assert_eq!(speed("SB_HFOSC", div, "CLKHF"), Some(14.4));
+        assert_eq!(speed("SB_LFOSC", json!({}), "CLKLF"), Some(0.011));
+        assert_eq!(speed("OSCG", json!({"DIV": "00011111"}), "OSC"), Some(12.0));
+        let div = |device: &str| json!({"FREQ_DIV": "0010100", "DEVICE": device});
+        assert_eq!(speed("OSCH", div(""), "OSCOUT"), Some(13.2));
+        assert_eq!(speed("OSCZ", div(""), "OSCOUT"), Some(15.0));
+        assert_eq!(speed("OSC", div("GW1N-4"), "OSCOUT"), Some(11.813));
+        assert_eq!(speed("OSC", div("GW1N-9C"), "OSCOUT"), Some(13.75));
+        assert_eq!(speed("OSC", div("GW2A-18C"), "OSCOUT"), Some(15.0));
+        assert_eq!(speed("STARTUPE2", json!({}), "CFGMCLK"), Some(97.5));
+        // STARTUPE2's other outputs aren't clocks of a known speed.
+        assert_eq!(speed("STARTUPE2", json!({}), "CFGCLK"), None);
     }
 
     #[test]
