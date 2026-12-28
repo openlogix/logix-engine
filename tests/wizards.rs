@@ -1,6 +1,7 @@
 //! Simulations of the code Wizards make (tests/wizards/README.md): each
 //! folder of tests/wizards/ is a Wizard's, with its testbench,
 //! `<wizard>_tb.sv`, and `cases.json`, the values to make its module with.
+//! Its other files, such as a ROM's words, go next to the module.
 //! Nothing here knows a particular Wizard. As in tests/build.rs, the tools
 //! are downloaded once, to target/tmp/test-engine.
 //!
@@ -112,7 +113,14 @@ async fn run_case(
     let folder = dunce::canonicalize(folder).unwrap();
     let tb = testbench.file_name().unwrap().to_str().unwrap();
     std::fs::write(folder.join(&file), &made.text).unwrap();
-    std::fs::copy(testbench, folder.join(tb)).unwrap();
+    // The testbench, and the data files the module or the testbench reads.
+    for entry in std::fs::read_dir(testbench.parent().unwrap()).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap();
+        if name != "cases.json" {
+            std::fs::copy(&path, folder.join(name)).unwrap();
+        }
+    }
 
     let input = json!({
         "board": board,

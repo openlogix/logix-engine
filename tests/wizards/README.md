@@ -24,5 +24,6 @@ Add a folder with the Wizard's ID and two files. The runner finds it by itself.
   - report a failure with `$error`, saying the step, what it got and what it expected
   - always end, with `$finish`, or `$fatal` when the module is stuck
   - use fixed seeds for random values, so every run is the same.
+- **Data files**, only if the module reads one, such as a ROM's words. Every other file in the folder is copied next to the module.
 
 Then break a copy of the Wizard in a few ways, and check that the test fails each time (`LOGIX_DEV_CATALOG_FOLDER`, above).
