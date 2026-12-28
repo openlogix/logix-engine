@@ -226,7 +226,7 @@
       "board": "icesugar-1-5",
       "parameters": {"bits": 16, "frequency_khz": 1},
       "expect": {
-        "error": "A 12 MHz clock can't make 16-bit PWM at 1 kHz. The most it can make is 0.183 kHz. Lower the frequency or the resolution."
+        "error": "A 12 MHz clock can't make 16-bit PWM at 1 kHz. The most it can make is 0.183 kHz. Lower the frequency or the duty bits."
       }
     },
     {

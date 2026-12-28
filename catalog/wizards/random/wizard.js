@@ -154,7 +154,141 @@ function portBody(zero, top) {
   ]);
 }
 
+// With a random seed, the seed comes from noise in the FPGA: eight rings, loops
+// that invert a signal, so it turns between 0 and 1 by itself, some hundred
+// million times a second, at moments that vary a little. clk samples them; the
+// longer they have run, the less anyone can know what it finds.
+//
+// A plain ring of inverters is a loop of logic, which nextpnr refuses on
+// iCE40, Gowin and Xilinx. So each stage here is a pair of flip-flops, one per
+// clock edge, whose XOR follows the signal that clocks them. The same code
+// builds for every family, with no cell of any. A stage takes its new value
+// from the other flip-flop rather than inverting its own, so an edge that a
+// flip-flop missed doesn't leave the stage wrong for good.
+//
+// Measured on an iCESugar v1.5 (12 MHz, 2026-12-27): one ring alone is
+// uneven and predictable, but the XOR of eight, 2 and 3 stages long, showed
+// no bias and no pattern when sampled every 128 cycles, and hardly any when
+// sampled each cycle. Started again and again from rest, the rings' states
+// were alike after 3 us and spread evenly after 83 us. So the seed takes 2^14
+// cycles (82 us at 200 MHz), whose samples are all mixed into it.
+//
+// The seed is the generator's whole state, 32 bits but 0, already mixed.
+function noiseBody(zero, top) {
+  return [
+    "  // state is the generator's 32 bits. Each number is its top bits.",
+    "  // Until seeded, noise goes into it.",
+    "  reg [31:0] state = 32'd0;",
+    "  reg [13:0] count = 14'd0;  // Clock cycles of gathering noise.",
+    "  reg noise = 1'b0;  // One noisy bit, new in each cycle.",
+    "  wire done;  // 1 in the last cycle of gathering noise, if it went well.",
+    "",
+    "`ifdef SYNTHESIZE",
+    "  // The noise comes from 8 rings. A ring is a loop that inverts a signal, so",
+    "  // it turns between 0 and 1 by itself, much faster than clk. Heat makes the",
+    "  // moment of each turn vary a little, and that adds up.",
+    "  reg run = 1'b0;  // 1: the rings run. 0: they rest.",
+    "  wire [7:0] ring;  // The rings' signals.",
+    "  genvar r, s;",
+    "  generate",
+    "    for (r = 0; r < 8; r = r + 1) begin : g_ring",
+    "      // Rings of 2 and 3 stages, so they don't all turn at one speed.",
+    "      localparam integer STAGES = 2 + r % 2;",
+    "      // Each stage passes its input on, a moment later. It has a flip-flop",
+    "      // for each edge of its input: after a rising edge rise and fall differ,",
+    "      // after a falling edge they're equal. So rise ^ fall follows the input.",
+    "      // keep tells the build to leave the signals as they are, clkbuf_inhibit",
+    "      // to give them none of the FPGA's few clock buffers, and",
+    "      // logix_untimed_clock that they have no speed to reach.",
+    "      (* keep, clkbuf_inhibit, logix_untimed_clock *)",
+    "      wire [STAGES-1:0] in;",
+    "      wire [STAGES-1:0] out;",
+    "      reg  [STAGES-1:0] rise = {STAGES{1'b0}};",
+    "      reg  [STAGES-1:0] fall = {STAGES{1'b0}};",
+    "      assign out = rise ^ fall;",
+    "",
+    "      // The last stage's output goes back to the first, inverted by run.",
+    "      assign in  = {out[STAGES-2:0], out[STAGES-1] ^ run};",
+    "      for (s = 0; s < STAGES; s = s + 1) begin : g_stage",
+    "        always @(posedge in[s]) rise[s] <= !fall[s];",
+    "        always @(negedge in[s]) fall[s] <= rise[s];",
+    "      end",
+    "      assign ring[r] = in[0];",
+    "    end",
+    "  endgenerate",
+    "",
+    "  // The rings don't follow clk, so their signals go through two registers.",
+    "  // noise is 1 when an odd number of them are 1 (^sample).",
+    "  reg [7:0] ring_meta = 8'd0;",
+    "  reg [7:0] sample = 8'd0;",
+    "  always @(posedge clk) begin",
+    "    ring_meta <= ring;",
+    "    sample <= ring_meta;",
+    "    noise <= ^sample;",
+    "  end",
+    "",
+    "  // The seed is good only if every ring's signal changed. If one didn't, the",
+    "  // rings rest for 16 cycles, then start again, for another 16384 cycles.",
+    "  // Once seeded, they rest.",
+    "  reg [7:0] changed = 8'd0;  // For each ring, 1: its signal changed.",
+    "  assign done = &count && &changed;",
+    "  always @(posedge clk) begin",
+    "    if (reset || seeded || &count) begin",
+    "      run <= 1'b0;",
+    "      changed <= 8'd0;",
+    "    end else if (count == 14'd15) begin",
+    "      run <= 1'b1;",
+    "      changed <= 8'd0;",
+    "    end else begin",
+    "      changed <= changed | (sample ^ ring_meta);",
+    "    end",
+    "  end",
+    "`else",
+    "  // A simulator can't show the rings' noise, so it makes a seed of its own,",
+    "  // the same in each run, and sooner than on the board: after 256 cycles.",
+    "  assign done = &count[7:0];",
+    "  always @(posedge clk) noise <= ($random & 1) != 0;",
+    "`endif",
+    "",
+    "  // While gathering noise, state's bits move up by one in each cycle. The new",
+    "  // bit is an XOR of four of them and noise, so in the end each bit depends on",
+    "  // many noisy ones.",
+    "  wire noisy_bit = state[31] ^ state[21] ^ state[1] ^ state[0] ^ noise;",
+    ""
+  ].concat(steps("state")).concat([
+    "  always @(posedge clk) begin",
+    "    if (reset) begin",
+    "      state <= 32'd0;",
+    "      count <= 14'd0;",
+    "      seeded <= 1'b0;",
+    "      number <= " + zero + ";",
+    "    end else if (!seeded) begin",
+    "      count <= count + 14'd1;",
+    "      if (done && state != 32'd0) begin",
+    "        // Give the first number.",
+    "        seeded <= 1'b1;",
+    "        state <= step_3;",
+    "        number <= " + top + ";",
+    "      end else begin",
+    "        state <= {state[30:0], noisy_bit};",
+    "      end",
+    "    end else if (next) begin",
+    "      state <= step_3;",
+    "      number <= " + top + ";",
+    "    end",
+    "  end"
+  ]);
+}
+
 class RandomWizard extends Wizard {
+  // A random seed has no number: "seed: random".
+  values(parameters, definition) {
+    var list = super.values(parameters, definition);
+    if (parameters.seed_mode !== "random") return list;
+    return list.filter(function (v) { return v.id !== "seed"; })
+      .concat([{ id: "seed", label: "Seed", text: "random" }]);
+  }
+
   run(params, context) {
     var name = params.module_name;
     var bad = Wizard.badName("module name", name);
@@ -169,8 +303,9 @@ class RandomWizard extends Wizard {
     }
     var seedMode = params.seed_mode || "hard_coded";
     var seedPort = seedMode === "port";
+    var seedNoise = seedMode === "random";
     var seedParam = seedMode === "optional" || seedMode === "required";
-    var seed = seedMode === "required" || seedPort ? 1 : params.seed;
+    var seed = seedMode === "required" || seedPort || seedNoise ? 1 : params.seed;
     if (!(seed >= 0 && seed <= 65535 && seed === Math.floor(seed))) {
       return { error: "The seed is 0 to 65535. Choose a number in that range." };
     }
@@ -182,6 +317,13 @@ class RandomWizard extends Wizard {
     if (seedMode === "optional") points.push("SEED is " + seed + " unless the instantiation sets it.");
     if (seedMode === "required") points.push("SEED has no default: the instantiation sets it.");
     if (seedParam) points.push("SEED is 0 to 65535.");
+    if (seedNoise) {
+      points.push("The seed comes from noise in the FPGA, so nobody can know it in advance.");
+      points.push("seeded is 1 once number is a random number, and stays 1 until a reset.");
+      points.push("That is about 16384 cycles after the start or a reset.");
+      points.push("Until then, number is 0 and next is ignored.");
+      points.push("If the noise fails, the module tries again, and seeded stays 0.");
+    }
     points = points.concat([
       "Every value of number is equally likely.",
     ].concat(byParam || exW === 32 ? [
@@ -195,6 +337,9 @@ class RandomWizard extends Wizard {
       "Every seed works, 0 included, and seeds next to each other are unrelated.",
       "The first number comes " + (MIX + 2) + " cycles after the start, " + (MIX + 1) + " after a reset.",
       "Until then, number is 0 and next is ignored."
+    ] : seedNoise ? [
+      "A reset makes another seed, so the numbers are others each time.",
+      "In simulation, the seed is the simulator's, the same in each run."
     ] : [
       "The same seed gives the same numbers again, after a start or a reset.",
       seedParam ? "Every SEED works, 0 included, and SEEDs next to each other are unrelated." :
@@ -210,15 +355,16 @@ class RandomWizard extends Wizard {
     ]));
     var one = !byParam && exW === 1;
     var L = Wizard.describe("Random numbers: " + w + (one ? " bit" : " bits") + " each, in " +
-      (seedPort ? "a sequence that seed chooses." : seedParam ? "a sequence that SEED chooses." :
+      (seedNoise ? "another sequence each time." : seedPort ? "a sequence that seed chooses." : seedParam ? "a sequence that SEED chooses." :
         "the sequence of seed " + seed + "."), points);
     var zero = byParam ? "'0" : Wizard.dec(0, w);
     var p = [
       ["input", "wire", 1, "clk", "The clock"],
-      ["input", "wire", 1, "reset", "1: start again" + (seedPort ? ", from seed" : ", from the first number")]
+      ["input", "wire", 1, "reset", "1: start again" + (seedNoise ? ", with another seed" : seedPort ? ", from seed" : ", from the first number")]
     ].concat(seedPort ? [["input", "wire", 16, "seed", "Chooses the sequence"]] : []).concat([
-      ["input", "wire", 1, "next", "1: move to the next number"],
-      seedPort ? ["output", "reg", w, "number = " + zero, "The random number"] :
+      ["input", "wire", 1, "next", "1: move to the next number"]
+    ]).concat(seedNoise ? [["output", "reg", 1, "seeded = 1'b0", "1: number is a random number"]] : []).concat([
+      seedPort || seedNoise ? ["output", "reg", w, "number = " + zero, "The random number"] :
         ["output", "wire", w, "number", "The random number"]
     ]);
     L = L.concat(header(name, [
@@ -231,7 +377,7 @@ class RandomWizard extends Wizard {
     if (seedParam) L = L.concat(limits("SEED", 0, 65535));
     var low = byParam ? "32-BITS" : 32 - exW;
     var top = one ? "state[31]" : "state[31:" + low + "]";
-    L = L.concat(seedPort ? portBody(zero, top) : constantBody(seedParam ? null : seed, top));
+    L = L.concat(seedNoise ? noiseBody(zero, top) : seedPort ? portBody(zero, top) : constantBody(seedParam ? null : seed, top));
     L.push("endmodule");
     // The instantiation's wires have the example's width, and seed starts at 1.
     var ex = p.map(function (q) { return q[2] === "BITS" ? [q[0], q[1], exW, q[3], q[4]] : q; });

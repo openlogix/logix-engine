@@ -20,6 +20,13 @@ class DdsWizard extends Wizard {
     return Wizard.clockDefaults(context);
   }
 
+  // With a port, there's no clock to show: "frequency: port, 8 bits, ...".
+  summary(values, definition) {
+    var line = super.summary(values, definition);
+    var f = values.find(function (v) { return v.id === "frequency"; });
+    return f && f.text === "port" ? "frequency: port, " + line : line;
+  }
+
   run(params, context) {
     var name = params.module_name;
     var bad = Wizard.badName("module name", name);
@@ -39,10 +46,15 @@ class DdsWizard extends Wizard {
     // has an example value in the instantiation. A parameter's module is
     // SystemVerilog (a required parameter has no default): its file is .sv.
     var m = { c: params.clock_mhz_mode || "hard_coded", f: params.frequency_mode || "hard_coded" };
-    var sym = m.c !== "hard_coded" || m.f !== "hard_coded";
+    // byPort: the frequency is an input, step, in the phase's own unit, since
+    // a frequency in Hz would need a multiplier. The module then doesn't
+    // depend on the clock, so the form has none; comments use the board's.
+    var byPort = m.f === "port";
+    if (byPort) m.c = "hard_coded";
+    var sym = !byPort && (m.c !== "hard_coded" || m.f !== "hard_coded");
     var cs = Wizard.clocks(context);
-    var hz = m.c === "required" ? (cs.length ? Math.round(cs[0].mhz * 1e6) : 12e6) : params.clock_mhz * 1e6;
-    var want = m.f === "required" ? EXAMPLE_FREQUENCY_HZ : params.frequency;
+    var hz = m.c === "required" || byPort ? (cs.length ? Math.round(cs[0].mhz * 1e6) : 12e6) : params.clock_mhz * 1e6;
+    var want = m.f === "required" || byPort ? EXAMPLE_FREQUENCY_HZ : params.frequency;
     if (sym) {
       // STEP's 64-bit math in the module holds up to 32 phase bits.
       if (p > 32) {
@@ -67,7 +79,7 @@ class DdsWizard extends Wizard {
         Wizard.fmt(hz / 2, 6) + " Hz." };
     }
     step = Math.round(want * full / hz);
-    if (step < 1) {
+    if (step < 1 && !byPort) {
       return { error: "With " + p + " phase bits, the lowest frequency is " + Wizard.fmt(hz / full, 6) +
         " Hz. Use more phase bits." };
     }
@@ -76,7 +88,7 @@ class DdsWizard extends Wizard {
     ppm = err / want * 1e6;
     // A clock or frequency without a default has no value here (the
     // instantiation's is only an example), so nothing is said of what it gives.
-    var unknown = m.c === "required" || m.f === "required";
+    var unknown = m.c === "required" || m.f === "required" || byPort;
     if (got > hz / 8 && !unknown) {
       warnings.push((sym ? "As instantiated, it gives only " : "It gives only ") + Wizard.fmt(hz / got, 3) +
         " samples a period: a filter after it has little room to smooth them into a sine.");
@@ -90,21 +102,32 @@ class DdsWizard extends Wizard {
     if (m.c === "required") pp.push("CLOCK_HZ, clk's frequency, has no default: the instantiation sets it.");
     if (m.f === "optional") pp.push("FREQUENCY_HZ, the sine's, is " + want + " unless the instantiation sets it.");
     if (m.f === "required") pp.push("FREQUENCY_HZ, the sine's, has no default: the instantiation sets it.");
+    var STEP = byPort ? "step" : "STEP";
     var signed = params.output === "signed";
     var half = Math.pow(2, b - 1);
     var top = "phase[" + (p - 1) + ":" + (p - a) + "]";
     // What it makes, how, what it can't do, then what reset and power-up do,
     // in short lines (docs/wizards.md).
-    var L = Wizard.describe(sym ? "DDS: makes a sine, one sample a clock cycle." :
+    var L = Wizard.describe(sym || byPort ? "DDS: makes a sine, one sample a clock cycle." :
       "DDS: makes a sine of " + Wizard.fmt(got, 9) + " Hz, one sample a clock cycle.", pp.concat([
       "Each sample has " + b + " bits, " + (signed ? "signed: -" + (half - 1) + " to " + (half - 1) + ", 0" :
         "unsigned: 1 to " + (2 * half - 1) + ", " + half) + " at the middle.",
-      "A " + p + "-bit phase grows by STEP each cycle: a round of it is a period.",
+      "A " + p + "-bit phase grows by " + STEP + " each cycle: a round of it is a period.",
       "Its top " + a + " bits pick one of the " + n + " samples of a period."
     ]).concat(sym ? [
       "STEP is FREQUENCY_HZ * 2^" + p + " / CLOCK_HZ, rounded, as the code says."
+    ] : byPort ? [
+      "step sets the frequency: step = f * 2^" + p + " / clk's frequency, rounded."
+    ].concat(step >= 1 ? [
+      "For example, " + step + " makes " + Wizard.fmt(want, 6) + " Hz from a " + Wizard.fmt(hz / 1e6, 6) + " MHz clk."
     ] : []).concat([
-      "The frequency and the size of the sine can't change while it runs.",
+      "Keep step below 2^" + (p - 1) + ", half the clock.",
+      "It can change at any time, in step with clk.",
+      "The sine goes on from where it is, without a jump.",
+      "While step is 0, the sine stands still."
+    ]) : []).concat([
+      byPort ? "The size of the sine can't change while it runs." :
+        "The frequency and the size of the sine can't change while it runs.",
       "The samples are steps: a low-pass filter after them smooths the sine.",
       "While reset is 1, sample is the middle, as at power-up.",
       "The sine starts from its start when reset goes back to 0."
@@ -128,11 +151,12 @@ class DdsWizard extends Wizard {
       L.push("module " + name + " (");
     }
     var portList = [
-      ["input", "wire", 1, "clk", m.c === "hard_coded" ? Wizard.fmt(params.clock_mhz, 6) + " MHz" : "CLOCK_HZ Hz"],
+      ["input", "wire", 1, "clk", byPort ? "" : m.c === "hard_coded" ? Wizard.fmt(params.clock_mhz, 6) + " MHz" : "CLOCK_HZ Hz"],
       ["input", "wire", 1, "reset", "1: stop at the sine's start, sample the middle"],
+    ].concat(byPort ? [["input", "wire", p, "step", "Sets the frequency, f * 2^" + p + " / clk's"]] : []).concat([
       ["output", "wire", b, "sample",
         (signed ? "-" + (half - 1) + " to " + (half - 1) : "1 to " + (2 * half - 1)) + ", a new one each cycle"]
-    ];
+    ]);
     L = L.concat(Wizard.ports(portList));
     L.push(");");
     if (sym) {
@@ -159,7 +183,7 @@ class DdsWizard extends Wizard {
       L.push("  if (64'd2 * " + Fq + " * (64'd1 << " + p + ") < " + C64 + ") begin : g_step_check");
       L.push("    $error(\"The frequency is too low for these phase bits.\");");
       L.push("  end");
-    } else {
+    } else if (!byPort) {
       L = L.concat(Wizard.comment("  ", [
         "STEP sets the frequency: f Hz needs STEP = f * 2^" + p + " / " + Wizard.fmt(hz, 9) + ", rounded.",
         "Each 1 of STEP adds " + Wizard.fmt(hz / full, 6) + " Hz."
@@ -167,7 +191,7 @@ class DdsWizard extends Wizard {
       L.push("  localparam STEP = " + Wizard.dec(step, p) + ";");
     }
     L = L.concat(Wizard.comment("  ", [
-      "phase grows by STEP each cycle, and wraps around past 2^" + p + " - 1.",
+      "phase grows by " + STEP + " each cycle, and wraps around past 2^" + p + " - 1.",
       "One round of it is one period of the sine."
     ]));
     L.push("  reg " + Wizard.range(p) + "phase = " + Wizard.dec(0, p) + ";");
@@ -187,7 +211,7 @@ class DdsWizard extends Wizard {
     L = L.concat(Wizard.comment("  ", ["value holds the sample read from the table, 0 (the middle) at the start."]));
     L.push("  reg signed " + Wizard.range(b) + "value = " + sdec(0, b) + ";");
     L = L.concat(Wizard.comment("  ", [
-      "At each rising edge of clk, phase grows by STEP.",
+      "At each rising edge of clk, phase grows by " + STEP + ".",
       "value takes the sample that phase's top " + a + " bits, " + top + ", pick.",
       "reset sets both back to 0: the sine's start, and the middle."
     ]));
@@ -196,7 +220,7 @@ class DdsWizard extends Wizard {
     L.push("      phase <= " + Wizard.dec(0, p) + ";");
     L.push("      value <= " + sdec(0, b) + ";");
     L.push("    end else begin");
-    L.push("      phase <= phase + STEP;");
+    L.push("      phase <= phase + " + STEP + ";");
     L.push("      value <= sine[" + top + "];");
     L.push("    end");
     L.push("  end");
@@ -219,7 +243,7 @@ class DdsWizard extends Wizard {
         { id: "frequency", label: "Frequency" + as, value: roundTo(got, 6), unit: "Hz" },
         { id: "error", label: "Error" + as, value: roundTo(err, 6), unit: "Hz" },
         { id: "ppm", label: "Relative error" + as, value: roundTo(ppm, 3), unit: "ppm" }
-      ]).concat(m.c === "required" ? [] : [
+      ]).concat(m.c === "required" || byPort ? [] : [
         // The step follows from the clock alone.
         { id: "resolution", label: "Frequency step" + (m.c === "hard_coded" ? "" : as), value: roundTo(hz / full, 9), unit: "Hz" }
       ]).concat(unknown ? [] : [

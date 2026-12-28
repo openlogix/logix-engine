@@ -19,7 +19,7 @@
     },
     {
       "id": "width_a_mode",
-      "label": "A bits as",
+      "label": "Width A as",
       "type": "choice",
       "mode_for": "width_a",
       "choices": [
@@ -32,7 +32,7 @@
     },
     {
       "id": "width_a",
-      "label": "A bits",
+      "label": "Width A",
       "type": "number",
       "min": 2,
       "max": 18,
@@ -42,7 +42,7 @@
     },
     {
       "id": "width_b_mode",
-      "label": "B bits as",
+      "label": "Width B as",
       "type": "choice",
       "mode_for": "width_b",
       "choices": [
@@ -55,7 +55,7 @@
     },
     {
       "id": "width_b",
-      "label": "B bits",
+      "label": "Width B",
       "type": "number",
       "min": 2,
       "max": 18,

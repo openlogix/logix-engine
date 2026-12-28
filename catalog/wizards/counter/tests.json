@@ -41,7 +41,7 @@
       "expect": {"results": {"bits": 10}, "module_name": "counter_1000_down"}
     },
     {
-      "name": "Values as a required parameter: one module for every number of values",
+      "name": "Modulus as a required parameter: one module for every modulus",
       "board": "icesugar-1-5",
       "parameters": {
         "modulus_mode": "required",
@@ -89,7 +89,7 @@
       "expect": {"module_name": "counter_256_bounce", "contains": ["// The count, 0 to 255"]}
     },
     {
-      "name": "Values and Lowest as required parameters, up then down",
+      "name": "Modulus and Lowest as required parameters, up then down",
       "board": "icesugar-1-5",
       "parameters": {"modulus_mode": "required", "lowest_mode": "required", "direction": "bounce"},
       "expect": {
@@ -111,7 +111,7 @@
       "expect": {"error": "Lowest must be below the top value, 9. Choose a Lowest of 0 to 8."}
     },
     {
-      "name": "Values as an optional parameter, down",
+      "name": "Modulus as an optional parameter, down",
       "board": "icesugar-1-5",
       "parameters": {"modulus_mode": "optional", "modulus": 1000, "direction": "down"},
       "expect": {
@@ -128,7 +128,7 @@
       }
     },
     {
-      "name": "Values fixed, Lowest an optional parameter",
+      "name": "Modulus fixed, Lowest an optional parameter",
       "board": "icesugar-1-5",
       "parameters": {"lowest_mode": "optional", "direction": "bounce", "modulus": 256, "lowest": 64},
       "expect": {
@@ -146,7 +146,7 @@
       }
     },
     {
-      "name": "Values a required parameter, Lowest fixed",
+      "name": "Modulus a required parameter, Lowest fixed",
       "board": "icesugar-1-5",
       "parameters": {"modulus_mode": "required", "direction": "bounce", "lowest": 5},
       "expect": {
@@ -163,7 +163,7 @@
       }
     },
     {
-      "name": "Lowest a required parameter, Values fixed",
+      "name": "Lowest a required parameter, Modulus fixed",
       "board": "icesugar-1-5",
       "parameters": {"lowest_mode": "required", "direction": "bounce", "modulus": 10},
       "expect": {
@@ -174,10 +174,43 @@
       }
     },
     {
-      "name": "Values as a parameter, too many",
+      "name": "Modulus as a parameter, too many",
       "board": "icesugar-1-5",
       "parameters": {"modulus_mode": "optional", "modulus": 4294967296},
       "expect": {"error": "As a parameter, the number of values must be at most 2147483647."}
+    },
+    {
+      "name": "The modulus as a port",
+      "board": "icesugar-1-5",
+      "parameters": {"modulus_mode": "port"},
+      "expect": {
+        "file": "counter.v",
+        "contains": [
+          "input  wire [7:0] modulus,",
+          "wire at_last = {1'b0, count} + 9'd1 >= {1'b0, modulus};"
+        ],
+        "lacks": ["parameter", "MODULUS"]
+      }
+    },
+    {
+      "name": "The modulus as a port, up then down from a LOWEST parameter",
+      "board": "icesugar-1-5",
+      "parameters": {
+        "modulus_mode": "port",
+        "modulus_bits": 10,
+        "direction": "bounce",
+        "lowest_mode": "required"
+      },
+      "expect": {
+        "file": "counter.sv",
+        "contains": ["input  wire [9:0] modulus,", "LOWEST > 1021", "counter #("]
+      }
+    },
+    {
+      "name": "Too high a Lowest for the modulus port's bits",
+      "board": "icesugar-1-5",
+      "parameters": {"modulus_mode": "port", "modulus_bits": 4, "direction": "bounce", "lowest": 14},
+      "expect": {"error": "Lowest must be below the top value"}
     }
   ]
 }

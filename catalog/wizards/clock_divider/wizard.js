@@ -3,7 +3,7 @@
 // The values that may be the module's parameters (docs/wizards.md, Modes):
 // dividing by a number, the number, DIVISOR; dividing to a frequency, the
 // clock, CLOCK_HZ, and the frequency, FREQUENCY_HZ. Each is fixed, optional
-// or required.
+// or required; the number may also be a port (portDivider).
 function modes(params) {
   var byNumber = params.divide_by === "number";
   return {
@@ -15,7 +15,7 @@ function modes(params) {
 
 // The module name for these values (docs/wizards.md, Generic and specific
 // modules): the plain name for a generic module, one whose divisor or
-// frequency is a parameter, otherwise the name with what it divides to, or by.
+// frequency is a parameter or a port, otherwise the name with what it divides to, or by.
 function suggestedName(params) {
   var m = modes(params);
   if (m.d !== "hard_coded" || m.f !== "hard_coded") return "clock_divider";
@@ -27,6 +27,86 @@ function suggestedName(params) {
 // without a default; the clock's is the board's first clock.
 var EXAMPLE_DIVISOR = 1000;
 var EXAMPLE_FREQUENCY_HZ = 1000;
+
+// The module with the divisor as an input. It compares with >=, not ==, so
+// a count already past a divisor that got smaller ends its round at once,
+// rather than running on to the end of its bits.
+function portDivider(name, bits, enable) {
+  var out = enable ? "tick" : "clk_out";
+  var sum = function (add) { return "{1'b0, count} + " + Wizard.dec(add, bits + 1); };
+  var L = Wizard.describe(enable ? "Clock divider: tick is 1 for one clk cycle out of every divisor." :
+    "Clock divider: clk_out is clk divided by divisor.", (enable ? [
+    "Slower logic stays on clk and does its work only when tick is 1.",
+    "The rest of the logic, such as reset, runs on every clk cycle."
+  ] : [
+    "clk_out is made by logic, so it lags clk and its edges wander more.",
+    "Use it for a slow clock or to drive a pin, not to keep time with clk."
+  ]).concat([
+    "divisor is 2 to " + (Math.pow(2, bits) - 1) + (enable ? "; 0 and 1 divide by 2." : "; 0 and 1 keep clk_out at 0."),
+    "It can change at any time, in step with clk, and acts at once.",
+    "So the round it changes in may have another length."
+  ]).concat(enable ? [] : ["With an odd divisor, clk_out is 1 for one cycle less than it's 0."]).concat([
+    "While reset is 1, " + out + " stays 0."
+  ]).concat(enable ? ["The first tick comes divisor - 1 cycles after power-up or reset."] : []));
+  var p = [
+    ["input", "wire", 1, "clk", ""],
+    ["input", "wire", 1, "reset", "1: stop, back to its start"],
+    ["input", "wire", bits, "divisor", "What to divide clk by, 2 or more"],
+    ["output", "reg", 1, out + " = 1'b0", enable ? "1 for a cycle every divisor cycles" : "clk / divisor"]
+  ];
+  L.push("module " + name + " (");
+  L = L.concat(Wizard.ports(p));
+  L.push(");");
+  var z = Wizard.dec(0, bits), one = Wizard.dec(1, bits);
+  L = L.concat(Wizard.comment("  ", [
+    "count counts clk's cycles: 0, 1, 2 and so on up to divisor - 1.",
+    "Then it starts again at 0."
+  ].concat(enable ? [] : ["Each round of it is one cycle of clk_out."])));
+  L.push("  reg " + Wizard.range(bits) + "count = " + z + ";");
+  if (enable) {
+    L = L.concat(Wizard.comment("  ", [
+      "ending is 1 while count is divisor - 2, just before its last value.",
+      "The sum has one more bit, so it can't overflow.",
+      ">= rather than == ends the round if divisor got smaller than count."
+    ]));
+    L.push("  wire ending = " + sum(2) + " >= {1'b0, divisor};");
+    L.push("  always @(posedge clk) begin");
+    L.push("    if (reset || tick) count <= " + z + ";");
+    L.push("    else count <= count + " + one + ";");
+    L = L.concat(Wizard.comment("    ", [
+      "tick is 1 while count is at its last value, divisor - 1.",
+      "It's set one cycle early, so it comes from a register (a flip-flop).",
+      "!tick keeps it to one cycle, !reset keeps it at 0 after a reset."
+    ]));
+    L.push("    tick <= !reset && !tick && ending;");
+    L.push("  end");
+  } else {
+    L = L.concat(Wizard.comment("  ", [
+      "next is the count's next value, with one more bit, so it can't overflow.",
+      "last is 1 while count is at its last value, divisor - 1.",
+      ">= rather than == ends the round if divisor got smaller than count.",
+      "low is how many cycles clk_out is 0: half of divisor, rounded up."
+    ]));
+    L.push("  wire " + Wizard.range(bits + 1) + "next = " + sum(1) + ";");
+    L.push("  wire last = next >= {1'b0, divisor};");
+    L.push("  wire " + Wizard.range(bits) + "low = divisor - {1'b0, divisor[" + (bits - 1) + ":1]};");
+    L.push("  always @(posedge clk) begin");
+    L.push("    if (reset || last) begin");
+    L.push("      count   <= " + z + ";");
+    L.push("      clk_out <= 1'b0;");
+    L.push("    end else begin");
+    L = L.concat(Wizard.comment("      ", ["clk_out comes from a register (a flip-flop), so it has no glitches."]));
+    L.push("      count   <= next[" + (bits - 1) + ":0];");
+    L.push("      clk_out <= next >= {1'b0, low};");
+    L.push("    end");
+    L.push("  end");
+  }
+  L.push("endmodule");
+  return {
+    text: Wizard.verible(L), file: name + ".v", instantiation: Wizard.wiring(name, p),
+    results: [], module_name: "clock_divider"
+  };
+}
 
 class ClockDividerWizard extends Wizard {
   defaults(context) {
@@ -40,6 +120,7 @@ class ClockDividerWizard extends Wizard {
     if (bad) return { error: bad };
     var byNumber = params.divide_by === "number";
     var m = modes(params);
+    if (m.d === "port") return portDivider(name, params.divisor_bits, enable);
     // freqParam: the clock or the frequency is a parameter, so DIVISOR is a
     // localparam that follows from them. sym: the code uses DIVISOR, that
     // localparam or the number's parameter. A parameter's module is
@@ -52,9 +133,9 @@ class ClockDividerWizard extends Wizard {
     if (byNumber) {
       divide = m.d === "required" ? EXAMPLE_DIVISOR : params.divisor;
       if (divide !== Math.floor(divide)) {
-        return { error: "The number must be a whole number, such as " + Math.round(divide) + "." };
+        return { error: "The divisor must be a whole number, such as " + Math.round(divide) + "." };
       }
-      if (divide < 2) return { error: "The number must be 2 or more." };
+      if (divide < 2) return { error: "The divisor must be 2 or more." };
       if (m.d !== "hard_coded" && divide > 2147483647) {
         return { error: "As a parameter, DIVISOR is 2147483647 at most. Use a smaller number." };
       }

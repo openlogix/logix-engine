@@ -52,7 +52,7 @@ class DebounceWizard extends Wizard {
     }
     var given = params.inputs;
     if (given !== undefined && !(given >= 1 && given <= 32 && given === Math.floor(given))) {
-      return { error: "The buttons must be 1 to 32." };
+      return { error: "The inputs must be 1 to 32." };
     }
     var d = this.defaults(context);
     var mhz = params.clock_mhz, ms = params.time_ms;

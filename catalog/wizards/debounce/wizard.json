@@ -45,7 +45,7 @@
     },
     {
       "id": "inputs_mode",
-      "label": "Buttons as",
+      "label": "Inputs as",
       "type": "choice",
       "mode_for": "inputs",
       "default": "hard_coded",
@@ -58,7 +58,7 @@
     },
     {
       "id": "inputs",
-      "label": "Buttons",
+      "label": "Inputs",
       "type": "number",
       "min": 1,
       "max": 32,
@@ -128,7 +128,7 @@
       "help": "Adds on_release, 1 for one clock cycle when a button is released. At least one of the three outputs is needed."
     }
   ],
-  "summary": ["{time_ms}", "Buttons {inputs}", "Pressed {active}"],
+  "summary": ["{time_ms}", "Inputs {inputs}", "Pressed {active}"],
   "ai_hints": [
     "pressed (optional) is 1 while a button is pressed, whatever its pins' level.",
     "on_press and on_release (optional) are 1 for one clock cycle: use them to count presses.",

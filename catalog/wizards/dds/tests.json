@@ -119,6 +119,21 @@
       "board": "icesugar-1-5",
       "parameters": {"frequency": 2000000},
       "expect": {"warnings": 1}
+    },
+    {
+      "name": "The frequency as a port",
+      "board": "icesugar-1-5",
+      "parameters": {"frequency_mode": "port"},
+      "expect": {
+        "summary": "frequency: port, 8 bits, Unsigned",
+        "file": "dds.v",
+        "contains": [
+          "input  wire [31:0] step,",
+          "For example, 357914 makes 1000 Hz from a 12 MHz clk.",
+          "phase <= phase + step;"
+        ],
+        "lacks": ["STEP", "CLOCK_HZ"]
+      }
     }
   ]
 }

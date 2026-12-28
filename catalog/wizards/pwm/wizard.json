@@ -70,7 +70,7 @@
     },
     {
       "id": "bits_mode",
-      "label": "Resolution as",
+      "label": "Duty bits as",
       "type": "choice",
       "mode_for": "bits",
       "choices": [
@@ -83,13 +83,13 @@
     },
     {
       "id": "bits",
-      "label": "Resolution",
+      "label": "Duty bits",
       "type": "number",
       "unit": "bits",
       "min": 1,
       "max": 16,
       "default": 8,
-      "help": "The duty's bits: 8 bits gives 256 steps per period.",
+      "help": "The bits of the duty input: 8 bits gives 256 steps per period.",
       "shown_when": {"bits_mode": ["hard_coded", "optional"]}
     },
     {

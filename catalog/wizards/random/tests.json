@@ -127,6 +127,41 @@
       "board": "icesugar-1-5",
       "parameters": {"seed": 65536},
       "expect": {"error": "The seed is 0 to 65535."}
+    },
+    {
+      "name": "A random seed",
+      "board": "icesugar-1-5",
+      "parameters": {"seed_mode": "random"},
+      "expect": {
+        "summary": "8 bits, seed: random",
+        "file": "random_8bit.v",
+        "module_name": "random_8bit",
+        "contains": [
+          "// Random numbers: 8 bits each, in another sequence each time.",
+          "output reg        seeded = 1'b0,",
+          "`ifdef SYNTHESIZE",
+          "number <= state[31:24];",
+          "wire random_8bit_seeded;"
+        ],
+        "lacks": ["START", "SEED", "SB_"]
+      }
+    },
+    {
+      "name": "A random seed, with the bits as a required parameter",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {"seed_mode": "random", "bits_mode": "required"},
+      "expect": {
+        "summary": "BITS bits, seed: random",
+        "file": "random_8bit.sv",
+        "module_name": "random",
+        "contains": [
+          "    parameter integer BITS  // required, 1 to 32",
+          "number <= '0;",
+          "number <= state[31:32-BITS];",
+          ".BITS(8)"
+        ],
+        "lacks": ["SEED"]
+      }
     }
   ]
 }

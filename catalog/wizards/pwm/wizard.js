@@ -30,7 +30,7 @@ class PwmWizard extends Wizard {
     var clockHz = m.c === "required" ? (cs.length ? Math.round(cs[0].mhz * 1e6) : 12e6) : params.clock_mhz * 1e6;
     var wanted = m.f === "required" ? EXAMPLE_FREQUENCY_HZ : params.frequency_khz * 1000;
     var bits = m.b === "required" ? EXAMPLE_BITS : params.bits;
-    if (bits !== Math.floor(bits)) return { error: "The resolution must be a whole number of bits." };
+    if (bits !== Math.floor(bits)) return { error: "The duty bits must be a whole number." };
     if (sym) {
       // The module's code has the clock and the frequency in whole Hz.
       if (Math.abs(clockHz - Math.round(clockHz)) > 1e-6) {
@@ -61,7 +61,7 @@ class PwmWizard extends Wizard {
       return {
         error: "A " + mhzText + " MHz clock can't make " + bits + "-bit PWM at " +
           khzText + " kHz. The most it can make is " + Wizard.fmt(clockHz / steps / 1000, 3) +
-          " kHz. Lower the frequency or the resolution."
+          " kHz. Lower the frequency or the duty bits."
       };
     }
     // With dimming, the period's longer count takes its steps from the

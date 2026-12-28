@@ -15,7 +15,7 @@
       "label": "Module name",
       "type": "net",
       "default": "clock_divider",
-      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as clock_divider_1khz, or clock_divider when the divisor or the frequency is a parameter (a .sv file)."
+      "help": "The module's name, and its file's. The Wizard suggests one that says its values, such as clock_divider_1khz, or clock_divider when the divisor or the frequency is a parameter (a .sv file) or the divisor is a port."
     },
     {
       "id": "divide_by",
@@ -90,27 +90,38 @@
     },
     {
       "id": "divisor_mode",
-      "label": "Number as",
+      "label": "Divisor as",
       "type": "choice",
       "mode_for": "divisor",
       "choices": [
         {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
-        {"value": "required", "label": "Required param"}
+        {"value": "required", "label": "Required param"},
+        {"value": "port", "label": "Port"}
       ],
       "default": "hard_coded",
       "shown_when": {"divide_by": ["number"]},
-      "help": "Hard-coded: built into the module. Optional param: DIVISOR, a parameter with this default. Required param: DIVISOR, which each instantiation sets."
+      "help": "Hard-coded: built into the module. Optional param: DIVISOR, a parameter with this default. Required param: DIVISOR, which each instantiation sets. Port: divisor, an input that the design can change while it runs."
     },
     {
       "id": "divisor",
-      "label": "Number",
+      "label": "Divisor",
       "type": "number",
       "min": 2,
       "max": 4294967296,
       "default": 1000,
       "shown_when": {"divide_by": ["number"], "divisor_mode": ["hard_coded", "optional"]},
       "help": "The whole number the clock is divided by, such as 1000 for 12 kHz from a 12 MHz clock."
+    },
+    {
+      "id": "divisor_bits",
+      "label": "Port bits",
+      "type": "number",
+      "min": 2,
+      "max": 32,
+      "default": 16,
+      "shown_when": {"divide_by": ["number"], "divisor_mode": ["port"]},
+      "help": "Bits of the divisor input, enough for the largest number to divide by: 16 bits go up to 65535."
     },
     {
       "id": "output",
@@ -137,6 +148,7 @@
     "The divided clock is made by logic: fine for a pin or slow logic, not for precise timing.",
     "For a faster clock, or exact frequencies, use the PLL Wizard instead.",
     "A parameter (CLOCK_HZ, FREQUENCY_HZ, DIVISOR) makes one module for several dividers.",
+    "A divisor port changes the speed while it runs, such as from buttons: 2 or more.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }

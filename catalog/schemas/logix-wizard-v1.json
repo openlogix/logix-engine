@@ -232,7 +232,7 @@
         "mode_for": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$",
-          "description": "Makes this choice the mode of the number parameter it names, which comes right after it: Hard-coded (hard_coded, the default), a parameter with the number as its default (optional), one without a default (required) or, only where the Wizard offers it, an input port of the module (port). Its choices are the first three, or all four, in that order, and the number has shown_when {\"<this id>\": [\"hard_coded\", \"optional\"]}. Hosts may show it as a menu in the number's row."
+          "description": "Makes this choice the mode of the number parameter it names, which comes right after it: Hard-coded (hard_coded, the default), a parameter with the number as its default (optional), one without a default (required) or, only where the Wizard offers it, an input port of the module (port) or a number the module makes itself, from noise in the FPGA (random). Its choices are the first three, four or all five, in that order, and the number has shown_when {\"<this id>\": [\"hard_coded\", \"optional\"]}. Hosts may show it as a menu in the number's row."
         },
         "power_of_2": {
           "type": "boolean",

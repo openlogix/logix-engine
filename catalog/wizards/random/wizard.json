@@ -1,7 +1,7 @@
 {
   "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
   "name": "Random Number Wizard",
-  "description": "Makes random-looking numbers, such as for games and test data: a new one each clock cycle if wanted, in a sequence that a seed chooses.",
+  "description": "Makes random-looking numbers, such as for games and test data: a new one each clock cycle if wanted, in a sequence that a seed chooses, or another one each time.",
   "group": "math",
   "api": 2,
   "context": 1,
@@ -49,10 +49,11 @@
         {"value": "hard_coded", "label": "Hard-coded"},
         {"value": "optional", "label": "Optional param"},
         {"value": "required", "label": "Required param"},
-        {"value": "port", "label": "Port"}
+        {"value": "port", "label": "Port"},
+        {"value": "random", "label": "Random"}
       ],
       "default": "hard_coded",
-      "help": "Hard-coded: built into the module. Optional param: SEED, a parameter with this default. Required param: SEED, which each instantiation sets. Port: seed, an input that the design can change, read at the start and during a reset."
+      "help": "Hard-coded: built into the module. Optional param: SEED, a parameter with this default. Required param: SEED, which each instantiation sets. Port: seed, an input that the design can change, read at the start and during a reset. Random: made from noise in the FPGA, so the numbers are others each time; seeded is 1 once it's there."
     },
     {
       "id": "seed",
@@ -68,7 +69,7 @@
   "summary": ["{bits} bits", "seed: {seed}"],
   "ai_hints": [
     "The same seed gives the same numbers, so tests repeat: hard-code it, the default.",
-    "For a new sequence each time, use a seed port: a counter's value when a person acts.",
+    "For another sequence each time, choose a random seed, and wait until seeded is 1.",
     "For 0 to N-1, take the top bits of number * N, with 10 bits more than N needs.",
     "Not for passwords, keys or other security: the numbers can be predicted.",
     "To test memories or links, the Test Pattern Wizard makes a pattern and checks it.",

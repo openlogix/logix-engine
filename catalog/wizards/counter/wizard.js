@@ -7,7 +7,11 @@ function counterValues(params, bounce) {
   var mMode = params.modulus_mode || "hard_coded";
   var lMode = bounce ? params.lowest_mode || "hard_coded" : "hard_coded";
   var s = { mMode: mMode, lMode: lMode, mParam: mMode !== "hard_coded", lParam: lMode !== "hard_coded" };
-  var n = mMode === "required" ? undefined : params.modulus;
+  // As a port, its largest value, for Lowest's limits: as a parameter,
+  // Lowest is an integer, which goes to 2147483647.
+  if (mMode === "port") s.mParam = false;
+  var n = mMode === "required" ? undefined : mMode !== "port" ? params.modulus :
+    Math.min(Math.pow(2, params.modulus_bits) - 1, s.lParam ? 2147483647 : Infinity);
   var lo = !bounce ? 0 : lMode === "required" ? undefined : params.lowest;
   if (n !== undefined) {
     if (!(n >= 2 && n <= 4294967296 && n === Math.floor(n))) {
@@ -208,6 +212,106 @@ function bounceUsage(params, low, top) {
   return u;
 }
 
+// The module with modulus, how many values it counts, as an input, for every
+// direction. It compares with >=, not ==, so a count already past a modulus
+// that got smaller still turns or wraps around, and wrap is worked out from
+// count and modulus, not a cycle early, since modulus may change in between.
+function portCounter(params, s, name) {
+  var dir = params.direction, bounce = dir === "bounce";
+  var w = params.modulus_bits, zero = Wizard.dec(0, w), one = Wizard.dec(1, w);
+  var low = s.lParam ? "LOWEST" : String(s.lo);
+  var lowV = s.lParam ? "LOWEST[" + (w - 1) + ":0]" : Wizard.dec(s.lo, w);
+  // Lowest is 0 in the code: nothing is below it.
+  var from0 = !s.lParam && s.lo === 0;
+  var plus = function (net, add) { return "{1'b0, " + net + "} + " + Wizard.dec(add, w + 1) + " >= {1'b0, modulus}"; };
+  var u = ["modulus, how many values, is " + (bounce ? "2" : "1") + " to " + (Math.pow(2, w) - 1) + "."];
+  u.push("It can change at any time, in step with clk.");
+  if (bounce) {
+    u.push("If the top falls below count, count comes back down from there.");
+    u.push("If the top isn't above " + low + ", it goes between " + (s.lParam ? "LOWEST and LOWEST + 1" :
+      s.lo + " and " + (s.lo + 1)) + ".");
+  } else {
+    if (dir !== "down") u.push("If modulus drops to count or below, the next step up goes to 0.");
+    if (dir !== "up") u.push("Counting down, it takes the new modulus when it wraps around.");
+  }
+  u = counterPoints(s, bounce).concat(u, bounce ? bounceUsage(params, low, "modulus - 1") : usage(params, dir, "modulus", "modulus - 1"));
+  var L = Wizard.describe(summaryLine(params, dir, "modulus - 1", low), u);
+  var p = [
+    ["input", "wire", 1, "clk", "The clock"],
+    ["input", "wire", 1, "reset", bounce ? "1: back to " + low + ", counting up" : "1: back to 0, before counting"],
+    ["input", "wire", w, "modulus", "How many values it counts"]
+  ];
+  if (params.enable) p.push(["input", "wire", 1, "enable", "1: count this cycle"]);
+  if (dir === "up_down") p.push(["input", "wire", 1, "down", "1: count down, 0: up"]);
+  if (params.load) {
+    p.push(["input", "wire", 1, "load", "1: take load_value, before counting"]);
+    p.push(["input", "wire", w, "load_value", "At most modulus - 1"]);
+  }
+  p.push(["output", "reg", w, "count = " + zero, "The count, " + (bounce ? low : 0) + " to modulus - 1"]);
+  if (bounce) p.push(["output", "reg", 1, "down = 1'b0", "1 while counting down"]);
+  else p.push(["output", "wire", 1, "wrap", "1 in a step that wraps around"]);
+  L = L.concat(counterHeader(name, s), Wizard.ports(p));
+  L.push(");");
+  L = L.concat(counterChecks(s));
+  var body = function (step) {
+    L.push("  always @(posedge clk) begin");
+    L.push("    if (reset) begin");
+    L.push("      count <= " + (bounce ? lowV : zero) + ";");
+    if (bounce) L.push("      down <= 1'b0;");
+    if (params.load) {
+      L.push("    end else if (load) begin");
+      L.push("      count <= load_value;");
+      if (bounce) L.push("      down <= load_top && load_value > " + lowV + ";");
+    }
+    L.push("    end else " + (params.enable ? "if (enable) " : "") + "begin");
+    step.forEach(function (x) { L.push("      " + x); });
+    L.push("    end");
+    L.push("  end");
+  };
+  var order = params.load ? "reset comes first, then load, then counting." : "reset comes before counting.";
+  var each = "count takes a step each cycle" + (params.enable ? " while enable is 1" : "") + ".";
+  if (bounce) {
+    L = L.concat(Wizard.comment("  ", [
+      "near_top is 1 when the next step up reaches the top, modulus - 1.",
+      "The sum has one more bit, so it can't overflow.",
+      ">= rather than == turns it too if modulus got smaller than count."
+    ].concat(from0 ? [] : ["While count is below " + low + ", it goes on up."])));
+    L.push("  wire near_top = " + plus("count", 2) + ";");
+    if (params.load) {
+      L = L.concat(Wizard.comment("  ", ["load_top is 1 if load_value is the top value, or above it."]));
+      L.push("  wire load_top = " + plus("load_value", 1) + ";");
+    }
+    L = L.concat(Wizard.comment("  ", [each, order]));
+    body(["if (down) begin", "  count <= count - " + one + ";",
+      "  if (count == " + (s.lParam ? "LOWEST[" + (w - 1) + ":0] + " + one : Wizard.dec(s.lo + 1, w)) + ") down <= 1'b0;",
+      "end else begin", "  count <= count + " + one + ";", "  if (" + (from0 ? "near_top" : "near_top && count >= " + lowV) + ") down <= 1'b1;", "end"]);
+  } else {
+    var c = [];
+    if (dir !== "down") {
+      c = ["at_last is 1 while count is the last value, modulus - 1.", "The sum has one more bit, so it can't overflow.",
+        ">= rather than == wraps it too if modulus got smaller than count."];
+      L = L.concat(Wizard.comment("  ", c));
+      L.push("  wire at_last = " + plus("count", 1) + ";");
+    }
+    if (dir !== "up") {
+      L = L.concat(Wizard.comment("  ", ["at_0 is 1 while count is 0, the last value counting down."]));
+      L.push("  wire at_0 = count == " + zero + ";");
+    }
+    L.push("  assign wrap = " + (params.enable ? "enable && " : "") +
+      (dir === "up" ? "at_last" : dir === "down" ? "at_0" : "(down ? at_0 : at_last)") + ";");
+    L = L.concat(Wizard.comment("  ", [each, order]));
+    var up = "count <= at_last ? " + zero + " : count + " + one + ";";
+    var dn = "count <= at_0 ? modulus - " + one + " : count - " + one + ";";
+    body(dir === "up" ? [up] : dir === "down" ? [dn] : ["if (down) " + dn, "else " + up]);
+  }
+  L.push("endmodule");
+  return {
+    text: Wizard.verible(L), file: name + (s.lParam ? ".sv" : ".v"),
+    instantiation: Wizard.wiring(name, p, null, null, s.lMode === "required" ? [["LOWEST", s.exLo]] : []),
+    results: [], module_name: "counter"
+  };
+}
+
 class CounterWizard extends Wizard {
   run(params, context) {
     var name = params.module_name;
@@ -217,6 +321,7 @@ class CounterWizard extends Wizard {
     var bounce = dir === "bounce";
     var s = counterValues(params, bounce);
     if (s.error) return { error: s.error };
+    if (s.mMode === "port") return portCounter(params, s, name);
     var mParam = s.mParam, lParam = s.lParam, byParam = mParam || lParam;
     var n = s.n, lo = s.lo;
     // The values' names in comments, and the code's constants: numbers, or

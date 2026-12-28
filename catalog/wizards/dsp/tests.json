@@ -76,7 +76,7 @@
       "expect": {"results": {"cell": "DSP48E1"}, "warnings": 0}
     },
     {
-      "name": "A bits as an optional parameter, on the iCESugar",
+      "name": "Width A as an optional parameter, on the iCESugar",
       "board": "icesugar-1-5",
       "parameters": {"width_a_mode": "optional", "width_a": 12},
       "expect": {

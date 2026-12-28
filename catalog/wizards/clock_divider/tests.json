@@ -70,7 +70,7 @@
       "name": "Divide by a number that isn't whole",
       "board": "icesugar-1-5",
       "parameters": {"divide_by": "number", "divisor": 2.5},
-      "expect": {"error": "The number must be a whole number, such as 3."}
+      "expect": {"error": "The divisor must be a whole number, such as 3."}
     },
     {
       "name": "A clock and a frequency given while dividing by a number are ignored",
@@ -218,6 +218,33 @@
           "// clk / DIVISOR"
         ],
         "lacks": ["MHz"]
+      }
+    },
+    {
+      "name": "The divisor as a port, a tick",
+      "board": "icesugar-1-5",
+      "parameters": {"divide_by": "number", "divisor_mode": "port"},
+      "expect": {
+        "summary": "÷ port, Tick (clock enable)",
+        "file": "clock_divider.v",
+        "contains": [
+          "input  wire [15:0] divisor,",
+          "wire ending = {1'b0, count} + 17'd2 >= {1'b0, divisor};"
+        ],
+        "lacks": ["parameter", "DIVISOR"]
+      }
+    },
+    {
+      "name": "The divisor as a port, a divided clock",
+      "board": "icesugar-1-5",
+      "parameters": {
+        "divide_by": "number",
+        "divisor_mode": "port",
+        "divisor_bits": 4,
+        "output": "clock"
+      },
+      "expect": {
+        "contains": ["input  wire [3:0] divisor,", "low = divisor - {1'b0, divisor[3:1]};"]
       }
     }
   ]
