@@ -20,11 +20,12 @@
     },
 
     // The boards and FPGAs.
-    // 2026-12-24: newest again, the same way, for the catalog's latest boards
-    // and Wizards.
+    // 2026-12-27: pinned to the last catalog whose Wizards are written for
+    // script API 1. Newer ones have API 2, for config 004's engines; these
+    // would leave every Wizard out.
     "logix-catalog": {
       "repo": "openlogix/logix-catalog",
-      "release": "newest",
+      "release": "2026-12-27",
       "file": "logix-catalog-${YYYYMMDD}.tgz"
     }
   }
