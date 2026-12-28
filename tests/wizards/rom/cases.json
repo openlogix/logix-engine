@@ -1,0 +1,24 @@
+{
+  "cases": [
+    {
+      "name": "a-file-that-leaves-words-out",
+      "parameters": {"data_file": "words.hex"},
+      "defines": {"WIDTH": "8", "DEPTH": "256", "FILE_WORDS": "40", "FILE_FIRST": "5", "FILE_STEP": "37"}
+    },
+    {
+      "name": "a-binary-file",
+      "parameters": {"width": 12, "depth": 100, "data_file": "words.bin", "file_format": "binary"},
+      "defines": {"WIDTH": "12", "DEPTH": "100", "FILE_WORDS": "100", "FILE_FIRST": "77", "FILE_STEP": "1103"}
+    },
+    {
+      "name": "optional-parameters-left",
+      "parameters": {"width_mode": "optional", "depth_mode": "optional", "depth": 40, "data_file": "words.hex"},
+      "defines": {"WIDTH": "8", "DEPTH": "40", "FILE_WORDS": "40", "FILE_FIRST": "5", "FILE_STEP": "37"}
+    },
+    {
+      "name": "required-parameters-set",
+      "parameters": {"width_mode": "required", "depth_mode": "required", "data_file": "words.bin", "file_format": "binary"},
+      "defines": {"WIDTH": "12", "DEPTH": "100", "FILE_WORDS": "100", "FILE_FIRST": "77", "FILE_STEP": "1103", "SET_WIDTH": "1", "SET_DEPTH": "1"}
+    }
+  ]
+}

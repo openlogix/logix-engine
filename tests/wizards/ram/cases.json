@@ -1,0 +1,53 @@
+{
+  "cases": [
+    {
+      "name": "default-256-by-8",
+      "defines": {"WIDTH": "8", "DEPTH": "256"}
+    },
+    {
+      "name": "smallest",
+      "parameters": {"width": 1, "depth": 2},
+      "defines": {"WIDTH": "1", "DEPTH": "2"}
+    },
+    {
+      "name": "widest-depth-not-a-power-of-2",
+      "parameters": {"width": 128, "depth": 100},
+      "defines": {"WIDTH": "128", "DEPTH": "100"}
+    },
+    {
+      "name": "two-ports-one-clock",
+      "parameters": {"width": 16, "depth": 512, "ports": "dual"},
+      "defines": {"WIDTH": "16", "DEPTH": "512", "TWO_PORTS": "1"}
+    },
+    {
+      "name": "two-ports-two-clocks",
+      "parameters": {"width": 5, "depth": 100, "ports": "dual", "clocks": "two"},
+      "defines": {"WIDTH": "5", "DEPTH": "100", "TWO_PORTS": "1", "TWO_CLOCKS": "1"}
+    },
+    {
+      "name": "a-file-that-leaves-words-out",
+      "parameters": {"init_file": "words.hex"},
+      "defines": {"WIDTH": "8", "DEPTH": "256", "FILE_WORDS": "40", "FILE_FIRST": "5", "FILE_STEP": "37"}
+    },
+    {
+      "name": "a-binary-file-two-ports",
+      "parameters": {"width": 12, "depth": 100, "ports": "dual", "init_file": "words.bin", "file_format": "binary"},
+      "defines": {"WIDTH": "12", "DEPTH": "100", "TWO_PORTS": "1", "FILE_WORDS": "100", "FILE_FIRST": "77", "FILE_STEP": "1103"}
+    },
+    {
+      "name": "optional-parameters-left",
+      "parameters": {"width_mode": "optional", "width": 18, "depth_mode": "optional", "depth": 300},
+      "defines": {"WIDTH": "18", "DEPTH": "300"}
+    },
+    {
+      "name": "required-parameters-set",
+      "parameters": {"width_mode": "required", "depth_mode": "required", "ports": "dual"},
+      "defines": {"WIDTH": "7", "DEPTH": "33", "TWO_PORTS": "1", "SET_WIDTH": "1", "SET_DEPTH": "1"}
+    },
+    {
+      "name": "required-parameters-set-two-clocks-and-a-file",
+      "parameters": {"width_mode": "required", "depth_mode": "required", "ports": "dual", "clocks": "two", "init_file": "words.hex"},
+      "defines": {"WIDTH": "8", "DEPTH": "40", "TWO_PORTS": "1", "TWO_CLOCKS": "1", "FILE_WORDS": "40", "FILE_FIRST": "5", "FILE_STEP": "37", "SET_WIDTH": "1", "SET_DEPTH": "1"}
+    }
+  ]
+}

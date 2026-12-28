@@ -1,0 +1,34 @@
+{
+  "cases": [
+    {
+      "name": "blink",
+      "parameters": {"module_name": "heartbeat", "clock_mhz": 1, "rate_hz": 40, "active": "high"},
+      "defines": {"CLOCK_HZ": "1.0e6", "RATE_HZ": "40.0"}
+    },
+    {
+      "name": "beat-active-low-rounded-up",
+      "parameters": {"module_name": "heartbeat", "clock_mhz": 1, "rate_hz": 170, "style": "beat", "active": "low"},
+      "defines": {"CLOCK_HZ": "1.0e6", "RATE_HZ": "170.0", "BEAT": "1", "ACTIVE_LOW": "1"}
+    },
+    {
+      "name": "blink-active-low",
+      "parameters": {"module_name": "heartbeat", "clock_mhz": 1.024, "rate_hz": 1000, "active": "low"},
+      "defines": {"CLOCK_HZ": "1.024e6", "RATE_HZ": "1000.0", "ACTIVE_LOW": "1"}
+    },
+    {
+      "name": "optional-parameters-left",
+      "parameters": {"module_name": "heartbeat", "clock_mhz_mode": "optional", "clock_mhz": 2, "rate_hz_mode": "optional", "rate_hz": 300, "active": "high"},
+      "defines": {"CLOCK_HZ": "2.0e6", "RATE_HZ": "300.0"}
+    },
+    {
+      "name": "required-parameters-set-beat",
+      "parameters": {"module_name": "heartbeat", "clock_mhz_mode": "required", "rate_hz_mode": "required", "style": "beat", "active": "high"},
+      "defines": {"CLOCK_HZ": "1.0e6", "RATE_HZ": "640.0", "BEAT": "1", "SET_PARAMETERS": "1"}
+    },
+    {
+      "name": "required-parameters-set-to-a-cycle-per-slice",
+      "parameters": {"module_name": "heartbeat", "clock_mhz_mode": "required", "rate_hz_mode": "required", "active": "low"},
+      "defines": {"CLOCK_HZ": "16000.0", "RATE_HZ": "1000.0", "ACTIVE_LOW": "1", "SET_PARAMETERS": "1"}
+    }
+  ]
+}

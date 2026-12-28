@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "name": "gamma-6-to-16-bits",
+      "parameters": {"module_name": "lookup_table", "input_bits": 6, "output_bits": 16},
+      "defines": {"FUNCTION": "\"gamma\"", "GAMMA": "2.2", "INPUT_BITS": "6", "OUTPUT_BITS": "16"}
+    },
+    {
+      "name": "gamma-1-is-a-straight-line",
+      "parameters": {"module_name": "lookup_table", "gamma": 1},
+      "defines": {"FUNCTION": "\"gamma\"", "GAMMA": "1.0", "INPUT_BITS": "8", "OUTPUT_BITS": "8"}
+    },
+    {
+      "name": "gamma-below-1-largest",
+      "parameters": {"module_name": "lookup_table", "gamma": 0.45, "input_bits": 10, "output_bits": 16},
+      "defines": {"FUNCTION": "\"gamma\"", "GAMMA": "0.45", "INPUT_BITS": "10", "OUTPUT_BITS": "16"}
+    },
+    {
+      "name": "sine-unsigned",
+      "parameters": {"module_name": "lookup_table", "function": "sine", "input_bits": 6, "output_bits": 10},
+      "defines": {"FUNCTION": "\"sine\"", "INPUT_BITS": "6", "OUTPUT_BITS": "10"}
+    },
+    {
+      "name": "cosine-signed-smallest",
+      "parameters": {"module_name": "lookup_table", "function": "cosine", "input_bits": 2, "output_bits": 2, "output": "signed"},
+      "defines": {"FUNCTION": "\"cosine\"", "INPUT_BITS": "2", "OUTPUT_BITS": "2", "SIGNED": "1"}
+    },
+    {
+      "name": "sine-signed-largest",
+      "parameters": {"module_name": "lookup_table", "function": "sine", "input_bits": 10, "output_bits": 16, "output": "signed"},
+      "defines": {"FUNCTION": "\"sine\"", "INPUT_BITS": "10", "OUTPUT_BITS": "16", "SIGNED": "1"}
+    },
+    {
+      "name": "cosine-unsigned",
+      "parameters": {"module_name": "lookup_table", "function": "cosine", "input_bits": 5, "output_bits": 12},
+      "defines": {"FUNCTION": "\"cosine\"", "INPUT_BITS": "5", "OUTPUT_BITS": "12"}
+    },
+    {
+      "name": "log",
+      "parameters": {"module_name": "lookup_table", "function": "log", "input_bits": 7, "output_bits": 12},
+      "defines": {"FUNCTION": "\"log\"", "INPUT_BITS": "7", "OUTPUT_BITS": "12"}
+    },
+    {
+      "name": "exp",
+      "parameters": {"module_name": "lookup_table", "function": "exp", "input_bits": 4, "output_bits": 10},
+      "defines": {"FUNCTION": "\"exp\"", "INPUT_BITS": "4", "OUTPUT_BITS": "10"}
+    }
+  ]
+}

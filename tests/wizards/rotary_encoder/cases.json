@@ -1,0 +1,38 @@
+{
+  "cases": [
+    {
+      "name": "default-4-changes-per-step",
+      "defines": {"CHANGES": "4", "COUNT_BITS": "8"}
+    },
+    {
+      "name": "2-changes-per-step-narrow-count",
+      "parameters": {"steps_per_detent": "two", "count_bits": 3},
+      "defines": {"CHANGES": "2", "COUNT_BITS": "3"}
+    },
+    {
+      "name": "1-change-per-step-reversed-32-bit-count",
+      "parameters": {"steps_per_detent": "one", "count_bits": 32, "reverse": true},
+      "defines": {"CHANGES": "1", "COUNT_BITS": "32", "REVERSE": "1"}
+    },
+    {
+      "name": "no-count-reversed",
+      "parameters": {"count_bits": 0, "reverse": true},
+      "defines": {"CHANGES": "4", "REVERSE": "1"}
+    },
+    {
+      "name": "one-bit-count",
+      "parameters": {"steps_per_detent": "one", "count_bits": 1},
+      "defines": {"CHANGES": "1", "COUNT_BITS": "1"}
+    },
+    {
+      "name": "optional-count-bits-left",
+      "parameters": {"steps_per_detent": "two", "count_bits_mode": "optional", "count_bits": 6},
+      "defines": {"CHANGES": "2", "COUNT_BITS": "6"}
+    },
+    {
+      "name": "required-count-bits-set-to-5",
+      "parameters": {"count_bits_mode": "required"},
+      "defines": {"CHANGES": "4", "COUNT_BITS": "5", "SET_COUNT_BITS": "1"}
+    }
+  ]
+}

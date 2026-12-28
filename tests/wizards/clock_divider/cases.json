@@ -1,0 +1,73 @@
+{
+  "cases": [
+    {
+      "name": "default-1-khz-from-12-mhz",
+      "defines": {"CLOCK_HZ": "12.0e6", "FREQUENCY_HZ": "1.0e3"}
+    },
+    {
+      "name": "frequency-rounded-to-the-nearest",
+      "parameters": {"clock_mhz": 27, "frequency_hz": 400000},
+      "defines": {"CLOCK_HZ": "27.0e6", "FREQUENCY_HZ": "4.0e5"}
+    },
+    {
+      "name": "clock-output-from-a-frequency",
+      "parameters": {"clock_mhz": 25, "frequency_hz": 38000, "output": "clock"},
+      "defines": {"CLOCK_HZ": "25.0e6", "FREQUENCY_HZ": "38.0e3", "CLOCK_OUT": "1"}
+    },
+    {
+      "name": "smallest-tick",
+      "parameters": {"divide_by": "number", "divisor": 2},
+      "defines": {"DIVISOR": "2"}
+    },
+    {
+      "name": "smallest-clock-output",
+      "parameters": {"divide_by": "number", "divisor": 2, "output": "clock"},
+      "defines": {"DIVISOR": "2", "CLOCK_OUT": "1"}
+    },
+    {
+      "name": "tick-every-256",
+      "parameters": {"divide_by": "number", "divisor": 256},
+      "defines": {"DIVISOR": "256"}
+    },
+    {
+      "name": "clock-output-divided-by-6",
+      "parameters": {"divide_by": "number", "divisor": 6, "output": "clock"},
+      "defines": {"DIVISOR": "6", "CLOCK_OUT": "1"}
+    },
+    {
+      "name": "required-frequencies-set",
+      "parameters": {"clock_mhz_mode": "required", "frequency_hz_mode": "required"},
+      "defines": {"CLOCK_HZ": "50.0e6", "FREQUENCY_HZ": "3.0e6", "SET_FREQUENCIES": "1"}
+    },
+    {
+      "name": "optional-frequencies-left",
+      "parameters": {"clock_mhz_mode": "optional", "frequency_hz_mode": "optional", "frequency_hz": 115200, "output": "clock"},
+      "defines": {"CLOCK_HZ": "12.0e6", "FREQUENCY_HZ": "115.2e3", "CLOCK_OUT": "1"}
+    },
+    {
+      "name": "required-divisor-set-to-2",
+      "parameters": {"divide_by": "number", "divisor_mode": "required", "output": "clock"},
+      "defines": {"DIVISOR": "2", "CLOCK_OUT": "1", "SET_DIVISOR": "1"}
+    },
+    {
+      "name": "required-divisor-set-to-9",
+      "parameters": {"divide_by": "number", "divisor_mode": "required", "output": "clock"},
+      "defines": {"DIVISOR": "9", "CLOCK_OUT": "1", "SET_DIVISOR": "1"}
+    },
+    {
+      "name": "required-divisor-tick-every-64",
+      "parameters": {"divide_by": "number", "divisor_mode": "required"},
+      "defines": {"DIVISOR": "64", "SET_DIVISOR": "1"}
+    },
+    {
+      "name": "divisor-input-tick",
+      "parameters": {"divide_by": "number", "divisor_mode": "port", "divisor_bits": 10},
+      "defines": {"DIVISOR_BITS": "10"}
+    },
+    {
+      "name": "divisor-input-clock-output",
+      "parameters": {"divide_by": "number", "divisor_mode": "port", "divisor_bits": 10, "output": "clock"},
+      "defines": {"DIVISOR_BITS": "10", "CLOCK_OUT": "1"}
+    }
+  ]
+}

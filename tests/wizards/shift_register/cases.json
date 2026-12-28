@@ -1,0 +1,38 @@
+{
+  "cases": [
+    {
+      "name": "default-8-bits",
+      "defines": {"BITS": "8"}
+    },
+    {
+      "name": "lsb-first-with-shift-and-load",
+      "parameters": {"order": "lsb_first", "enable": true, "load": true},
+      "defines": {"BITS": "8", "LSB_FIRST": "1", "HAS_SHIFT": "1", "HAS_LOAD": "1"}
+    },
+    {
+      "name": "smallest-msb-first-with-shift-and-load",
+      "parameters": {"bits": 2, "enable": true, "load": true},
+      "defines": {"BITS": "2", "HAS_SHIFT": "1", "HAS_LOAD": "1"}
+    },
+    {
+      "name": "largest-lsb-first",
+      "parameters": {"bits": 1024, "order": "lsb_first"},
+      "defines": {"BITS": "1024", "LSB_FIRST": "1"}
+    },
+    {
+      "name": "optional-bits-left",
+      "parameters": {"bits_mode": "optional", "bits": 24, "load": true},
+      "defines": {"BITS": "24", "HAS_LOAD": "1"}
+    },
+    {
+      "name": "required-bits-set-to-2-lsb-first",
+      "parameters": {"bits_mode": "required", "order": "lsb_first", "enable": true, "load": true},
+      "defines": {"BITS": "2", "LSB_FIRST": "1", "HAS_SHIFT": "1", "HAS_LOAD": "1", "SET_BITS": "1"}
+    },
+    {
+      "name": "required-bits-set-to-33",
+      "parameters": {"bits_mode": "required", "enable": true},
+      "defines": {"BITS": "33", "HAS_SHIFT": "1", "SET_BITS": "1"}
+    }
+  ]
+}

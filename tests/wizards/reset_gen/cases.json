@@ -1,0 +1,34 @@
+{
+  "cases": [
+    {
+      "name": "default-16-cycles",
+      "parameters": {"module_name": "reset_gen"},
+      "defines": {"PERIOD": "16"}
+    },
+    {
+      "name": "shortest",
+      "parameters": {"module_name": "reset_gen", "period": 1},
+      "defines": {"PERIOD": "1"}
+    },
+    {
+      "name": "1000-cycles",
+      "parameters": {"module_name": "reset_gen", "period": 1000},
+      "defines": {"PERIOD": "1000"}
+    },
+    {
+      "name": "optional-period-left",
+      "parameters": {"module_name": "reset_gen", "period_mode": "optional", "period": 255},
+      "defines": {"PERIOD": "255"}
+    },
+    {
+      "name": "required-period-set-to-1",
+      "parameters": {"module_name": "reset_gen", "period_mode": "required"},
+      "defines": {"PERIOD": "1", "SET_PERIOD": "1"}
+    },
+    {
+      "name": "required-period-set-to-256",
+      "parameters": {"module_name": "reset_gen", "period_mode": "required"},
+      "defines": {"PERIOD": "256", "SET_PERIOD": "1"}
+    }
+  ]
+}

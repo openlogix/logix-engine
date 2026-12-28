@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "name": "default-1-khz-8-bits",
+      "defines": {"CLOCK_HZ": "12.0e6", "FREQUENCY_HZ": "1.0e3", "BITS": "8"}
+    },
+    {
+      "name": "3-channels-active-low-dimmed-to-a-quarter",
+      "parameters": {"channels": 3, "active": "low", "dimming": "quarter", "bits": 4, "frequency_khz": 20},
+      "defines": {"CLOCK_HZ": "12.0e6", "FREQUENCY_HZ": "20.0e3", "BITS": "4", "DIM_BITS": "2", "CHANNELS_3": "1", "ACTIVE_LOW": "1"}
+    },
+    {
+      "name": "one-bit-active-low",
+      "parameters": {"bits": 1, "active": "low", "frequency_khz": 100},
+      "defines": {"CLOCK_HZ": "12.0e6", "FREQUENCY_HZ": "100.0e3", "BITS": "1", "ACTIVE_LOW": "1"}
+    },
+    {
+      "name": "a-cycle-per-step",
+      "parameters": {"clock_mhz": 25.6, "frequency_khz": 100, "channels": 2},
+      "defines": {"CLOCK_HZ": "25.6e6", "FREQUENCY_HZ": "100.0e3", "BITS": "8", "CHANNELS_2": "1"}
+    },
+    {
+      "name": "16-bits",
+      "parameters": {"bits": 16, "clock_mhz": 100, "frequency_khz": 0.8},
+      "defines": {"CLOCK_HZ": "100.0e6", "FREQUENCY_HZ": "800.0", "BITS": "16"}
+    },
+    {
+      "name": "dimmed-to-a-32nd",
+      "parameters": {"bits": 6, "dimming": "thirtysecond", "frequency_khz": 0.5},
+      "defines": {"CLOCK_HZ": "12.0e6", "FREQUENCY_HZ": "500.0", "BITS": "6", "DIM_BITS": "5"}
+    },
+    {
+      "name": "optional-parameters-left",
+      "parameters": {"clock_mhz_mode": "optional", "frequency_khz_mode": "optional", "frequency_khz": 5, "bits_mode": "optional", "channels": 2, "active": "low"},
+      "defines": {"CLOCK_HZ": "12.0e6", "FREQUENCY_HZ": "5.0e3", "BITS": "8", "CHANNELS_2": "1", "ACTIVE_LOW": "1"}
+    },
+    {
+      "name": "required-parameters-set",
+      "parameters": {"clock_mhz_mode": "required", "frequency_khz_mode": "required", "bits_mode": "required", "dimming": "half", "channels": 2},
+      "defines": {"CLOCK_HZ": "50.0e6", "FREQUENCY_HZ": "22.0e3", "BITS": "5", "DIM_BITS": "1", "CHANNELS_2": "1", "SET_PARAMETERS": "1"}
+    },
+    {
+      "name": "required-parameters-set-to-a-cycle-per-step",
+      "parameters": {"clock_mhz_mode": "required", "frequency_khz_mode": "required", "bits_mode": "required"},
+      "defines": {"CLOCK_HZ": "16.0e6", "FREQUENCY_HZ": "250.0e3", "BITS": "6", "SET_PARAMETERS": "1"}
+    }
+  ]
+}
