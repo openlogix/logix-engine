@@ -1,0 +1,77 @@
+{
+  "$schema": "https://www.openlogix.org/schemas/logix-wizard-v1.json",
+  "name": "Random Number Wizard",
+  "description": "Makes random-looking numbers, such as for games and test data: a new one each clock cycle if wanted, in a sequence that a seed chooses.",
+  "group": "math",
+  "api": 2,
+  "context": 1,
+  "version": 1,
+  "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
+  "requires": ["clock"],
+  "script": "wizard.js",
+  "parameters": [
+    {
+      "id": "module_name",
+      "label": "Module name",
+      "type": "net",
+      "default": "random_8bit",
+      "help": "The module's name, and its file's. The Wizard suggests one that says its bits, such as random_8bit; with the bits as a parameter, random."
+    },
+    {
+      "id": "bits_mode",
+      "label": "Bits as",
+      "type": "choice",
+      "mode_for": "bits",
+      "choices": [
+        {"value": "hard_coded", "label": "Hard-coded"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"}
+      ],
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: BITS, a parameter with this default. Required param: BITS, which each instantiation sets."
+    },
+    {
+      "id": "bits",
+      "label": "Bits",
+      "type": "number",
+      "min": 1,
+      "max": 32,
+      "default": 8,
+      "help": "Bits of each number. For a range such as 1 to 6, make 16 bits and scale them, as the module's comments show.",
+      "shown_when": {"bits_mode": ["hard_coded", "optional"]}
+    },
+    {
+      "id": "seed_mode",
+      "label": "Seed as",
+      "type": "choice",
+      "mode_for": "seed",
+      "choices": [
+        {"value": "hard_coded", "label": "Hard-coded"},
+        {"value": "optional", "label": "Optional param"},
+        {"value": "required", "label": "Required param"},
+        {"value": "port", "label": "Port"}
+      ],
+      "default": "hard_coded",
+      "help": "Hard-coded: built into the module. Optional param: SEED, a parameter with this default. Required param: SEED, which each instantiation sets. Port: seed, an input that the design can change, read at the start and during a reset."
+    },
+    {
+      "id": "seed",
+      "label": "Seed",
+      "type": "number",
+      "min": 0,
+      "max": 65535,
+      "default": 1,
+      "help": "Chooses the sequence: the same seed gives the same numbers again, another seed gives others.",
+      "shown_when": {"seed_mode": ["hard_coded", "optional"]}
+    }
+  ],
+  "summary": ["{bits} bits", "seed: {seed}"],
+  "ai_hints": [
+    "The same seed gives the same numbers, so tests repeat: hard-code it, the default.",
+    "For a new sequence each time, use a seed port: a counter's value when a person acts.",
+    "For 0 to N-1, take the top bits of number * N, with 10 bits more than N needs.",
+    "Not for passwords, keys or other security: the numbers can be predicted.",
+    "To test memories or links, the Test Pattern Wizard makes a pattern and checks it.",
+    "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
+  ]
+}

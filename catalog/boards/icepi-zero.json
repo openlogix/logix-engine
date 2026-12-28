@@ -44,7 +44,7 @@
       "rx": "K16",
       "io_standard": "LVCMOS33",
       "source": {"kind": "schematic", "ref": "github.com/cheyao/icepi-zero hardware/v1.4 (KiCad)"},
-      "user_notes": "The on-board FTDI USB serial chip's port, over the USB-C cable."
+      "user_notes": "The on-board FTDI chip's port, over the USB-C cable. The same chip programs the board. On Windows, there's no serial port while the WinUSB driver, which programming needs, is installed: remove the driver and plug the board in again to use it."
     },
     "button": {
       "type": "buttons",

@@ -61,7 +61,7 @@
         "kind": "litex",
         "ref": "github.com/litex-hub/litex-boards litex_boards/platforms/radiona_ulx3s.py @ a443ff519498"
       },
-      "user_notes": "The on-board FTDI USB serial chip's port, over the US1 USB port's cable."
+      "user_notes": "The on-board FTDI chip's port, over the US1 USB port's cable. The same chip programs the board. On Windows, there's no serial port while the WinUSB driver, which programming needs, is installed: remove the driver and plug the board in again to use it."
     },
     "btn": {
       "type": "buttons",

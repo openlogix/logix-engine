@@ -42,6 +42,7 @@
         "kind": "schematic",
         "ref": "github.com/tinyvision-ai-inc/UPduino-v3.0 v3.01 schematic and upduino.pcf"
       },
+      "user_notes": "The USB serial port of the board's FT232H chip, which also programs the board. On Linux, the port is gone after an upload: unplug the board and plug it in again to get it back. On Windows, there's no serial port while the WinUSB driver, which programming needs, is installed: remove the driver and plug the board in again to use it.",
       "ai_hints": ["UART pins 14 and 15 are also the SPI flash's data lines."]
     }
   }

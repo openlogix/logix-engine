@@ -48,7 +48,8 @@
       "source": {
         "kind": "schematic",
         "ref": "github.com/wuxx/Colorlight-FPGA-Projects i9plus-extboard.pdf"
-      }
+      },
+      "user_notes": "The extension board's USB serial port, over the USB cable that programs the board."
     },
     "flash": {
       "type": "spi_flash",

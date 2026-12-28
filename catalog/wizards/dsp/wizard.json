@@ -3,7 +3,7 @@
   "name": "Multiplier Wizard",
   "description": "Multiplies two numbers each clock cycle in the FPGA's DSP blocks, with the registers they hold, the way each family needs.",
   "group": "math",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],

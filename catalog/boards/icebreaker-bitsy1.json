@@ -6,10 +6,11 @@
     {
       "selector": {"connection": "bootloader", "memory": "flash"},
       "programmer": "dfu-util",
-      "args": "-d ${VID}:${PID} -p ${USB_PATH} -a 0 -D ${BITSTREAM}",
+      "args": "-d ${VID}:${PID} -p ${USB_PATH} -a 0 -D ${BITSTREAM} --reset",
       "usb": {"vid": "1d50", "pid": "6146", "product_regex": "^iCEBreaker bitsy1.*"},
       "tested": true,
-      "user_notes": "Programming through the DFU bootloader needs the board in its bootloader mode; on many boards, hold its button while plugging it in."
+      "user_notes": "Programming through the DFU bootloader needs the board in its bootloader mode; on many boards, hold its button while plugging it in.",
+      "maintainer_notes": "--reset (2026-12-21): dfu-util asks the bootloader to start the design, then resets the USB connection. The bootloader (no2bootloader) starts it on that request, and Amaranth's and LiteX's board support pass -R. Not yet tried on a board with --reset."
     }
   ],
   "resources": {

@@ -6,10 +6,11 @@
     {
       "selector": {"connection": "bootloader", "memory": "flash"},
       "programmer": "dfu-util",
-      "args": "-d ${VID}:${PID} -p ${USB_PATH} -a 0 -D ${BITSTREAM}",
+      "args": "-d ${VID}:${PID} -p ${USB_PATH} -a 0 -D ${BITSTREAM} --reset",
       "usb": {"vid": "1d50", "pid": "6146", "product_regex": "^Soan Papdi.*"},
       "tested": true,
-      "user_notes": "Programming through the DFU bootloader needs the board in its bootloader mode; on many boards, hold its button while plugging it in. Its USB filter also matches the Soan-Papdi: both boards' bootloaders call themselves \"Soan Papdi FPGA (DFU)\"."
+      "user_notes": "Programming through the DFU bootloader needs the board in its bootloader mode; on many boards, hold its button while plugging it in. Its USB filter also matches the Soan-Papdi: both boards' bootloaders call themselves \"Soan Papdi FPGA (DFU)\".",
+      "maintainer_notes": "--reset (2026-12-21): dfu-util asks the bootloader to start the design, then resets the USB connection. Without it the board stays in its bootloader: the maker's docs say to press RESET after an upload, and a Soan-Papdi-Mini did so (logix-ide#276), where the same request, sent with -e, started the design. Not yet tried on a board with --reset."
     }
   ],
   "resources": {
@@ -118,5 +119,6 @@
         "ref": "The maker's pin diagram, https://soanpapdi.org/mini/hardware-overview/ (soan-papdi-mini-pin-diagram.png): the bottom row, left to right with the USB connector on the left: 5V, GND, pins 44 to 13, GND, GND, 3V3. The board has no position numbers: these are ours, in that order."
       }
     }
-  }
+  },
+  "ai_hints": ["Its DFU bootloader is warm-boot image 1 in its flash (iCE40 SB_WARMBOOT)."]
 }

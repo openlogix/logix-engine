@@ -45,7 +45,11 @@
       "io_standard": "LVCMOS33",
       "usb_interface": 1,
       "source": {"kind": "schematic", "ref": "BRS-100-GW1NR9_Schematic.pdf rev 1.0"},
-      "user_notes": "The FTDI chip's second channel, USB interface 1, over the USB plug: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the USB plug: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board).",
+      "ai_hints": [
+        "The USB chip may send only half a stop bit between back-to-back bytes (one board tested).",
+        "A receiver that checks the stop bit only in its middle then loses most of a fast burst."
+      ]
     }
   }
 }

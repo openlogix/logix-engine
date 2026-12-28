@@ -1,7 +1,5 @@
 // PLL Wizard: makes a clock of the frequency you want from the board's
-// clock, with the FPGA's PLL. Logix Engine runs this file in a sandbox
-// (QuickJS): it defines the functions below and nothing else; it reads no
-// files and has no network (docs/wizards.md).
+// clock, with the FPGA's PLL.
 
 // Each family's PLL: the cell, its limits and how to search its settings.
 // Limits are in MHz, from the tools that build them (icepll, ecppll,
@@ -26,6 +24,9 @@ var GOWIN_ODIV = [2, 4, 8, 16, 32, 48, 64, 80, 96, 112, 128];
 // Xilinx 7 series PLLE2 at the slowest speed grade (-1), DS181/DS187/DS189.
 var XC7 = { pfdMin: 19, pfdMax: 450, vcoMin: 800, vcoMax: 1600, inMin: 19, inMax: 800, outMin: 6.25, outMax: 464 };
 
+// The Output field's limits (output_mhz's min and max in wizard.json).
+var OUTPUT_MHZ = { min: 1, max: 1000 };
+
 var FAMILY_NAMES = {
   ice40: "iCE40", ecp5: "ECP5", gw1n: "GW1N", gw2a: "GW2A", gw5a: "GW5A",
   artix7: "Artix-7", spartan7: "Spartan-7", zynq7000: "Zynq-7000"
@@ -33,24 +34,6 @@ var FAMILY_NAMES = {
 
 function gowinLimits(context) {
   return GOWIN[context.fpga.packer_device];
-}
-
-// Says why the Wizard can't be used with this board, or null.
-function available(context) {
-  var f = context.fpga.family;
-  if (f === "ice40" && context.fpga.nextpnr_device === "lp384") {
-    return "The iCE40 LP384 has no PLL.";
-  }
-  // Some packages can't use the iCE40's PLL (icebox's chip databases lock
-  // it there, such as the HX1K's VQ100 and the LP1K's CM36): Logix Engine
-  // then gives none of the FPGA's pins the PLL_PAD function.
-  if (f === "ice40" && (context.fpga_pins || []).length > 0 && !hasPllPad(context)) {
-    return "The " + context.fpga.part_number + " can't use its PLL: its package doesn't allow it.";
-  }
-  if ((f === "gw1n" || f === "gw2a" || f === "gw5a") && !gowinLimits(context)) {
-    return "Logix Engine can't build a PLL for the " + context.fpga.part_number + " yet.";
-  }
-  return null;
 }
 
 // The input frequencies a family's PLL takes, in MHz.
@@ -62,18 +45,6 @@ function inputRange(context) {
   var lim = gowinLimits(context);
   if (!lim) return null;
   return lim.cell === "PLLA" ? { min: lim.pfdMin, max: lim.pfdMax * 64 } : { min: 3, max: lim.pfdMax };
-}
-
-// The board's clocks, in its resources' order: each with its name, its
-// pin and its frequency.
-function clocks(context) {
-  var out = [];
-  var resources = context.board.resources || {};
-  for (var name in resources) {
-    var r = resources[name];
-    if (r.type === "clock") out.push({ name: name, pin: r.pin, mhz: r.mhz });
-  }
-  return out;
 }
 
 // Whether a pin is the iCE40 PLL's own input pin: its function in the
@@ -100,7 +71,7 @@ function hasPllPad(context) {
 // null for a board without one.
 function boardClock(context) {
   var range = inputRange(context);
-  var list = clocks(context);
+  var list = Wizard.clocks(context);
   var clock = list[0] || null;
   for (var i = list.length - 1; i >= 0; i--) {
     if (range && list[i].mhz >= range.min && list[i].mhz <= range.max) clock = list[i];
@@ -108,63 +79,9 @@ function boardClock(context) {
   return clock;
 }
 
-// The form's starting values, from the board's clock. On iCE40, the PLL
-// type follows where that clock is wired (whether its pin is the PLL's own,
-// from the FPGA's pins), never the net's name: SB_PLL40_PAD builds only
-// for a clock on the PLL's own pin, SB_PLL40_CORE only for one on another
-// pin.
-function defaults(context) {
-  var clock = boardClock(context);
-  var values = {
-    input_mhz: clock ? clock.mhz : 12
-  };
-  if (context.fpga.family === "ice40") values.pll_cell = clock && isPllPad(context, clock.pin) ? "SB_PLL40_PAD" : "SB_PLL40_CORE";
-  return values;
-}
-
 // ---------- Numbers and text ----------
 
-function fmt(x, digits) {
-  // A number with up to `digits` decimals, without trailing zeros.
-  var s = x.toFixed(digits);
-  if (s.indexOf(".") >= 0) s = s.replace(/0+$/, "").replace(/\.$/, "");
-  return s;
-}
-
-// A number, sized and in decimal: a divider is a number, not a bit pattern.
-function dec(value, width) { return width + "'d" + value; }
-
 function str(s) { return '"' + s + '"'; }
-
-// Generated lines are at most 80 characters, indentation included
-// (docs/wizards.md).
-var WIDTH = 80;
-
-// The description above the module (docs/wizards.md): `first` says what
-// it is and does, then one line per point, never wrapped.
-function describe(first, points) {
-  return ["// " + first].concat(points.map(function (p) { return "// - " + p; }));
-}
-
-// Comment lines at `ind`: each of `parts` starts a line, and one too long
-// (a long net or board name) wraps at a space.
-function comment(ind, parts) {
-  var lines = [];
-  parts.forEach(function (part) {
-    var line = ind + "//";
-    part.split(" ").forEach(function (word) {
-      if (line.length > ind.length + 2 && line.length + 1 + word.length > WIDTH) {
-        lines.push(line);
-        line = ind + "//";
-      }
-      line += " " + word;
-    });
-    lines.push(line);
-  });
-  return lines;
-}
-
-function pad(s, n) { while (s.length < n) s += " "; return s; }
 
 // Ports not used: each is listed with empty parentheses, since a port
 // left out is a lint warning (Verilator's PINMISSING). Parameters left at
@@ -191,7 +108,7 @@ function instance(indent, cell, name, paramGroups, portGroups) {
       if (g.comment) out.push(indent + "    // " + g.comment);
       g.items.forEach(function (it) {
         n++;
-        out.push(indent + "    ." + pad(it[0], width) + "(" + it[1] + ")" + (n < items ? "," : ""));
+        out.push(indent + "    ." + Wizard.pad(it[0], width) + "(" + it[1] + ")" + (n < items ? "," : ""));
       });
     });
     return out;
@@ -346,6 +263,97 @@ function searchXc7(fin, fout) {
   return best;
 }
 
+// ---------- Exact frequencies near the one wanted ----------
+
+// Calls visit(MHz) for the outputs between lo and hi that the family's PLL
+// makes, with the limits its search above keeps to. An output may come more
+// than once.
+function eachOutput(f, fin, lim, lo, hi, visit) {
+  var i, m, q, o, pfd, vco, out;
+  if (f === "ice40") {
+    for (i = 1; i <= 16; i++) {
+      pfd = fin / i;
+      if (pfd < lim.pfdMin || pfd > lim.pfdMax) continue;
+      for (m = 1; m <= 128; m++) {
+        vco = pfd * m;
+        if (vco < lim.vcoMin || vco > lim.vcoMax) continue;
+        for (q = 2; q <= 64; q *= 2) {
+          if (vco / q >= lo && vco / q <= hi) visit(vco / q);
+        }
+      }
+    }
+  } else if (f === "ecp5") {
+    for (i = 1; i <= 128; i++) {
+      pfd = fin / i;
+      if (pfd < lim.pfdMin || pfd > lim.pfdMax) continue;
+      for (m = 1; m <= 80; m++) {
+        out = pfd * m;
+        if (out < lo || out > hi) continue;
+        o = Math.ceil(lim.vcoMin / out);
+        // Single precision, as the search has it, must still show the
+        // output as it is (48.6 MHz would show as 48.599998).
+        if (o <= 128 && out * o <= lim.vcoMax && Wizard.fmt(Math.fround(out), 6) === Wizard.fmt(out, 6)) visit(out);
+      }
+    }
+  } else if (lim.cell === "rPLL" || lim.cell === "PLLVR") {
+    for (i = 1; i <= 64; i++) {
+      pfd = fin / i;
+      if (pfd < 3 || pfd > lim.pfdMax) continue;
+      for (m = 1; m <= 64; m++) {
+        out = fin * m / i;
+        if (out < lo || out > hi || out <= lim.outMin || out >= lim.outMax) continue;
+        for (q = 0; q < GOWIN_ODIV.length; q++) {
+          vco = out * GOWIN_ODIV[q];
+          if (vco > lim.vcoMin && vco < lim.vcoMax) {
+            visit(out);
+            break;
+          }
+        }
+      }
+    }
+  } else {
+    // PLLA and PLLE2: the VCO, then a divider of 1 to 128.
+    var plla = lim.cell === "PLLA";
+    for (i = 1; i <= (plla ? 64 : 56); i++) {
+      pfd = fin / i;
+      if (pfd < lim.pfdMin || pfd > lim.pfdMax) continue;
+      for (m = 2; m <= (plla ? 128 : 64); m++) {
+        vco = pfd * m;
+        if (vco < lim.vcoMin || vco > lim.vcoMax) continue;
+        var last = Math.min(128, Math.floor(vco / lo));
+        for (o = Math.max(1, Math.ceil(vco / hi)); o <= last; o++) visit(vco / o);
+      }
+    }
+  }
+}
+
+// Frequencies near fout the PLL makes with no error, at most four, for
+// people to pick from (the user's rules, 2026-12-24): whole MHz, tenths,
+// .25 and .75; within 10% of fout; in the PLL's output range and the
+// form's. The nearest whole MHz and the nearest of them all, on each side.
+function exactNearby(f, fin, fout, lim) {
+  var lo = Math.max(fout * 0.9, lim.outMin, OUTPUT_MHZ.min);
+  var hi = Math.min(fout * 1.1, lim.outMax, OUTPUT_MHZ.max);
+  // In kHz: [whole below, any below, any above, whole above].
+  var best = [null, null, null, null];
+  var want = fout * 1000;
+  eachOutput(f, fin, lim, lo, hi, function (out) {
+    var k = Math.round(out * 1000);
+    if (Math.abs(out * 1000 - k) > 1e-6 * k / 1000) return;
+    var rest = k % 1000;
+    if (rest % 100 !== 0 && rest !== 250 && rest !== 750) return;
+    if (k < want) {
+      if (best[1] === null || k > best[1]) best[1] = k;
+      if (rest === 0 && (best[0] === null || k > best[0])) best[0] = k;
+    } else {
+      if (best[2] === null || k < best[2]) best[2] = k;
+      if (rest === 0 && (best[3] === null || k < best[3])) best[3] = k;
+    }
+  });
+  return best.filter(function (k, i) { return k !== null && best.indexOf(k) === i; })
+    .map(function (k) { return k / 1000; });
+}
+
 // ---------- Each family's cell ----------
 
 // Returns { setup: [header lines], cell: [instance lines], extra: [lines] }.
@@ -358,8 +366,8 @@ function cellIce40(s, c, inp, out, locked, indent) {
   var name = pad ? "SB_PLL40_PAD" : "SB_PLL40_CORE";
   var params = [
     { comment: null, items: [
-      ["DIVR", dec(s.divr, 4)], ["DIVF", dec(s.divf, 7)], ["DIVQ", dec(s.divq, 3)],
-      ["FILTER_RANGE", dec(s.filter, 3)]
+      ["DIVR", Wizard.dec(s.divr, 4)], ["DIVF", Wizard.dec(s.divf, 7)], ["DIVQ", Wizard.dec(s.divq, 3)],
+      ["FILTER_RANGE", Wizard.dec(s.filter, 3)]
     ] }
   ];
   var ports = [
@@ -374,8 +382,8 @@ function cellIce40(s, c, inp, out, locked, indent) {
   return {
     setup: [
       pad ? "The input clock comes in on the PLL's own pin." : "The input clock comes through the clock network.",
-      "The phase detector (PFD) runs at " + fmt(s.pfd, 4) + " MHz (10 to 133 MHz).",
-      "The oscillator (VCO) runs at " + fmt(s.vco, 4) + " MHz (533 to 1066 MHz)."
+      "The phase detector (PFD) runs at " + Wizard.fmt(s.pfd, 4) + " MHz (10 to 133 MHz).",
+      "The oscillator (VCO) runs at " + Wizard.fmt(s.vco, 4) + " MHz (533 to 1066 MHz)."
     ],
     cell: instance(indent, name, "pll_i", params, ports),
     extra: []
@@ -390,7 +398,7 @@ function cellEcp5(s, c, inp, out, locked, indent, fin) {
     ] }
   ];
   params.attributes = [
-    'FREQUENCY_PIN_CLKI="' + fmt(fin, 6) + '"', 'FREQUENCY_PIN_CLKOP="' + fmt(s.out, 6) + '"',
+    'FREQUENCY_PIN_CLKI="' + Wizard.fmt(fin, 6) + '"', 'FREQUENCY_PIN_CLKOP="' + Wizard.fmt(s.out, 6) + '"',
     'ICP_CURRENT="12"', 'LPF_RESISTOR="8"', 'MFG_ENABLE_FILTEROPAMP="1"', 'MFG_GMCREF_SEL="2"'
   ];
   var ports = [
@@ -404,8 +412,8 @@ function cellEcp5(s, c, inp, out, locked, indent, fin) {
   ];
   return {
     setup: [
-      "The phase detector (PFD) runs at " + fmt(s.pfd, 4) + " MHz (3.125 to 400 MHz).",
-      "The oscillator (VCO) runs at " + fmt(s.vco, 4) + " MHz (400 to 800 MHz)."
+      "The phase detector (PFD) runs at " + Wizard.fmt(s.pfd, 4) + " MHz (3.125 to 400 MHz).",
+      "The oscillator (VCO) runs at " + Wizard.fmt(s.vco, 4) + " MHz (400 to 800 MHz)."
     ],
     cell: instance(indent, "EHXPLLL", "pll_i", params, ports),
     extra: []
@@ -415,7 +423,7 @@ function cellEcp5(s, c, inp, out, locked, indent, fin) {
 function cellGowin(s, c, inp, out, locked, indent, fin, lim, device) {
   var params = [
     { comment: null, items: [
-      ["FCLKIN", str(fmt(fin, 6).indexOf(".") < 0 ? fmt(fin, 6) + ".0" : fmt(fin, 6))],
+      ["FCLKIN", str(Wizard.fmt(fin, 6).indexOf(".") < 0 ? Wizard.fmt(fin, 6) + ".0" : Wizard.fmt(fin, 6))],
       ["IDIV_SEL", String(s.idiv)], ["FBDIV_SEL", String(s.fbdiv)], ["ODIV_SEL", String(s.odiv)],
       ["DEVICE", str(device)]
     ] }
@@ -430,8 +438,8 @@ function cellGowin(s, c, inp, out, locked, indent, fin, lim, device) {
   ];
   return {
     setup: [
-      "The phase detector (PFD) runs at " + fmt(s.pfd, 4) + " MHz (3 to " + lim.pfdMax + " MHz).",
-      "The oscillator (VCO) runs at " + fmt(s.vco, 4) + " MHz (" + lim.vcoMin + " to " + lim.vcoMax + " MHz)."
+      "The phase detector (PFD) runs at " + Wizard.fmt(s.pfd, 4) + " MHz (3 to " + lim.pfdMax + " MHz).",
+      "The oscillator (VCO) runs at " + Wizard.fmt(s.vco, 4) + " MHz (" + lim.vcoMin + " to " + lim.vcoMax + " MHz)."
     ],
     cell: instance(indent, lim.cell, "pll_i", params, ports),
     extra: []
@@ -441,7 +449,7 @@ function cellGowin(s, c, inp, out, locked, indent, fin, lim, device) {
 function cellPlla(s, c, inp, out, locked, indent, fin, lim) {
   var params = [
     { comment: null, items: [
-      ["FCLKIN", str(fmt(fin, 6).indexOf(".") < 0 ? fmt(fin, 6) + ".0" : fmt(fin, 6))],
+      ["FCLKIN", str(Wizard.fmt(fin, 6).indexOf(".") < 0 ? Wizard.fmt(fin, 6) + ".0" : Wizard.fmt(fin, 6))],
       ["IDIV_SEL", String(s.idiv)], ["FBDIV_SEL", String(s.fbdiv)], ["MDIV_SEL", String(s.mdiv)],
       ["ODIV0_SEL", String(s.odiv)]
     ] }
@@ -458,8 +466,8 @@ function cellPlla(s, c, inp, out, locked, indent, fin, lim) {
   ];
   return {
     setup: [
-      "The phase detector (PFD) runs at " + fmt(s.pfd, 4) + " MHz (" + lim.pfdMin + " to " + lim.pfdMax + " MHz).",
-      "The oscillator (VCO) runs at " + fmt(s.vco, 4) + " MHz (" + lim.vcoMin + " to " + lim.vcoMax + " MHz)."
+      "The phase detector (PFD) runs at " + Wizard.fmt(s.pfd, 4) + " MHz (" + lim.pfdMin + " to " + lim.pfdMax + " MHz).",
+      "The oscillator (VCO) runs at " + Wizard.fmt(s.vco, 4) + " MHz (" + lim.vcoMin + " to " + lim.vcoMax + " MHz)."
     ],
     cell: instance(indent, "PLLA", "pll_i", params, ports),
     extra: []
@@ -470,7 +478,7 @@ function cellXc7(s, c, inp, out, locked, indent, fin) {
   var params = [
     { comment: null, items: [
       // Real-number parameters are written as strings, as yosys reads them (a real gives a warning).
-      ["CLKIN1_PERIOD", str(fmt(1000 / fin, 3).indexOf(".") < 0 ? fmt(1000 / fin, 3) + ".0" : fmt(1000 / fin, 3))],
+      ["CLKIN1_PERIOD", str(Wizard.fmt(1000 / fin, 3).indexOf(".") < 0 ? Wizard.fmt(1000 / fin, 3) + ".0" : Wizard.fmt(1000 / fin, 3))],
       ["DIVCLK_DIVIDE", String(s.d)], ["CLKFBOUT_MULT", String(s.mult)], ["CLKOUT0_DIVIDE", String(s.odiv)]
     ] }
   ];
@@ -491,8 +499,8 @@ function cellXc7(s, c, inp, out, locked, indent, fin) {
   lines.push(indent + ");");
   return {
     setup: [
-      "The phase detector (PFD) runs at " + fmt(s.pfd, 4) + " MHz (19 to 450 MHz).",
-      "The oscillator (VCO) runs at " + fmt(s.vco, 4) + " MHz (800 to 1600 MHz).",
+      "The phase detector (PFD) runs at " + Wizard.fmt(s.pfd, 4) + " MHz (19 to 450 MHz).",
+      "The oscillator (VCO) runs at " + Wizard.fmt(s.vco, 4) + " MHz (800 to 1600 MHz).",
       "The VCO's range is the one for speed grade -1."
     ],
     cell: lines,
@@ -502,182 +510,220 @@ function cellXc7(s, c, inp, out, locked, indent, fin) {
 
 // ---------- The Wizard ----------
 
-var NET = /^[A-Za-z_][A-Za-z0-9_$]*$/;
-
-function run(parameters, context) {
-  var why = available(context);
-  if (why) return { error: why };
-  var fin = Number(parameters.input_mhz);
-  var fout = Number(parameters.output_mhz);
-  var name = parameters.module_name === undefined ? "pll" : String(parameters.module_name);
-  var sim = parameters.simulation || "bypass";
-  if (!(fin > 0)) return { error: "The input frequency must be a number above 0 MHz." };
-  if (!(fout > 0)) return { error: "The output frequency must be a number above 0 MHz." };
-  if (!NET.test(name)) return { error: "The module name, " + name + ", isn't a Verilog name." };
-
-  var f = context.fpga.family;
-  // iCE40 only: the PLL cell, SB_PLL40_PAD or SB_PLL40_CORE.
-  var c = { pad: parameters.pll_cell === "SB_PLL40_PAD" };
-
-  var range = inputRange(context);
-  if (fin < range.min || fin > range.max) {
-    return { error: "The " + FAMILY_NAMES[f] + " PLL takes " + range.min + " to " + range.max + " MHz in, and " +
-      fmt(fin, 6) + " MHz is outside that range.\nSelect an input frequency between " + range.min + " and " + range.max + " MHz." };
+class PllWizard extends Wizard {
+  // Says why the Wizard can't be used with this board, or null.
+  available(context) {
+    var f = context.fpga.family;
+    if (f === "ice40" && context.fpga.nextpnr_device === "lp384") {
+      return "The iCE40 LP384 has no PLL.";
+    }
+    // Some packages can't use the iCE40's PLL (icebox's chip databases lock
+    // it there, such as the HX1K's VQ100 and the LP1K's CM36): Logix Engine
+    // then gives none of the FPGA's pins the PLL_PAD function.
+    if (f === "ice40" && (context.fpga_pins || []).length > 0 && !hasPllPad(context)) {
+      return "The " + context.fpga.part_number + " can't use its PLL: its package doesn't allow it.";
+    }
+    if ((f === "gw1n" || f === "gw2a" || f === "gw5a") && !gowinLimits(context)) {
+      return "Logix Engine can't build a PLL for the " + context.fpga.part_number + " yet.";
+    }
+    return null;
   }
 
-  // The code is always a module of its own, <module name>.v, with these
-  // ports; the instantiation names the user's nets.
-  var cin = "clk_in";
-  var cout = "clk_out";
-  // The cell's own lock output: locked is made from it (lockSync, below).
-  var clocked = "pll_lock";
-  var indent = "  ";
-  // Verible indents the code under `ifdef as the module's own.
-  var inner = indent;
-
-  var s, made, lim, limits;
-  // The output the user wants must be in the PLL's output range: the
-  // search keeps to that range, so the error is about their number, not
-  // the closest output (the user's request, 2026-12-18).
-  if (f === "ice40") limits = ICE40;
-  else if (f === "ecp5") limits = ECP5;
-  else if (f === "gw1n" || f === "gw2a" || f === "gw5a") limits = gowinLimits(context);
-  else if (f === "artix7" || f === "spartan7" || f === "zynq7000") limits = XC7;
-  if (limits && (fout < limits.outMin || fout > limits.outMax)) {
-    return { error: "The " + FAMILY_NAMES[f] + " PLL makes " + limits.outMin + " to " + limits.outMax + " MHz, and " +
-      fmt(fout, 6) + " MHz is outside that range.\nSelect an output frequency between " + limits.outMin + " and " +
-      limits.outMax + " MHz." };
+  // The form's starting values, from the board's clock. On iCE40, the PLL
+  // type follows where that clock is wired (whether its pin is the PLL's own,
+  // from the FPGA's pins), never the net's name: SB_PLL40_PAD builds only
+  // for a clock on the PLL's own pin, SB_PLL40_CORE only for one on another
+  // pin.
+  defaults(context) {
+    var clock = boardClock(context);
+    var values = {
+      input_mhz: clock ? clock.mhz : 12
+    };
+    if (context.fpga.family === "ice40") values.pll_cell = clock && isPllPad(context, clock.pin) ? "SB_PLL40_PAD" : "SB_PLL40_CORE";
+    return values;
   }
-  if (f === "ice40") {
-    s = searchIce40(fin, fout);
-    if (s) made = cellIce40(s, c, cin, cout, clocked, inner);
-  } else if (f === "ecp5") {
-    s = searchEcp5(fin, fout);
-    if (s) made = cellEcp5(s, c, cin, cout, clocked, inner, fin);
-  } else if (f === "gw1n" || f === "gw2a" || f === "gw5a") {
-    lim = gowinLimits(context);
-    if (lim.cell === "PLLA") {
-      s = searchPlla(fin, fout, lim);
-      if (s) made = cellPlla(s, c, cin, cout, clocked, inner, fin, lim);
+
+  run(parameters, context) {
+    var why = this.available(context);
+    if (why) return { error: why };
+    var fin = Number(parameters.input_mhz);
+    var fout = Number(parameters.output_mhz);
+    var name = parameters.module_name === undefined ? "pll" : String(parameters.module_name);
+    var sim = parameters.simulation || "bypass";
+    if (!(fin > 0)) return { error: "The input frequency must be a number above 0 MHz." };
+    if (!(fout > 0)) return { error: "The output frequency must be a number above 0 MHz." };
+    if (!NET.test(name)) return { error: "The module name, " + name + ", isn't a Verilog name." };
+
+    var f = context.fpga.family;
+    // iCE40 only: the PLL cell, SB_PLL40_PAD or SB_PLL40_CORE.
+    var c = { pad: parameters.pll_cell === "SB_PLL40_PAD" };
+
+    var range = inputRange(context);
+    if (fin < range.min || fin > range.max) {
+      return { error: "The " + FAMILY_NAMES[f] + " PLL takes " + range.min + " to " + range.max + " MHz in, and " +
+        Wizard.fmt(fin, 6) + " MHz is outside that range.\nSelect an input frequency between " + range.min + " and " + range.max + " MHz." };
+    }
+
+    // The code is always a module of its own, <module name>.v, with these
+    // ports; the instantiation names the user's nets.
+    var cin = "clk_in";
+    var cout = "clk_out";
+    // The cell's own lock output: locked is made from it (lockSync, below).
+    var clocked = "pll_lock";
+    var indent = "  ";
+    // Verible indents the code under `ifdef as the module's own.
+    var inner = indent;
+
+    var s, made, lim, limits;
+    // The output the user wants must be in the PLL's output range: the
+    // search keeps to that range, so the error is about their number, not
+    // the closest output (the user's request, 2026-12-18).
+    if (f === "ice40") limits = ICE40;
+    else if (f === "ecp5") limits = ECP5;
+    else if (f === "gw1n" || f === "gw2a" || f === "gw5a") limits = gowinLimits(context);
+    else if (f === "artix7" || f === "spartan7" || f === "zynq7000") limits = XC7;
+    if (limits && (fout < limits.outMin || fout > limits.outMax)) {
+      return { error: "The " + FAMILY_NAMES[f] + " PLL makes " + limits.outMin + " to " + limits.outMax + " MHz, and " +
+        Wizard.fmt(fout, 6) + " MHz is outside that range.\nSelect an output frequency between " + limits.outMin + " and " +
+        limits.outMax + " MHz." };
+    }
+    if (f === "ice40") {
+      s = searchIce40(fin, fout);
+      if (s) made = cellIce40(s, c, cin, cout, clocked, inner);
+    } else if (f === "ecp5") {
+      s = searchEcp5(fin, fout);
+      if (s) made = cellEcp5(s, c, cin, cout, clocked, inner, fin);
+    } else if (f === "gw1n" || f === "gw2a" || f === "gw5a") {
+      lim = gowinLimits(context);
+      if (lim.cell === "PLLA") {
+        s = searchPlla(fin, fout, lim);
+        if (s) made = cellPlla(s, c, cin, cout, clocked, inner, fin, lim);
+      } else {
+        s = searchGowin(fin, fout, lim);
+        if (s) made = cellGowin(s, c, cin, cout, clocked, inner, fin, lim, context.fpga.packer_device);
+      }
+    } else if (f === "artix7" || f === "spartan7" || f === "zynq7000") {
+      s = searchXc7(fin, fout);
+      if (s) made = cellXc7(s, c, cin, cout, clocked, inner, fin);
     } else {
-      s = searchGowin(fin, fout, lim);
-      if (s) made = cellGowin(s, c, cin, cout, clocked, inner, fin, lim, context.fpga.packer_device);
+      return { error: "The PLL Wizard doesn't know the " + f + " family." };
     }
-  } else if (f === "artix7" || f === "spartan7" || f === "zynq7000") {
-    s = searchXc7(fin, fout);
-    if (s) made = cellXc7(s, c, cin, cout, clocked, inner, fin);
-  } else {
-    return { error: "The PLL Wizard doesn't know the " + f + " family." };
-  }
-  if (!s) {
-    return { error: "The " + FAMILY_NAMES[f] + " PLL can't make " + fmt(fout, 6) + " MHz from " + fmt(fin, 6) +
-      " MHz. Try another output frequency." };
-  }
-
-  var errPct = (s.out - fout) / fout * 100;
-  // Exact as shown: the frequency people see is the one they asked for.
-  var exact = fmt(s.out, 6) === fmt(fout, 6);
-  var results = [
-    { id: "output_mhz", label: "Frequency", value: Number(fmt(s.out, 6)), unit: "MHz", emphasize: !exact },
-    { id: "error", label: "Error", value: Number(fmt(errPct, 4)), unit: "%", emphasize: !exact },
-    { id: "vco_mhz", label: "VCO", value: Number(fmt(s.vco, 4)), unit: "MHz" }
-  ];
-  var warnings = [];
-
-  // The header: what the code doesn't say, in short lines
-  // (docs/wizards.md). The warning names the output's frequency, which
-  // the first line gives.
-  var header = describe("PLL: " + fmt(fin, 6) + " MHz in, " + fmt(fout, 6) + " MHz wanted, " +
-    fmt(s.out, 6) + " MHz out.", [
-    "It divides the input, multiplies it in its VCO, then divides it again."
-  ].concat(made.setup).concat([
-    "locked is 0 until clk_out is steady, and again if the PLL loses lock.",
-    "Logic on clk_out can use !locked as its reset."
-  ]));
-
-  var body = [];
-  // Half the period in ns, to the picosecond: pll.v's time precision is
-  // 1 ps, and a finer delay is a lint warning (TIMEPRECTRUNC).
-  var halfNs = fmt(500 / s.out, 3);
-  function simLines(ind) {
-    if (sim === "bypass") {
-      return comment(ind, ["In simulation the PLL is bypassed.", "Its output is its input, and it's always locked."]).concat([
-        ind + "assign " + pad(cout, clocked.length) + " = " + cin + ";",
-        ind + "assign " + pad(clocked, cout.length) + " = 1'b1;"]);
+    if (!s) {
+      return { error: "The " + FAMILY_NAMES[f] + " PLL can't make " + Wizard.fmt(fout, 6) + " MHz from " + Wizard.fmt(fin, 6) +
+        " MHz. Try another output frequency." };
     }
-    var lines = comment(ind, ["In simulation the output is an ideal " + fmt(s.out, 6) + " MHz clock.",
-      "It's locked after 8 input clocks."]).concat([
-      ind + "reg pll_sim_clk = 1'b0;  // The ideal output clock",
-      ind + "reg pll_sim_locked = 1'b0;  // 1 after 8 input clocks",
-      ind + "reg [2:0] pll_sim_count = 3'd0;  // Input clocks until then",
-      ind + "always @(posedge " + cin + ") begin",
-      ind + "  if (!pll_sim_locked) begin",
-      ind + "    pll_sim_count <= pll_sim_count + 3'd1;",
-      ind + "    if (pll_sim_count == 3'd7) pll_sim_locked <= 1'b1;",
-      ind + "  end",
-      ind + "end",
-      ind + "always begin",
-      ind + "  #" + halfNs + "ns;",
-      ind + "  pll_sim_clk = pll_sim_locked ? !pll_sim_clk : 1'b0;",
-      ind + "end",
-      ind + "assign " + pad(cout, clocked.length) + " = pll_sim_clk;",
-      ind + "assign " + pad(clocked, cout.length) + " = pll_sim_locked;"
+
+    var errPct = (s.out - fout) / fout * 100;
+    // Exact as shown: the frequency people see is the one they asked for.
+    var exact = Wizard.fmt(s.out, 6) === Wizard.fmt(fout, 6);
+    var results = [
+      { id: "output_mhz", label: "Frequency", value: Number(Wizard.fmt(s.out, 6)), unit: "MHz", emphasize: !exact },
+      { id: "error", label: "Error", value: Number(Wizard.fmt(errPct, 4)), unit: "%", emphasize: !exact },
+      { id: "vco_mhz", label: "VCO", value: Number(Wizard.fmt(s.vco, 4)), unit: "MHz" }
+    ];
+    var warnings = [];
+
+    // The header: what the code doesn't say, in short lines
+    // (docs/wizards.md). The warning names the output's frequency, which
+    // the first line gives.
+    var header = Wizard.describe("PLL: " + Wizard.fmt(fin, 6) + " MHz in, " + Wizard.fmt(fout, 6) + " MHz wanted, " +
+      Wizard.fmt(s.out, 6) + " MHz out.", [
+      "It divides the input, multiplies it in its VCO, then divides it again."
+    ].concat(made.setup).concat([
+      "locked is 0 until clk_out is steady, and again if the PLL loses lock.",
+      "Logic on clk_out can use !locked as its reset."
+    ]));
+
+    var body = [];
+    // Half the period in ns, to the picosecond: pll.v's time precision is
+    // 1 ps, and a finer delay is a lint warning (TIMEPRECTRUNC).
+    var halfNs = Wizard.fmt(500 / s.out, 3);
+    function simLines(ind) {
+      if (sim === "bypass") {
+        return Wizard.comment(ind, ["In simulation the PLL is bypassed.", "Its output is its input, and it's always locked."]).concat([
+          ind + "assign " + Wizard.pad(cout, clocked.length) + " = " + cin + ";",
+          ind + "assign " + Wizard.pad(clocked, cout.length) + " = 1'b1;"]);
+      }
+      var lines = Wizard.comment(ind, ["In simulation the output is an ideal " + Wizard.fmt(s.out, 6) + " MHz clock.",
+        "It's locked after 8 input clocks."]).concat([
+        ind + "reg pll_sim_clk = 1'b0;  // The ideal output clock",
+        ind + "reg pll_sim_locked = 1'b0;  // 1 after 8 input clocks",
+        ind + "reg [2:0] pll_sim_count = 3'd0;  // Input clocks until then",
+        ind + "always @(posedge " + cin + ") begin",
+        ind + "  if (!pll_sim_locked) begin",
+        ind + "    pll_sim_count <= pll_sim_count + 3'd1;",
+        ind + "    if (pll_sim_count == 3'd7) pll_sim_locked <= 1'b1;",
+        ind + "  end",
+        ind + "end",
+        ind + "always begin",
+        ind + "  #" + halfNs + "ns;",
+        ind + "  pll_sim_clk = pll_sim_locked ? !pll_sim_clk : 1'b0;",
+        ind + "end",
+        ind + "assign " + Wizard.pad(cout, clocked.length) + " = pll_sim_clk;",
+        ind + "assign " + Wizard.pad(clocked, cout.length) + " = pll_sim_locked;"
+      ]);
+      return lines;
+    }
+    // locked is the PLL's lock in step with clk_out, so logic on clk_out can
+    // use it as a reset: it goes low at once (the clock may stop when the PLL
+    // loses lock) and high on a clk_out edge. Both registers start at 0.
+    var lockSync = [""].concat(Wizard.comment(indent, [
+      "locked follows the PLL's lock, in step with clk_out.",
+      "It goes to 0 at once when the PLL loses lock.",
+      "It goes to 1 two cycles of clk_out after the PLL locks.",
+      "lock_sync shifts in a 1 on each cycle of clk_out while the PLL is locked.",
+      "It's cleared at once, without waiting for clk_out, which may stop."])).concat([
+      indent + "reg [1:0] lock_sync = 2'd0;",
+      indent + "always @(posedge " + cout + " or negedge " + clocked + ") begin",
+      indent + "  if (!" + clocked + ") lock_sync <= 2'd0;",
+      indent + "  else lock_sync <= {lock_sync[0], 1'b1};",
+      indent + "end",
+      indent + "assign locked = lock_sync[1];"
     ]);
-    return lines;
-  }
-  // locked is the PLL's lock in step with clk_out, so logic on clk_out can
-  // use it as a reset: it goes low at once (the clock may stop when the PLL
-  // loses lock) and high on a clk_out edge. Both registers start at 0.
-  var lockSync = [""].concat(comment(indent, [
-    "locked follows the PLL's lock, in step with clk_out.",
-    "It goes to 0 at once when the PLL loses lock.",
-    "It goes to 1 two cycles of clk_out after the PLL locks.",
-    "lock_sync shifts in a 1 on each cycle of clk_out while the PLL is locked.",
-    "It's cleared at once, without waiting for clk_out, which may stop."])).concat([
-    indent + "reg [1:0] lock_sync = 2'd0;",
-    indent + "always @(posedge " + cout + " or negedge " + clocked + ") begin",
-    indent + "  if (!" + clocked + ") lock_sync <= 2'd0;",
-    indent + "  else lock_sync <= {lock_sync[0], 1'b1};",
-    indent + "end",
-    indent + "assign locked = lock_sync[1];"
-  ]);
-  var decl = [indent + "wire " + clocked + ";  // 1 while the PLL is locked"];
-  if (sim === "none") {
-    body = decl.concat(made.cell).concat(lockSync);
-  } else {
-    body = decl.concat(["`ifdef SYNTHESIZE"]).concat(made.cell).concat(["`else"]).concat(simLines(indent))
-      .concat(["`endif"]).concat(lockSync);
-  }
+    var decl = [indent + "wire " + clocked + ";  // 1 while the PLL is locked"];
+    if (sim === "none") {
+      body = decl.concat(made.cell).concat(lockSync);
+    } else {
+      body = decl.concat(["`ifdef SYNTHESIZE"]).concat(made.cell).concat(["`else"]).concat(simLines(indent))
+        .concat(["`endif"]).concat(lockSync);
+    }
 
-  var file = name + ".v";
-  var lines = [];
-  if (sim === "exact") lines.push("`timescale 1ns / 1ps", "");
-  lines = lines.concat(header);
-  lines.push("module " + name + " (");
-  lines.push("    input  wire clk_in,   // " + fmt(fin, 6) + " MHz");
-  lines.push("    output wire clk_out,  // " + fmt(s.out, 6) + " MHz");
-  lines.push("    output wire locked    // 1 once clk_out is steady");
-  lines.push(");");
-  lines = lines.concat(body);
-  lines.push("endmodule");
-  var text = lines.join("\n") + "\n";
-  // The input on the net clk, the outputs on wires named <module>_<port>,
-  // which you rename or connect.
-  var instantiation = [
-    "wire " + name + "_clk_out;",
-    "wire " + name + "_locked;",
-    name + " " + name + "_i (",
-    "    .clk_in (clk),",
-    "    .clk_out(" + name + "_clk_out),",
-    "    .locked (" + name + "_locked)",
-    ");"
-  ].join("\n") + "\n";
+    var file = name + ".v";
+    var lines = [];
+    if (sim === "exact") lines.push("`timescale 1ns / 1ps", "");
+    lines = lines.concat(header);
+    lines.push("module " + name + " (");
+    lines.push("    input  wire clk_in,   // " + Wizard.fmt(fin, 6) + " MHz");
+    lines.push("    output wire clk_out,  // " + Wizard.fmt(s.out, 6) + " MHz");
+    lines.push("    output wire locked    // 1 once clk_out is steady");
+    lines.push(");");
+    lines = lines.concat(body);
+    lines.push("endmodule");
+    var text = lines.join("\n") + "\n";
+    // The input on the net clk, the outputs on wires named <module>_<port>,
+    // which you rename or connect.
+    var instantiation = [
+      "wire " + name + "_clk_out;",
+      "wire " + name + "_locked;",
+      name + " " + name + "_i (",
+      "    .clk_in (clk),",
+      "    .clk_out(" + name + "_clk_out),",
+      "    .locked (" + name + "_locked)",
+      ");"
+    ].join("\n") + "\n";
 
-  // The name suggested says the output wanted: pll_48mhz, pll_25_175mhz.
-  var result = {
-    text: text, file: file, instantiation: instantiation, results: results,
-    module_name: "pll_" + fmt(fout, 6).replace(".", "_") + "mhz"
-  };
-  if (warnings.length) result.warnings = warnings;
-  return result;
+    // The name suggested says the output wanted: pll_48mhz, pll_25_175mhz.
+    var result = {
+      text: text, file: file, instantiation: instantiation, results: results,
+      module_name: "pll_" + Wizard.fmt(fout, 6).replace(".", "_") + "mhz"
+    };
+    if (warnings.length) result.warnings = warnings;
+    var near = exact ? [] : exactNearby(f, fin, fout, limits);
+    if (near.length) {
+      result.better_values = [{ parameter: "output_mhz", label: "Exact nearby", values: near, unit: "MHz" }];
+    }
+    return result;
+  }
 }
+
+var wizard = new PllWizard();

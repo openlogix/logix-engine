@@ -1,0 +1,132 @@
+{
+  "tests": [
+    {
+      "name": "iCESugar, the default: 8 bits",
+      "board": "icesugar-1-5",
+      "parameters": {},
+      "expect": {
+        "summary": "8 bits, seed: 1",
+        "file": "random_8bit.v",
+        "module_name": "random_8bit",
+        "contains": [
+          "// Random numbers: 8 bits each, in the sequence of seed 1.",
+          "output wire [7:0] number",
+          "assign number = state[31:24];",
+          "wire random_8bit_reset = 1'b0;"
+        ],
+        "lacks": ["_seed", "mixing"]
+      }
+    },
+    {
+      "name": "One bit",
+      "board": "icesugar-pro",
+      "parameters": {"bits": 1},
+      "expect": {
+        "module_name": "random_1bit",
+        "contains": ["// Random numbers: 1 bit each", "assign number = state[31];"]
+      }
+    },
+    {
+      "name": "32 bits",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {"bits": 32},
+      "expect": {
+        "module_name": "random_32bit",
+        "contains": [
+          "// - It is never 0, but before the first number.",
+          "assign number = state[31:0];"
+        ]
+      }
+    },
+    {
+      "name": "33 bits is out of range",
+      "board": "icesugar-1-5",
+      "parameters": {"bits": 33},
+      "expect": {"error": "The numbers have 1 to 32 bits."}
+    },
+    {
+      "name": "Bits as an optional parameter",
+      "board": "arty-a7-35t",
+      "parameters": {"bits_mode": "optional", "bits": 16},
+      "expect": {
+        "file": "random_8bit.sv",
+        "module_name": "random",
+        "contains": [
+          "    parameter integer BITS = 16  // 1 to 32",
+          "assign number = state[31:32-BITS];",
+          "$error(\"BITS must be 1 to 32.\");",
+          "wire [15:0] random_8bit_number;"
+        ],
+        "lacks": [".BITS("]
+      }
+    },
+    {
+      "name": "Bits as a required parameter",
+      "board": "icesugar-1-5",
+      "parameters": {"bits_mode": "required"},
+      "expect": {
+        "file": "random_8bit.sv",
+        "module_name": "random",
+        "contains": ["    parameter integer BITS  // required, 1 to 32", ".BITS(8)"]
+      }
+    },
+    {
+      "name": "The seed as a port",
+      "board": "icesugar-1-5",
+      "parameters": {"seed_mode": "port"},
+      "expect": {
+        "summary": "8 bits, seed: port",
+        "file": "random_8bit.v",
+        "module_name": "random_8bit",
+        "contains": [
+          "// Random numbers: 8 bits each, in a sequence that seed chooses.",
+          "input  wire [15:0] seed,",
+          "output reg  [ 7:0] number = 8'd0",
+          "if (reset || phase == 3'd0) begin",
+          "number <= state[31:24];",
+          "wire [15:0] random_8bit_seed = 16'd1;"
+        ],
+        "lacks": ["START", "SEED"]
+      }
+    },
+    {
+      "name": "The seed as an optional parameter",
+      "board": "icesugar-pro",
+      "parameters": {"seed_mode": "optional", "seed": 77},
+      "expect": {
+        "summary": "8 bits, seed: SEED (77)",
+        "file": "random_8bit.sv",
+        "module_name": "random_8bit",
+        "contains": [
+          "// - SEED is 77 unless the instantiation sets it.",
+          "    parameter integer SEED = 77  // 0 to 65535",
+          "localparam [31:0] START = start_state(SEED[15:0]);",
+          "$error(\"SEED must be 0 to 65535.\");"
+        ],
+        "lacks": [".SEED("]
+      }
+    },
+    {
+      "name": "The bits and the seed as required parameters",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {"bits_mode": "required", "seed_mode": "required"},
+      "expect": {
+        "summary": "BITS bits, seed: SEED",
+        "file": "random_8bit.sv",
+        "module_name": "random",
+        "contains": [
+          "    parameter integer BITS,  // required, 1 to 32",
+          "    parameter integer SEED  // required, 0 to 65535",
+          ".BITS(8)",
+          ".SEED(1)"
+        ]
+      }
+    },
+    {
+      "name": "A seed of 65536 is out of range",
+      "board": "icesugar-1-5",
+      "parameters": {"seed": 65536},
+      "expect": {"error": "The seed is 0 to 65535."}
+    }
+  ]
+}

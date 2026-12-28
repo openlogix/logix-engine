@@ -28,7 +28,7 @@ use serde_json::{Map, Value};
 
 use crate::errors::ToolError;
 use crate::wizard_code::{self, WizardCode};
-use crate::wizards::Wizards;
+use crate::wizards::{Description, Wizards};
 
 /// The macro an off module's `` `ifdef `` names: nothing defines it.
 pub const OFF_MACRO: &str = "OPEN_LOGIX_WIZARD_OFF";
@@ -108,7 +108,7 @@ pub struct Module {
 }
 
 /// One of a module's values, for people.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ModuleValue {
     /// The parameter's ID, such as output_mhz.
     pub id: String,
@@ -270,106 +270,26 @@ fn width(range: &str) -> u32 {
     }
 }
 
-/// A value as text for people: a choice's label, a number with its unit.
-fn value_text(
-    p: Option<&crate::wizards::Parameter>,
-    v: &Value,
-    values: &Map<String, Value>,
-) -> String {
-    let raw = match v {
-        Value::String(s) => s.clone(),
-        Value::Bool(true) => "yes".into(),
-        Value::Bool(false) => "no".into(),
-        other => other.to_string(),
-    };
-    let Some(p) = p else { return raw };
-    if let Some(c) = p
-        .choices
+/// The values as they are, each with its label, for a module whose Wizard
+/// isn't in the catalog or can't describe it.
+fn plain(wizard: Option<&crate::wizards::Wizard>, values: &Map<String, Value>) -> Description {
+    let values: Vec<ModuleValue> = values
         .iter()
-        .find(|c| Some(c.value.as_str()) == v.as_str())
-    {
-        return c.label.clone();
-    }
-    match p.unit_for(values) {
-        Some(u) if v.is_number() => format!("{raw} {u}"),
-        _ => raw,
-    }
-}
-
-/// A module's values in one line: the Wizard's summary parts, each with
-/// its {id}s replaced by those values' text, leaving out a part with a
-/// value the module hasn't; without parts, every value but the module's
-/// name, with its label.
-fn summary(parts: &[String], values: &[ModuleValue]) -> String {
-    if parts.is_empty() {
-        return values
-            .iter()
-            .filter(|v| v.id != "module_name")
-            .map(|v| format!("{}: {}", v.label, v.text))
-            .collect::<Vec<_>>()
-            .join(", ");
-    }
-    parts
-        .iter()
-        .filter_map(|part| {
-            let mut out = String::new();
-            let mut rest = part.as_str();
-            while let Some(open) = rest.find('{') {
-                let close = rest[open..].find('}')? + open;
-                let id = &rest[open + 1..close];
-                out.push_str(&rest[..open]);
-                out.push_str(&values.iter().find(|v| v.id == id)?.text);
-                rest = &rest[close + 1..];
-            }
-            out.push_str(rest);
-            Some(out)
+        .map(|(id, v)| ModuleValue {
+            id: id.clone(),
+            label: wizard
+                .and_then(|w| w.parameters().iter().find(|p| &p.id == id))
+                .map_or_else(|| id.clone(), |p| p.label.clone()),
+            text: v.as_str().map_or_else(|| v.to_string(), String::from),
         })
+        .collect();
+    let summary = values
+        .iter()
+        .filter(|v| v.id != "module_name")
+        .map(|v| format!("{}: {}", v.label, v.text))
         .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// Folds each number's mode (a parameter with mode_for) into the number's
-/// text, leaving the mode out: a module parameter shows its name, WIDTH,
-/// with its default, "WIDTH (8 bits)", or alone when required (its number
-/// isn't in the marks then).
-fn fold_modes(
-    w: &crate::wizards::Wizard,
-    given: &serde_json::Map<String, Value>,
-    values: &mut Vec<ModuleValue>,
-) {
-    for mode in w.parameters().iter().filter(|p| p.mode_for.is_some()) {
-        let number = mode.mode_for.clone().unwrap_or_default();
-        let name = number.to_uppercase();
-        match given.get(&mode.id).and_then(Value::as_str) {
-            Some("optional") => {
-                if let Some(v) = values.iter_mut().find(|v| v.id == number) {
-                    v.text = format!("{name} ({})", v.text);
-                }
-            }
-            Some("required") => {
-                values.retain(|v| v.id != number);
-                let label = w
-                    .parameters()
-                    .iter()
-                    .find(|p| p.id == number)
-                    .map_or_else(|| number.clone(), |p| p.label.clone());
-                let at = values
-                    .iter()
-                    .position(|v| v.id == mode.id)
-                    .unwrap_or(values.len());
-                values.insert(
-                    at,
-                    ModuleValue {
-                        id: number.clone(),
-                        label,
-                        text: name,
-                    },
-                );
-            }
-            _ => {}
-        }
-        values.retain(|v| v.id != mode.id);
-    }
+        .join(", ");
+    Description { values, summary }
 }
 
 fn describe(lines: &[String], spans: &[Span], wizards: Option<&Wizards>) -> Vec<Module> {
@@ -382,34 +302,13 @@ fn describe(lines: &[String], spans: &[Span], wizards: Option<&Wizards>) -> Vec<
             if let Some(w) = wizard {
                 code.name = w.name().to_string();
             }
-            let parameter =
-                |id: &str| wizard.and_then(|w| w.parameters().iter().find(|p| p.id == id));
-            let mut values: Vec<ModuleValue> = code
-                .parameters
-                .iter()
-                .map(|(id, v)| {
-                    let p = parameter(id);
-                    ModuleValue {
-                        id: id.clone(),
-                        label: p.map(|p| p.label.clone()).unwrap_or_else(|| id.clone()),
-                        text: value_text(p, v, &code.parameters),
-                    }
-                })
-                .collect();
-            // In the Wizard's order, whatever order the block keeps them in
-            // (code made before a Wizard moved a parameter); values the
-            // Wizard no longer has come last, as the block has them.
-            if let Some(w) = wizard {
-                let place = |id: &str| {
-                    w.parameters()
-                        .iter()
-                        .position(|p| p.id == id)
-                        .unwrap_or(usize::MAX)
-                };
-                values.sort_by_key(|v| place(&v.id));
-                fold_modes(w, &code.parameters, &mut values);
-            }
-            let summary = summary(wizard.map(|w| w.summary()).unwrap_or_default(), &values);
+            let Description { values, summary } = match wizard {
+                Some(w) => crate::wizards::describe(w, &code.parameters).unwrap_or_else(|e| {
+                    log::warn!("{e}");
+                    plain(wizard, &code.parameters)
+                }),
+                None => plain(None, &code.parameters),
+            };
             Module {
                 index,
                 on: s.on,
@@ -705,6 +604,24 @@ mod tests {
     /// A FIFO whose width and depth are module parameters: their modes
     /// are folded into the numbers' text, "WIDTH (8 bits)" for an optional
     /// one and "DEPTH" for a required one, and left out of the values.
+    /// A module whose Wizard the catalog doesn't have, or fails to describe
+    /// it, still has its values, as the code has them.
+    #[test]
+    fn values_without_the_wizard() {
+        let text = add("", &block("pll", 48)).text;
+        let listed = edit(&text, Operation::List, None, None, None, None).unwrap();
+        let m = &listed.modules[0];
+        assert!(
+            m.values
+                .iter()
+                .any(|v| v.label == "module_name" && v.text == "pll"),
+            "{:?}",
+            m.values
+        );
+        assert!(m.summary.contains("48"), "{}", m.summary);
+        assert!(!m.summary.contains("module_name"), "{}", m.summary);
+    }
+
     #[test]
     fn modes_fold_into_their_numbers() {
         let wizards = crate::wizards::load(&crate::catalog::test_copy_folder()).unwrap();

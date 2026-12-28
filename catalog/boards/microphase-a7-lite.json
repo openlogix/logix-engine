@@ -60,7 +60,8 @@
       "tx": "V2",
       "rx": "U2",
       "io_standard": "LVCMOS33",
-      "source": {"kind": "schematic", "ref": "MicroPhase A7-LITE_R11.pdf"}
+      "source": {"kind": "schematic", "ref": "MicroPhase A7-LITE_R11.pdf"},
+      "user_notes": "The board's own USB serial chip, a CH340, apart from the chip that programs the board: computers may list a serial port for each, and this is the CH340's."
     }
   }
 }

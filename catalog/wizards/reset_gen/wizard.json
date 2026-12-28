@@ -3,7 +3,7 @@
   "name": "Reset Generator Wizard",
   "description": "A reset, 1 for a number of clock cycles when the FPGA starts, from a register in step with the clock.",
   "group": "clocks",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],

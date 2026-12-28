@@ -146,6 +146,48 @@
       }
     },
     {
+      "name": "iCE40, 50 MHz: exact frequencies nearby",
+      "board": "icesugar-1-5",
+      "parameters": {"output_mhz": 50},
+      "expect": {"better_values": {"output_mhz": [48, 49.5, 50.25, 51]}}
+    },
+    {
+      "name": "iCE40, 48 MHz is exact: nothing to suggest",
+      "board": "icesugar-1-5",
+      "parameters": {"output_mhz": 48},
+      "expect": {"better_values": {}}
+    },
+    {
+      "name": "iCE40, 25.175 MHz: no 25.125, which isn't a round number",
+      "board": "icesugar-1-5",
+      "parameters": {"output_mhz": 25.175},
+      "expect": {"better_values": {"output_mhz": [24, 24.75, 25.5, 27]}}
+    },
+    {
+      "name": "iCE40, 16 MHz: nothing below the PLL's range",
+      "board": "icesugar-1-5",
+      "parameters": {"output_mhz": 16},
+      "expect": {"better_values": {"output_mhz": [16.5]}}
+    },
+    {
+      "name": "ECP5, 25.175 MHz: 30 MHz is too far",
+      "board": "icesugar-pro",
+      "parameters": {"output_mhz": 25.175},
+      "expect": {"better_values": {"output_mhz": [25]}}
+    },
+    {
+      "name": "GW1NR-9C, 50 MHz: exact frequencies nearby",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {"output_mhz": 50},
+      "expect": {"better_values": {"output_mhz": [48, 49.5, 51]}}
+    },
+    {
+      "name": "Artix-7, 148.5 MHz: exact frequencies nearby",
+      "board": "arty-a7-35t",
+      "parameters": {"output_mhz": 148.5},
+      "expect": {"better_values": {"output_mhz": [145, 147.5, 150]}}
+    },
+    {
       "name": "iCE40, an output out of the PLL's range: an error that names the frequency wanted",
       "board": "icesugar-1-5",
       "parameters": {"output_mhz": 300},

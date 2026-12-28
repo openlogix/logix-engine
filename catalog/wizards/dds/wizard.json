@@ -3,7 +3,7 @@
   "name": "DDS Sine Wizard",
   "description": "Makes a sine of the frequency you choose, one sample a clock cycle, by direct digital synthesis.",
   "group": "math",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],

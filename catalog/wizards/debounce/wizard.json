@@ -3,7 +3,7 @@
   "name": "Button Debounce Wizard",
   "description": "Turns buttons' bouncing pins into a clean pressed state, pulses when a button is pressed or released, or both.",
   "group": "io",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 4,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],

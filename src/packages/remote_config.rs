@@ -34,7 +34,7 @@ pub const CONFIG_REPO: &str = "openlogix/logix-engine";
 /// logix-engine/<NNN>/` it reads. Raise it only when a new engine can't share
 /// the current folder (a package added or dropped, a file's format changed,
 /// or a package release older engines can't use).
-pub const CONFIG_VERSION: &str = "003";
+pub const CONFIG_VERSION: &str = "004";
 /// The product folder in `remote-config/`.
 const PRODUCT: &str = "logix-engine";
 /// Each version folder's channel lists: which channel each release is on.
@@ -938,7 +938,7 @@ mod tests {
         assert!(files > 0, "no config file in {}", folder.display());
         assert_eq!(
             default_url(),
-            "https://raw.githubusercontent.com/openlogix/logix-engine/main/remote-config/logix-engine/003/"
+            "https://raw.githubusercontent.com/openlogix/logix-engine/main/remote-config/logix-engine/004/"
         );
     }
 

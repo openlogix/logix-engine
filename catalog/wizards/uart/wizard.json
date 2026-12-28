@@ -3,7 +3,7 @@
   "name": "UART Wizard",
   "description": "Sends and receives bytes over a serial line, such as the board's USB serial port, at the baud rate you choose.",
   "group": "communication",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 4,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],

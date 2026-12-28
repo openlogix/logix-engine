@@ -3,7 +3,7 @@
   "name": "PWM Wizard",
   "description": "Pulse-width modulation, such as to dim LEDs or drive a motor: channels that are on for a set share of each period, each with its own duty.",
   "group": "io",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 5,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],

@@ -3,7 +3,7 @@
   "name": "WS2812 LED Wizard",
   "description": "Sends colors to a chain of WS2812 LEDs (NeoPixels) over one data pin, again and again, asking for each LED's color by its index.",
   "group": "io",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],

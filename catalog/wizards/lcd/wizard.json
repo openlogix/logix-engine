@@ -3,7 +3,7 @@
   "name": "Character LCD Wizard",
   "description": "Shows text on a character LCD with an HD44780 controller, such as a 16x2 or 20x4 module, through 4 data pins, asking for each character by its position.",
   "group": "io",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],

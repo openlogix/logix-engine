@@ -37,7 +37,9 @@
       "type": "uart",
       "tx": "9",
       "rx": "6",
-      "source": {"kind": "maker", "ref": "github.com/WiFiBoy/OK-iCE40Pro okice40pro.pcf"}
+      "usb_interface": 1,
+      "source": {"kind": "schematic", "ref": "github.com/WiFiBoy/OK-iCE40Pro okice40-pro-v1.3.pdf"},
+      "user_notes": "The FTDI chip's second channel, USB interface 1, over the micro-USB cable: computers list two serial ports for the board, and this is the one for interface 1 (interface 0 programs the board)."
     },
     "key_a": {
       "type": "buttons",

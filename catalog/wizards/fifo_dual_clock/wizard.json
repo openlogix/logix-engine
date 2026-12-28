@@ -3,7 +3,7 @@
   "name": "FIFO Dual-Clock Wizard",
   "description": "A FIFO between two clock domains: words written on one clock come out on the other, in order.",
   "group": "memory",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 1,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],

@@ -3,7 +3,7 @@
   "name": "Counter Wizard",
   "description": "Counts up, down, or up then down, through a chosen number of values, with optional enable and load.",
   "group": "math",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 4,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],

@@ -3,7 +3,7 @@
   "name": "SPI Flash Wizard",
   "description": "Reads, programs and erases the board's SPI flash, the memory the FPGA loads its design from, in the space the design leaves free.",
   "group": "memory",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 3,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],

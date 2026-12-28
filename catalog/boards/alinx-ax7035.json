@@ -39,7 +39,8 @@
       "tx": "G16",
       "rx": "G15",
       "io_standard": "LVCMOS33",
-      "source": {"kind": "maker", "ref": "Alinx AX7035 user manual"}
+      "source": {"kind": "maker", "ref": "Alinx AX7035 user manual"},
+      "user_notes": "The board's own USB serial chip, a CP2102GM, on its own mini USB connector."
     },
     "flash": {
       "type": "spi_flash",

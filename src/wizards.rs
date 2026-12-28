@@ -26,9 +26,10 @@ use crate::board::ResolvedBoard;
 use crate::errors::ToolError;
 use crate::resources::Resource;
 
-/// The newest Wizard script API this engine runs. A Wizard written for a
-/// newer one is left out (an older engine, a newer catalog).
-pub const API: u32 = 1;
+/// The Wizard script API this engine runs: what a script defines, METHODS.
+/// A Wizard written for another one is left out. The API changes only with
+/// the engine's config version, so an engine's catalogs always have its API.
+pub const API: u32 = 2;
 
 /// A script's time limit, for each call. Wizards are small: a script that
 /// runs this long is stuck.
@@ -82,10 +83,9 @@ pub struct Parameter {
     /// code's marks.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub shown_when: BTreeMap<String, Vec<String>>,
-    /// A number's mode: this choice (fixed, optional or required) says
-    /// whether the number it names, the next parameter, is built into the
-    /// module or is a module parameter (named as the number's ID in capitals)
-    /// with it as its default, or with no default. Hosts may show it in the
+    /// A number's mode: this choice says how the module takes the number it
+    /// names, the next parameter, such as built in or as a module parameter;
+    /// its choices' labels and help say which. Hosts may show it in the
     /// number's row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode_for: Option<String>,
@@ -209,26 +209,6 @@ impl Parameter {
         self.families.is_empty() || self.families.iter().any(|f| f == family)
     }
 
-    /// Its unit for these values: its unit_when's first that holds, or its
-    /// unit.
-    pub fn unit_for(&self, values: &Map<String, Value>) -> Option<&str> {
-        let same = |a: &Value, b: &Value| match (a.as_f64(), b.as_f64()) {
-            (Some(x), Some(y)) => x == y,
-            _ => a == b,
-        };
-        self.unit_when
-            .iter()
-            .find(|u| {
-                u.when.iter().all(|(id, allowed)| {
-                    values
-                        .get(id)
-                        .is_some_and(|v| allowed.iter().any(|a| same(a, v)))
-                })
-            })
-            .map(|u| u.unit.as_str())
-            .or(self.unit.as_deref())
-    }
-
     /// True when its shown_when holds for the values chosen so far.
     pub fn shown(&self, values: &Map<String, Value>) -> bool {
         self.shown_when.iter().all(|(id, allowed)| {
@@ -287,10 +267,6 @@ struct Definition {
     file: Option<String>,
     #[serde(default)]
     parameters: Vec<Parameter>,
-    /// How a module's values read in one line: parts with {id} for a
-    /// parameter's value (edit_wizards_file's summary).
-    #[serde(default)]
-    summary: Vec<String>,
     /// Hints for AI agents using the Wizard, given unchanged.
     #[serde(default)]
     ai_hints: Vec<String>,
@@ -303,9 +279,22 @@ fn first_version() -> u32 {
 /// What a Wizard runs: its script, or the fixed module it gives.
 #[derive(Debug, Clone)]
 enum Source {
-    Script { name: String, code: String },
-    File { name: String, text: String },
+    /// The scripts to run, in order, each its name and code: the catalog's
+    /// base.js, then the Wizard's own.
+    Script(Vec<(String, String)>),
+    File {
+        name: String,
+        text: String,
+    },
 }
+
+/// The file every Wizard's script extends, in the catalog's wizards/. The
+/// engine only runs it first: what it calls is `wizard`'s METHODS.
+const BASE: &str = "base.js";
+
+/// The methods the engine calls on the object `wizard` a script defines
+/// (Logix Catalog's docs/wizards.md, The script API).
+const METHODS: [&str; 5] = ["available", "defaults", "run", "upgrade", "describe"];
 
 /// One Wizard, read from the catalog.
 #[derive(Debug, Clone)]
@@ -313,6 +302,8 @@ pub struct Wizard {
     /// Its ID, its folder's name, such as pll.
     pub id: String,
     def: Definition,
+    /// Its wizard.json's text, which describe() gets whole.
+    json: String,
     source: Source,
 }
 
@@ -338,15 +329,11 @@ impl Wizard {
     pub fn ai_hints(&self) -> &[String] {
         &self.def.ai_hints
     }
-    /// Its summary's parts, as wizard.json gives them (empty without one).
-    pub fn summary(&self) -> &[String] {
-        &self.def.summary
-    }
     /// The fixed module's file name, for a Wizard without a script.
     pub fn fixed_file(&self) -> Option<&str> {
         match &self.source {
             Source::File { name, .. } => Some(name),
-            Source::Script { .. } => None,
+            Source::Script(_) => None,
         }
     }
 }
@@ -381,7 +368,7 @@ impl Wizards {
 }
 
 /// The Wizards of the catalog in `catalog`, its `wizards/` folder. A
-/// catalog without one has none. A Wizard this engine can't use (a newer
+/// catalog without one has none. A Wizard this engine can't use (another
 /// script API, a group it doesn't list, a file it can't read) is left out
 /// and logged, so the others still work.
 pub fn load(catalog: &Path) -> Result<Wizards, ToolError> {
@@ -418,15 +405,24 @@ pub fn load(catalog: &Path) -> Result<Wizards, ToolError> {
         .filter_map(|e| e.file_name().to_str().map(String::from))
         .collect();
     ids.sort();
+    let base = folder.join(BASE);
+    let base = match base.is_file() {
+        true => Some((
+            format!("wizards/{BASE}"),
+            read(&base).map_err(ToolError::setup)?,
+        )),
+        false => None,
+    };
     let mut wizards = Vec::new();
     for id in ids {
         let dir = folder.join(&id);
         let loaded = (|| -> Result<Option<Wizard>, String> {
-            let def: Definition = serde_json::from_str(&read(&dir.join("wizard.json"))?)
-                .map_err(|e| format!("wizard.json: {e}"))?;
-            if def.api > API {
+            let json = read(&dir.join("wizard.json"))?;
+            let def: Definition =
+                serde_json::from_str(&json).map_err(|e| format!("wizard.json: {e}"))?;
+            if def.api != API {
                 log::info!(
-                    "wizards/{id}: left out: it needs Wizard API {}, this engine has {API}",
+                    "wizards/{id}: left out: it is for Wizard API {}, this engine has {API}",
                     def.api
                 );
                 return Ok(None);
@@ -435,10 +431,12 @@ pub fn load(catalog: &Path) -> Result<Wizards, ToolError> {
                 return Err(format!("unknown group {:?}", def.group));
             }
             let source = match (&def.script, &def.file) {
-                (Some(s), None) => Source::Script {
-                    name: format!("wizards/{id}/{s}"),
-                    code: read(&dir.join(s))?,
-                },
+                (Some(s), None) => Source::Script(
+                    base.iter()
+                        .cloned()
+                        .chain([(format!("wizards/{id}/{s}"), read(&dir.join(s))?)])
+                        .collect(),
+                ),
                 (None, Some(f)) if def.parameters.is_empty() => Source::File {
                     name: f.clone(),
                     text: read(&dir.join(f))?,
@@ -449,6 +447,7 @@ pub fn load(catalog: &Path) -> Result<Wizards, ToolError> {
             Ok(Some(Wizard {
                 id: id.clone(),
                 def,
+                json,
                 source,
             }))
         })();
@@ -673,7 +672,7 @@ pub fn offer(wizard: &Wizard, context: &Value, board: &ResolvedBoard) -> Offer {
             parameters,
         };
     }
-    let Source::Script { name, code } = &wizard.source else {
+    let Source::Script(scripts) = &wizard.source else {
         return Offer {
             reason: None,
             parameters,
@@ -681,8 +680,7 @@ pub fn offer(wizard: &Wizard, context: &Value, board: &ResolvedBoard) -> Offer {
     };
     let ctx = context.to_string();
     let answers = run_script(
-        name,
-        code,
+        scripts,
         &[("available", vec![ctx.clone()]), ("defaults", vec![ctx])],
     );
     let reason = match &answers {
@@ -812,7 +810,7 @@ pub fn run(
     if let Some(reason) = offer.reason {
         return Err(ToolError::request(reason));
     }
-    let (name, code) = match &wizard.source {
+    let scripts = match &wizard.source {
         Source::File { name, text } => {
             return Ok(Output {
                 text: crate::wizard_code::wrap(wizard, &Map::new(), text),
@@ -825,7 +823,7 @@ pub fn run(
                 module_text: text.trim_end_matches(['\n', '\r']).to_string(),
             });
         }
-        Source::Script { name, code } => (name, code),
+        Source::Script(scripts) => scripts,
     };
     let mut parameters = Map::new();
     for p in &offer.parameters {
@@ -838,8 +836,7 @@ pub fn run(
         parameters.insert(p.id.clone(), v.clone());
     }
     let answers = run_script(
-        name,
-        code,
+        scripts,
         &[(
             "run",
             vec![
@@ -868,9 +865,8 @@ pub fn run(
 
 /// The values for the Wizard's current version from code made with
 /// `version` of its parameters (find_wizard_code's version and
-/// parameters): what its script's optional upgrade(parameters, version,
-/// context) gives, or the values as they are without one; then only those
-/// whose parameter the Wizard still has, so run() takes defaults for the
+/// parameters): what its upgrade(parameters, version, context) gives, then
+/// only those whose parameter the Wizard still has, so run() takes defaults for the
 /// rest. An error says why the code can't be made again, such as code made
 /// by a newer version of the Wizard than this catalog has.
 pub fn upgrade(
@@ -889,13 +885,12 @@ pub fn upgrade(
         ));
     }
     if version < current
-        && let Source::Script { name, code } = &wizard.source
+        && let Source::Script(scripts) = &wizard.source
     {
         let answers = run_script(
-            name,
-            code,
+            scripts,
             &[(
-                "?upgrade",
+                "upgrade",
                 vec![
                     Value::Object(saved.clone()).to_string(),
                     version.to_string(),
@@ -924,6 +919,41 @@ pub fn upgrade(
         .into_iter()
         .filter(|(id, _)| wizard.def.parameters.iter().any(|p| &p.id == id))
         .collect())
+}
+
+/// A module's values for people and its one-line summary, from the values
+/// its code was made with (find_wizard_code's parameters), as the Wizard
+/// words them: which value to show, and how, is the Wizard's to say.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Description {
+    pub values: Vec<crate::wizards_file::ModuleValue>,
+    pub summary: String,
+}
+
+/// What the Wizard's describe(parameters, definition) gives. A fixed
+/// module has no values.
+pub fn describe(wizard: &Wizard, values: &Map<String, Value>) -> Result<Description, String> {
+    let Source::Script(scripts) = &wizard.source else {
+        return Ok(Description {
+            values: Vec::new(),
+            summary: String::new(),
+        });
+    };
+    let args = vec![
+        Value::Object(values.clone()).to_string(),
+        wizard.json.clone(),
+    ];
+    let answer = run_script(scripts, &[("describe", args)])
+        .map_err(|e| format!("The {} failed: {e}", wizard.def.name))?
+        .into_iter()
+        .next()
+        .unwrap_or(Value::Null);
+    serde_json::from_value(answer).map_err(|e| {
+        format!(
+            "The {}'s describe() gave an answer the engine can't read: {e}",
+            wizard.def.name
+        )
+    })
 }
 
 /// Whether a value fits a parameter.
@@ -980,12 +1010,17 @@ fn check_value(p: &Parameter, v: &Value) -> Result<(), String> {
     }
 }
 
-/// Runs a Wizard's script in a fresh sandbox and calls its functions in
-/// turn, each with its arguments as JSON texts, returning each answer.
+/// Runs a Wizard's scripts, each a name and its code, in a fresh sandbox and
+/// calls methods of the object `wizard` they define in turn, each with its
+/// arguments as JSON texts, returning each answer. An object without one of
+/// METHODS is an error, whatever is called.
 /// The sandbox has no files, network, time or random numbers, a memory
 /// limit and a time limit for each call. It's dropped afterwards, so a
 /// script stopped at its time limit leaves nothing behind.
-fn run_script(name: &str, code: &str, calls: &[(&str, Vec<String>)]) -> Result<Vec<Value>, String> {
+fn run_script(
+    scripts: &[(String, String)],
+    calls: &[(&str, Vec<String>)],
+) -> Result<Vec<Value>, String> {
     let rt = Runtime::new().map_err(|e| e.to_string())?;
     rt.set_memory_limit(MEMORY_LIMIT);
     rt.set_max_stack_size(512 << 10);
@@ -1017,10 +1052,21 @@ fn run_script(name: &str, code: &str, calls: &[(&str, Vec<String>)]) -> Result<V
             stopped(message)
         };
         ctx.eval::<(), _>(SANDBOX).map_err(fail)?;
-        let mut options = rquickjs::context::EvalOptions::default();
-        options.global = true;
-        options.strict = false;
-        ctx.eval_with_options::<(), _>(code, options).map_err(fail)?;
+        for (name, code) in scripts {
+            let mut options = rquickjs::context::EvalOptions::default();
+            options.global = true;
+            options.strict = false;
+            ctx.eval_with_options::<(), _>(code.as_str(), options)
+                .map_err(|e| format!("{name}: {}", fail(e)))?;
+        }
+        let name = scripts.last().map_or("the script", |(name, _)| name);
+        let check = format!(
+            "(function () {{ if (typeof wizard !== 'object' || !wizard) \
+             throw new Error('{name} defines no wizard'); \
+             {METHODS:?}.forEach(function (m) {{ if (typeof wizard[m] !== 'function') \
+             throw new Error('{name}: wizard has no ' + m + '()'); }}); }})()"
+        );
+        ctx.eval::<(), _>(check).map_err(fail)?;
         let mut answers = Vec::new();
         for (function, args) in calls {
             *deadline.lock().unwrap() = Instant::now() + TIME_LIMIT;
@@ -1029,15 +1075,8 @@ fn run_script(name: &str, code: &str, calls: &[(&str, Vec<String>)]) -> Result<V
                 globals.set(format!("__arg{i}"), a.as_str()).map_err(fail)?;
             }
             let list: Vec<String> = (0..args.len()).map(|i| format!("JSON.parse(__arg{i})")).collect();
-            // A function named with a leading ? is optional: its answer
-            // is null when the script has none.
-            let (function, missing) = match function.strip_prefix('?') {
-                Some(f) => (f, "return 'null';".to_string()),
-                None => (*function, format!("throw new Error('{name} has no {function}()');")),
-            };
             let call = format!(
-                "(function () {{ if (typeof {function} !== 'function') {missing} \
-                 var r = {function}({}); return r === undefined ? 'null' : JSON.stringify(r); }})()",
+                "(function () {{ var r = wizard.{function}({}); return r === undefined ? 'null' : JSON.stringify(r); }})()",
                 list.join(", ")
             );
             let text: String = ctx.eval(call).map_err(fail)?;
@@ -1060,14 +1099,21 @@ pub(crate) mod tests {
         (all, b, c)
     }
 
-    /// A Wizard with a script, for upgrade().
-    fn scripted(code: &str) -> Wizard {
+    /// A script whose wizard has these methods, and plain ones for the rest.
+    fn scripts(methods: &str) -> Vec<(String, String)> {
+        let code = format!(
+            "var wizard = Object.assign({{ available() {{ return null; }}, \
+             defaults() {{ return {{}}; }}, run() {{}}, upgrade(p) {{ return p; }}, \
+             describe() {{ return {{ values: [], summary: '' }}; }} }}, {{ {methods} }});"
+        );
+        vec![("test.js".into(), code)]
+    }
+
+    /// A Wizard with a script of these methods.
+    fn scripted(methods: &str) -> Wizard {
         let (all, _, _) = icesugar_setup();
         let mut w = all.get("heartbeat").unwrap().clone();
-        w.source = Source::Script {
-            name: "test.js".into(),
-            code: code.into(),
-        };
+        w.source = Source::Script(scripts(methods));
         w
     }
 
@@ -1096,23 +1142,22 @@ pub(crate) mod tests {
         let saved: Map<String, Value> =
             serde_json::from_value(serde_json::json!({"clock_mhz": 25, "gone": 1})).unwrap();
         let ctx = serde_json::json!({});
-        let w = scripted("function run() {}");
+        let w = scripted("");
         let current = w.version();
-        // No upgrade(): the values as they are, without parameters it lost.
+        // A plain upgrade(): the values as they are, without parameters it lost.
         let v = upgrade(&w, &ctx, &saved, current - 1).unwrap();
         assert_eq!(v.get("clock_mhz"), Some(&serde_json::json!(25)));
         assert!(!v.contains_key("gone"));
         // upgrade() gets the values and their version.
-        let w = scripted(
-            "function upgrade(p, v, c) { return { clock_mhz: p.clock_mhz * 2 + v, gone: 3 }; }",
-        );
+        let w =
+            scripted("upgrade(p, v, c) { return { clock_mhz: p.clock_mhz * 2 + v, gone: 3 }; }");
         let v = upgrade(&w, &ctx, &saved, 1).unwrap();
         assert_eq!(v.get("clock_mhz"), Some(&serde_json::json!(51)));
         assert!(!v.contains_key("gone"));
         // Not called for the current version.
         let v = upgrade(&w, &ctx, &saved, current).unwrap();
         assert_eq!(v.get("clock_mhz"), Some(&serde_json::json!(25)));
-        let w = scripted("function upgrade() { return { error: 'too old' }; }");
+        let w = scripted("upgrade() { return { error: 'too old' }; }");
         assert_eq!(upgrade(&w, &ctx, &saved, 1).unwrap_err(), "too old");
         let e = upgrade(&w, &ctx, &saved, current + 1).unwrap_err();
         assert!(e.contains("newer"), "{e}");
@@ -1122,11 +1167,7 @@ pub(crate) mod tests {
     fn better_values_pass_through() {
         let (_, board, ctx) = icesugar_setup();
         let made = |more: &str| {
-            let w = scripted(&format!(
-                "function available() {{ return null; }}
-                 function defaults() {{ return {{}}; }}
-                 function run() {{ return {{ text: 'x\\n'{more} }}; }}"
-            ));
+            let w = scripted(&format!("run() {{ return {{ text: 'x\\n'{more} }}; }}"));
             run(&w, &ctx, &board, &BTreeMap::new()).unwrap()
         };
         let out = made(
@@ -1145,14 +1186,14 @@ pub(crate) mod tests {
         assert!(none.get("better_values").is_none());
     }
 
-    fn script(code: &str, calls: &[(&str, Vec<String>)]) -> Result<Vec<Value>, String> {
-        run_script("test.js", code, calls)
+    fn script(methods: &str, calls: &[(&str, Vec<String>)]) -> Result<Vec<Value>, String> {
+        run_script(&scripts(methods), calls)
     }
 
     #[test]
     fn calls_functions_with_json() {
         let out = script(
-            "function run(p, c) { return { text: p.a + c.b + '\\n' }; }",
+            "run(p, c) { return { text: p.a + c.b + '\\n' }; }",
             &[("run", vec!["{\"a\":1}".into(), "{\"b\":2}".into()])],
         )
         .unwrap();
@@ -1161,34 +1202,29 @@ pub(crate) mod tests {
 
     #[test]
     fn no_time_or_random_numbers() {
-        let e = script("function run() { return Date.now(); }", &[("run", vec![])]).unwrap_err();
+        let e = script("run() { return Date.now(); }", &[("run", vec![])]).unwrap_err();
         assert!(e.contains("Date"), "{e}");
-        let e = script(
-            "function run() { return Math.random(); }",
-            &[("run", vec![])],
-        )
-        .unwrap_err();
+        let e = script("run() { return Math.random(); }", &[("run", vec![])]).unwrap_err();
         assert!(e.contains("random"), "{e}");
     }
 
     #[test]
     fn stops_a_stuck_script() {
         let t = Instant::now();
-        let e = script("function run() { for (;;) {} }", &[("run", vec![])]).unwrap_err();
+        let e = script("run() { for (;;) {} }", &[("run", vec![])]).unwrap_err();
         assert_eq!(e, "it ran too long");
         assert!(t.elapsed() < TIME_LIMIT * 3);
     }
 
     #[test]
     fn reports_errors_and_missing_functions() {
-        let e = script(
-            "function run() { throw new Error('bad'); }",
-            &[("run", vec![])],
-        )
-        .unwrap_err();
+        let e = script("run() { throw new Error('bad'); }", &[("run", vec![])]).unwrap_err();
         assert!(e.starts_with("bad"), "{e}");
-        let e = script("var x = 1;", &[("available", vec!["{}".into()])]).unwrap_err();
-        assert!(e.contains("has no available()"), "{e}");
+        let e = script("defaults: 1", &[("run", vec![])]).unwrap_err();
+        assert!(e.contains("test.js: wizard has no defaults()"), "{e}");
+        let none = [("test.js".to_string(), "var x = 1;".to_string())];
+        let e = run_script(&none, &[("run", vec![])]).unwrap_err();
+        assert!(e.contains("test.js defines no wizard"), "{e}");
     }
 
     #[test]
@@ -1510,7 +1546,7 @@ pub(crate) mod tests {
         let all = load(&folder).unwrap();
         let mut count = 0;
         for w in &all.wizards {
-            let Source::Script { name, code } = &w.source else {
+            let Source::Script(scripts) = &w.source else {
                 continue;
             };
             let tests: Value = serde_json::from_str(
@@ -1543,8 +1579,7 @@ pub(crate) mod tests {
                 assert!(errors.is_empty(), "{what}: {errors:?}");
                 let c = ctx.to_string();
                 let [why, defaults] = &run_script(
-                    name,
-                    code,
+                    scripts,
                     &[
                         ("available", vec![c.clone()]),
                         ("defaults", vec![c.clone()]),
@@ -1597,11 +1632,15 @@ pub(crate) mod tests {
                 }
                 let params = shown;
                 let out = &run_script(
-                    name,
-                    code,
-                    &[("run", vec![Value::Object(params).to_string(), c])],
+                    scripts,
+                    &[("run", vec![Value::Object(params.clone()).to_string(), c])],
                 )
                 .unwrap_or_else(|e| panic!("{what}: {e}"))[0];
+                let about = describe(w, &params).unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert!(!about.values.is_empty(), "{what}");
+                if let Some(s) = expect["summary"].as_str() {
+                    assert_eq!(about.summary, s, "{what}");
+                }
                 if let Some(e) = expect["error"].as_str() {
                     assert!(
                         out["error"].as_str().is_some_and(|x| x.contains(e)),

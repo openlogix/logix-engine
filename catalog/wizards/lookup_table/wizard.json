@@ -3,7 +3,7 @@
   "name": "Lookup Table Wizard",
   "description": "Makes a table that gives a function of its input, such as gamma correction for an LED's brightness or a sine, worked out when the code is made.",
   "group": "math",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 1,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],

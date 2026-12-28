@@ -16,6 +16,9 @@
     "name": "Communication",
     "description": "Talk to other chips and computers: UART, SPI, I2C and more."
   },
-  "math": {"name": "Math", "description": "Counters, multipliers and other arithmetic."},
+  "math": {
+    "name": "Math",
+    "description": "Counters, multipliers, random numbers and other arithmetic."
+  },
   "debug": {"name": "Debug", "description": "Help with seeing what a design does on the board."}
 }

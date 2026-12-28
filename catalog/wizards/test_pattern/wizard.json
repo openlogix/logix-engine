@@ -3,7 +3,7 @@
   "name": "Test Pattern Wizard",
   "description": "Makes a pattern of values, pseudo-random or counting, and checks that the values it gets follow it.",
   "group": "debug",
-  "api": 1,
+  "api": 2,
   "context": 1,
   "version": 2,
   "families": ["ice40", "ecp5", "gw1n", "gw2a", "gw5a", "artix7", "spartan7", "zynq7000"],
@@ -70,6 +70,7 @@
     "Send pattern through what's tested; feed what comes out to check_data with check_valid.",
     "The checker follows the values it gets, so it needs no start signal or common start.",
     "A generator and a checker made with the same bits and pattern work together.",
+    "For random numbers in a design, such as a game, use the Random Number Wizard.",
     "Add text to the Wizards file (edit_wizards_file); paste instantiation where it's used."
   ]
 }
