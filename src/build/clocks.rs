@@ -25,6 +25,11 @@ use crate::debug::clocks::Clocks;
 /// The safety margin of a clock whose target gives none, in percent.
 pub const DEFAULT_MARGIN: f64 = 20.0;
 
+/// The attribute a design gives a net that clocks registers but has no speed
+/// to reach, such as a ring that oscillates by itself: it isn't one of the
+/// design's clocks. In Verilog: `(* logix_untimed_clock *) wire ring;`.
+const UNTIMED: &str = "logix_untimed_clock";
+
 type Bit = i64;
 
 /// A clock's target, in the build request.
@@ -157,6 +162,22 @@ fn named_bits(module: &Value) -> Vec<(Bit, bool, Name)> {
         }
     }
     out
+}
+
+/// The clock roots of the nets marked UNTIMED. Yosys writes an attribute with
+/// no value as a 1 in binary digits, and `= 0` as digits that are all 0.
+fn untimed(module: &Value, clocks: &Clocks) -> BTreeSet<Bit> {
+    let marked = |n: &Value| match &n["attributes"][UNTIMED] {
+        Value::String(s) => s.contains('1'),
+        Value::Number(v) => v.as_f64() != Some(0.0),
+        _ => false,
+    };
+    let nets = module["netnames"].as_object().into_iter().flatten();
+    nets.filter(|(_, n)| marked(n))
+        .flat_map(|(_, n)| bits(&n["bits"]))
+        .flatten()
+        .map(|b| clocks.root(b))
+        .collect()
 }
 
 /// The names of the design's nets, by bit.
@@ -427,7 +448,7 @@ fn clock_pin(kind: &str) -> Option<&'static str> {
     }
 }
 
-/// The design's clocks, from yosys's netlist (`hardware.json`), the names in
+/// The design's clocks, but for those it marks UNTIMED, from yosys's netlist (`hardware.json`), the names in
 /// the design before synthesis (`names.json`; may be null) and the speeds
 /// nextpnr reports by net.
 pub fn design_clocks(
@@ -440,11 +461,15 @@ pub fn design_clocks(
     let module = &netlist["modules"][top];
     let clocks = Clocks::new(module, top);
     let names = Names::new(module, &source["modules"][top], &clocks);
+    let untimed = untimed(module, &clocks);
     let mut reported: Vec<ClockInfo> = Vec::new();
     let mut roots: BTreeMap<Bit, usize> = BTreeMap::new();
     for (net, mhz) in timing {
         let bit = names.find(net);
         let root = bit.map(|b| clocks.root(b));
+        if root.is_some_and(|r| untimed.contains(&r)) {
+            continue;
+        }
         // The nets before and after a buffer are one clock: its slowest.
         if let Some(r) = root
             && let Some(&i) = roots.get(&r)
@@ -474,7 +499,7 @@ pub fn design_clocks(
         .flatten()
         .filter_map(|(_, c)| net_at(c, clock_pin(c["type"].as_str()?)?))
         .map(|b| clocks.root(b))
-        .filter(|r| !roots.contains_key(r))
+        .filter(|r| !roots.contains_key(r) && !untimed.contains(r))
         .collect();
     DesignClocks {
         reported,
@@ -654,5 +679,47 @@ mod tests {
         );
         assert_eq!(bare.reported[0].name, "cpu.clk");
         assert_eq!(bare.reported[0].origin, None);
+    }
+
+    #[test]
+    fn a_clock_marked_untimed_isnt_one_of_the_designs() {
+        // clk clocks a register, and a ring of two nets two others, one of
+        // which is too small for nextpnr to give a speed.
+        let netlist = |mark: Value| {
+            json!({"modules": {"main": {
+                "ports": {"clk": {"direction": "input", "bits": [2]}},
+                "netnames": {
+                    "clk": {"bits": [2], "hide_name": 0, "attributes": {}},
+                    "u.ring": {"bits": [4, 5], "hide_name": 0, "attributes": mark}},
+                "cells": {
+                    "r0": cell("SB_DFF", json!({}), json!({"C": [2], "D": [6], "Q": [6]})),
+                    "r1": cell("SB_DFF", json!({}), json!({"C": [4], "D": [7], "Q": [7]})),
+                    "r2": cell("SB_DFF", json!({}), json!({"C": [5], "D": [8], "Q": [8]}))
+                }
+            }}})
+        };
+        let timing = BTreeMap::from([
+            ("clk$SB_IO_IN_$glb_clk".to_string(), 60.0),
+            ("u.ring[0]".to_string(), 114.0),
+        ]);
+        let names = |mark: Value| {
+            let c = design_clocks(
+                Toolchain::Ice40,
+                &netlist(mark),
+                &Value::Null,
+                "main",
+                &timing,
+            );
+            let reported: Vec<String> = c.reported.into_iter().map(|c| c.name).collect();
+            (reported.join(" "), c.others.join(" "))
+        };
+        let all = ("clk u.ring[0]".to_string(), "u.ring[1]".to_string());
+        assert_eq!(names(json!({})), all);
+        let one = "00000000000000000000000000000001";
+        assert_eq!(
+            names(json!({"logix_untimed_clock": one})),
+            ("clk".to_string(), String::new())
+        );
+        assert_eq!(names(json!({"logix_untimed_clock": "0"})), all);
     }
 }
