@@ -212,6 +212,29 @@ pub async fn run_with_programmers(
     scan: impl FnOnce() -> Result<Vec<Device>, ToolError>,
     programmers: Option<&std::path::Path>,
 ) -> Result<ProgramBoardOutput, ToolError> {
+    let mut note = None;
+    let result = program(state, input, call, scan, programmers, &mut note).await;
+    // The board's note for users, such as holding a button, only when the
+    // upload failed (the user's decision, 2026-12-27): on every upload it
+    // reads like a problem. Not for a bad request or a cancelled one.
+    if let (Some(note), Err(e)) = (note, &result)
+        && matches!(e.category, Category::Setup | Category::Tool)
+    {
+        call.output.message(&format!("Note: {note}"));
+    }
+    result
+}
+
+/// run_with_programmers' work. `note` gets the variant's user_notes, for
+/// when it fails (not for a custom command, which may do anything).
+async fn program(
+    state: &EngineState,
+    input: ProgramBoardInput,
+    call: &Call,
+    scan: impl FnOnce() -> Result<Vec<Device>, ToolError>,
+    programmers: Option<&std::path::Path>,
+    note: &mut Option<String>,
+) -> Result<ProgramBoardOutput, ToolError> {
     let (folder, record) = read_build(&input.build_folder)?;
     let bitstream = folder.join(&record.result.bitstream);
     if !bitstream.is_file() {
@@ -242,14 +265,12 @@ pub async fn run_with_programmers(
     };
 
     // Say how the board will be programmed (not for a custom command, which
-    // may do anything), and any note for users, such as holding a button.
+    // may do anything).
     if custom.is_none() {
         if let Some(plan) = program::plan(&board.description, variant) {
             call.output.message(&plan);
         }
-        if let Some(notes) = &variant.user_notes {
-            call.output.message(&format!("Note: {notes}"));
-        }
+        note.clone_from(&variant.user_notes);
     }
     phases.start("Finding device");
     let mut connected = scan()?;

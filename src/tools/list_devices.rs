@@ -485,11 +485,13 @@ pub fn run_with_drivers(
     }
     rank(&mut out, meant);
     let bootloader = |v: &Variant| v.selector.connection == "bootloader";
-    seen.bootloader = match (&build_variant, meant.and_then(|id| known.get(id))) {
-        (Some(v), _) => bootloader(v),
-        (None, Some(b)) => b.variants.iter().any(bootloader),
-        (None, None) => false,
+    let through_bootloader = match (&build_variant, meant.and_then(|id| known.get(id))) {
+        (Some(v), _) => Some(v).filter(|v| bootloader(v)),
+        (None, Some(b)) => b.variants.iter().find(|v| bootloader(v)),
+        (None, None) => None,
     };
+    seen.bootloader = through_bootloader.is_some();
+    seen.bootloader_note = through_bootloader.and_then(|v| v.user_notes.clone());
     out.status = match (&build_usb, meant) {
         (Some(_), _) => Some(board_status(&out, None, meant, &seen, &name)),
         (None, Some(board)) => Some(board_status(&out, Some(board), meant, &seen, &name)),
@@ -508,6 +510,9 @@ struct Seen {
     /// which many leave when they start their design: the computer then
     /// doesn't find the board, though it's plugged in.
     bootloader: bool,
+    /// Then, the user_notes of the variant that is, such as holding a
+    /// button while plugging the board in.
+    bootloader_note: Option<String>,
 }
 
 /// A device's group in the one-list order: 0 when it may be `board`, 1
@@ -645,6 +650,7 @@ fn status_for(
             seen.bootloader
                 .then(|| BOOTLOADER_HINT.to_string())
                 .into_iter()
+                .chain(seen.bootloader_note.as_ref().map(|n| format!("Note: {n}")))
                 .chain(connection_hints(seen))
                 .collect(),
             Some(crate::errors::Action {
@@ -1420,7 +1426,12 @@ mod tests {
         // Programmed through its own bootloader: gone while its design runs.
         let s = status("soan-papdi-mini", vec![]);
         assert_eq!(s.hints[0], BOOTLOADER_HINT);
-        assert_eq!(s.hints[1], "No USB devices are connected.");
+        assert!(
+            s.hints[1].starts_with("Note: ") && s.hints[1].contains("hold its button"),
+            "{}",
+            s.hints[1]
+        );
+        assert_eq!(s.hints[2], "No USB devices are connected.");
 
         // Found but can't be opened: its fix, and its action.
         let mut locked = alhambra();

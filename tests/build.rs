@@ -2228,6 +2228,7 @@ async fn program_board_refuses_a_board_with_another_fpga() {
         renamed["variants"][1]["selector"],
         json!({"connection": "usb", "memory": "ram"})
     );
+    let noted = renamed.clone();
     upload(mine.clone(), Some(json!({"my-arty": renamed})))
         .await
         .unwrap();
@@ -2236,6 +2237,46 @@ async fn program_board_refuses_a_board_with_another_fpga() {
         runs.lines().last().unwrap().contains("--skip-reset"),
         "{runs}"
     );
+    // Its note is said only when the upload fails, last: not on a good
+    // upload, nor for a bad request.
+    #[derive(Default)]
+    struct Said(std::sync::Mutex<Vec<String>>);
+    impl logix_engine::progress::OutputSink for Said {
+        fn line(&self, _: &logix_engine::progress::ToolLine) {}
+        fn message(&self, text: &str) {
+            self.0.lock().unwrap().push(text.to_string());
+        }
+    }
+    let noted = boards_file(&boards_dir, "noted", &json!({"my-arty": noted}));
+    for (fpga, device, fails, says_note) in [
+        (a35, arty.id.as_str(), false, false),
+        (a100.as_str(), arty.id.as_str(), true, true),
+        (a35, "not an ID", true, false),
+    ] {
+        std::fs::write(&detect, fpga).unwrap();
+        let said = Arc::new(Said::default());
+        let mut c = Call::new(Arc::new(NoProgress), CancellationToken::new());
+        c.output = said.clone();
+        let args = json!({"device": device, "custom_boards_folder": noted});
+        let devices = vec![arty.clone()];
+        let result = program_board::run_with_programmers(
+            &state,
+            program_input(&mine, args),
+            &c,
+            move || Ok(devices),
+            Some(&bin),
+        )
+        .await;
+        assert_eq!(result.is_err(), fails, "{device}: {result:?}");
+        let said = said.0.lock().unwrap();
+        let notes = said.iter().filter(|m| m.starts_with("Note: ")).count();
+        assert_eq!(notes, usize::from(says_note), "{device}: {said:?}");
+        if says_note {
+            assert_eq!(said.last().unwrap(), "Note: A new note.");
+        }
+    }
+    std::fs::write(&detect, a35).unwrap();
+    let _ = std::fs::remove_file(&log);
     // The list left out, or the board's FPGA changed since the build:
     // refused, nothing run.
     for custom in [None, {
