@@ -8561,7 +8561,7 @@
               "type": "number"
             },
             "known_mhz": {
-              "description": "The speed the engine knows the clock has, in MHz: a board clock's\n(from the board's data and the constraint file), what the FPGA's\nPLLs and dividers make of one, or an oscillator's. Omitted when it\ncan't tell, such as for a clock made by a counter.",
+              "description": "The speed the engine knows the clock has, in MHz: a board clock's\n(from the board's data and the constraint file), what the FPGA's\nPLLs and dividers make of one, or the fastest an oscillator in the\nFPGA may run at, its frequency being approximate. Omitted when it\ncan't tell, such as for a clock made by a counter.",
               "type": [
                 "number",
                 "null"
