@@ -1,0 +1,53 @@
+{
+  "cases": [
+    {
+      "name": "default-115200-from-12-mhz",
+      "defines": {"CLOCK_HZ": "12000000", "BAUD": "115200", "HAS_TX": "1", "HAS_RX": "1"}
+    },
+    {
+      "name": "fastest-8-cycles-per-bit",
+      "parameters": {"clock_mhz": 12, "baud": 1500000},
+      "defines": {"CLOCK_HZ": "12000000", "BAUD": "1500000", "HAS_TX": "1", "HAS_RX": "1"}
+    },
+    {
+      "name": "both-fifos-of-4",
+      "parameters": {"baud": 1000000, "tx_fifo": "depth4", "rx_fifo": "depth4"},
+      "defines": {"CLOCK_HZ": "12000000", "BAUD": "1000000", "HAS_TX": "1", "HAS_RX": "1", "TX_FIFO": "4", "RX_FIFO": "4"}
+    },
+    {
+      "name": "fifos-of-two-sizes",
+      "parameters": {"tx_fifo": "depth16", "rx_fifo": "depth64"},
+      "defines": {"CLOCK_HZ": "12000000", "BAUD": "115200", "HAS_TX": "1", "HAS_RX": "1", "TX_FIFO": "16", "RX_FIFO": "64"}
+    },
+    {
+      "name": "both-fifos-of-512",
+      "parameters": {"baud": 1000000, "tx_fifo": "depth512", "rx_fifo": "depth512"},
+      "defines": {"CLOCK_HZ": "12000000", "BAUD": "1000000", "HAS_TX": "1", "HAS_RX": "1", "TX_FIFO": "512", "RX_FIFO": "512"}
+    },
+    {
+      "name": "tx-only-required-baud-set-to-921600",
+      "parameters": {"parts": "tx", "clock_mhz": 25, "baud_mode": "required"},
+      "defines": {"CLOCK_HZ": "25000000", "BAUD": "921600", "HAS_TX": "1", "SET_BAUD": "1"}
+    },
+    {
+      "name": "tx-only-with-a-fifo",
+      "parameters": {"parts": "tx", "tx_fifo": "depth16"},
+      "defines": {"CLOCK_HZ": "12000000", "BAUD": "115200", "HAS_TX": "1", "TX_FIFO": "16"}
+    },
+    {
+      "name": "rx-only-optional-clock-set-to-27-mhz",
+      "parameters": {"parts": "rx", "clock_mode": "optional", "clock_mhz": 12},
+      "defines": {"CLOCK_HZ": "27000000", "BAUD": "115200", "HAS_RX": "1", "SET_CLOCK": "1"}
+    },
+    {
+      "name": "rx-only-with-a-fifo-optional-baud-left",
+      "parameters": {"parts": "rx", "rx_fifo": "depth16", "baud_mode": "optional", "baud": 460800},
+      "defines": {"CLOCK_HZ": "12000000", "BAUD": "460800", "HAS_RX": "1", "RX_FIFO": "16"}
+    },
+    {
+      "name": "required-parameters-with-fifos",
+      "parameters": {"clock_mode": "required", "baud_mode": "required", "tx_fifo": "depth16", "rx_fifo": "depth16"},
+      "defines": {"CLOCK_HZ": "25000000", "BAUD": "921600", "HAS_TX": "1", "HAS_RX": "1", "TX_FIFO": "16", "RX_FIFO": "16", "SET_CLOCK": "1", "SET_BAUD": "1"}
+    }
+  ]
+}

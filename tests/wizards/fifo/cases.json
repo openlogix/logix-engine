@@ -1,0 +1,38 @@
+{
+  "cases": [
+    {
+      "name": "default-8x16",
+      "defines": {"WIDTH": "8", "DEPTH": "16"}
+    },
+    {
+      "name": "smallest-1x2",
+      "parameters": {"width": 1, "depth": 2},
+      "defines": {"WIDTH": "1", "DEPTH": "2"}
+    },
+    {
+      "name": "large-32x1024",
+      "parameters": {"width": 32, "depth": 1024},
+      "defines": {"WIDTH": "32", "DEPTH": "1024"}
+    },
+    {
+      "name": "optional-parameters-left-at-8x16",
+      "parameters": {"width_mode": "optional", "depth_mode": "optional", "width": 8, "depth": 16},
+      "defines": {"WIDTH": "8", "DEPTH": "16"}
+    },
+    {
+      "name": "optional-parameters-set-to-32x2",
+      "parameters": {"width_mode": "optional", "depth_mode": "optional", "width": 8, "depth": 16},
+      "defines": {"WIDTH": "32", "DEPTH": "2", "SET_WIDTH": "1", "SET_DEPTH": "1"}
+    },
+    {
+      "name": "required-parameters-set-to-8x1024",
+      "parameters": {"width_mode": "required", "depth_mode": "required"},
+      "defines": {"WIDTH": "8", "DEPTH": "1024", "SET_WIDTH": "1", "SET_DEPTH": "1"}
+    },
+    {
+      "name": "required-depth-only-set-to-1x4",
+      "parameters": {"width": 1, "depth_mode": "required"},
+      "defines": {"WIDTH": "1", "DEPTH": "4", "SET_DEPTH": "1"}
+    }
+  ]
+}
