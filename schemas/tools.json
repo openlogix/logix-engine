@@ -4842,7 +4842,7 @@
               }
             },
             "mode_for": {
-              "description": "A number's mode: this choice (fixed, optional or required) says\nwhether the number it names, the next parameter, is built into the\nmodule or is a module parameter (named as the number's ID in capitals)\nwith it as its default, or with no default. Hosts may show it in the\nnumber's row.",
+              "description": "A number's mode: this choice (hard_coded, optional, required or, in\nsome Wizards, port) says whether the number it names, the next\nparameter, is built into the module, is a module parameter (named as\nthe number's ID in capitals) with it as its default or with no\ndefault, or is an input port of the module (named as the number's\nID). Hosts may show it in the number's row.",
               "type": [
                 "string",
                 "null"

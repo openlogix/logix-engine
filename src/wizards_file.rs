@@ -330,8 +330,8 @@ fn summary(parts: &[String], values: &[ModuleValue]) -> String {
 
 /// Folds each number's mode (a parameter with mode_for) into the number's
 /// text, leaving the mode out: a module parameter shows its name, WIDTH,
-/// with its default, "WIDTH (8 bits)", or alone when required (its number
-/// isn't in the marks then).
+/// with its default, "WIDTH (8 bits)", or alone when required, and an input
+/// port shows as "port" (the marks have no number for those two).
 fn fold_modes(
     w: &crate::wizards::Wizard,
     given: &serde_json::Map<String, Value>,
@@ -346,7 +346,7 @@ fn fold_modes(
                     v.text = format!("{name} ({})", v.text);
                 }
             }
-            Some("required") => {
+            Some(kind @ ("required" | "port")) => {
                 values.retain(|v| v.id != number);
                 let label = w
                     .parameters()
@@ -362,7 +362,11 @@ fn fold_modes(
                     ModuleValue {
                         id: number.clone(),
                         label,
-                        text: name,
+                        text: if kind == "port" {
+                            kind.to_string()
+                        } else {
+                            name
+                        },
                     },
                 );
             }
@@ -704,7 +708,8 @@ mod tests {
 
     /// A FIFO whose width and depth are module parameters: their modes
     /// are folded into the numbers' text, "WIDTH (8 bits)" for an optional
-    /// one and "DEPTH" for a required one, and left out of the values.
+    /// one, "DEPTH" for a required one and "port" for an input port, and
+    /// left out of the values.
     #[test]
     fn modes_fold_into_their_numbers() {
         let wizards = crate::wizards::load(&crate::catalog::test_copy_folder()).unwrap();
@@ -744,6 +749,20 @@ mod tests {
             "{values:?}"
         );
         assert_eq!(summary, "DEPTH of WIDTH (8 bits)");
+        // A number that's an input port, which only some Wizards offer (such
+        // as the Random Number Wizard's seed): the block's mode says so.
+        let port = text(["optional", "required"])
+            .replace(r#""depth_mode": "required""#, r#""depth_mode": "port""#);
+        let (values, summary) = listed(&port);
+        assert!(
+            !values.iter().any(|(id, _)| id.ends_with("_mode")),
+            "{values:?}"
+        );
+        assert!(
+            values.contains(&("depth".into(), "port".into())),
+            "{values:?}"
+        );
+        assert_eq!(summary, "port of WIDTH (8 bits)");
         let (values, summary) = listed(&text(["hard_coded", "hard_coded"]));
         assert!(
             !values.iter().any(|(id, _)| id.ends_with("_mode")),

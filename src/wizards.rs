@@ -82,11 +82,12 @@ pub struct Parameter {
     /// code's marks.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub shown_when: BTreeMap<String, Vec<String>>,
-    /// A number's mode: this choice (fixed, optional or required) says
-    /// whether the number it names, the next parameter, is built into the
-    /// module or is a module parameter (named as the number's ID in capitals)
-    /// with it as its default, or with no default. Hosts may show it in the
-    /// number's row.
+    /// A number's mode: this choice (hard_coded, optional, required or, in
+    /// some Wizards, port) says whether the number it names, the next
+    /// parameter, is built into the module, is a module parameter (named as
+    /// the number's ID in capitals) with it as its default or with no
+    /// default, or is an input port of the module (named as the number's
+    /// ID). Hosts may show it in the number's row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode_for: Option<String>,
     /// A number's unit by other values, such as a count in bytes when
