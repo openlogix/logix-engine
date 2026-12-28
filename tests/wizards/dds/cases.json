@@ -1,0 +1,43 @@
+{
+  "cases": [
+    {
+      "name": "default-1-khz-from-12-mhz",
+      "defines": {"CLOCK_HZ": "12.0e6", "FREQUENCY_HZ": "1.0e3", "BITS": "8", "TABLE_BITS": "8", "PHASE_BITS": "32"}
+    },
+    {
+      "name": "largest-signed",
+      "parameters": {"frequency": 440.5, "clock_mhz": 25, "bits": 16, "table": "t10", "phase_bits": 48, "output": "signed"},
+      "defines": {"CLOCK_HZ": "25.0e6", "FREQUENCY_HZ": "440.5", "BITS": "16", "TABLE_BITS": "10", "PHASE_BITS": "48", "SIGNED": "1"}
+    },
+    {
+      "name": "smallest-unsigned",
+      "parameters": {"frequency": 50000, "bits": 2, "table": "t4", "phase_bits": 8},
+      "defines": {"CLOCK_HZ": "12.0e6", "FREQUENCY_HZ": "50.0e3", "BITS": "2", "TABLE_BITS": "4", "PHASE_BITS": "8"}
+    },
+    {
+      "name": "13-samples-a-period-signed",
+      "parameters": {"frequency": 900000, "bits": 12, "table": "t9", "phase_bits": 24, "output": "signed"},
+      "defines": {"CLOCK_HZ": "12.0e6", "FREQUENCY_HZ": "900.0e3", "BITS": "12", "TABLE_BITS": "9", "PHASE_BITS": "24", "SIGNED": "1"}
+    },
+    {
+      "name": "step-input-signed",
+      "parameters": {"frequency_mode": "port", "bits": 12, "table": "t10", "phase_bits": 24, "output": "signed"},
+      "defines": {"BITS": "12", "TABLE_BITS": "10", "PHASE_BITS": "24", "SIGNED": "1", "STEP_INPUT": "1"}
+    },
+    {
+      "name": "step-input-unsigned-48-bit-phase",
+      "parameters": {"frequency_mode": "port", "bits": 10, "table": "t6", "phase_bits": 48},
+      "defines": {"BITS": "10", "TABLE_BITS": "6", "PHASE_BITS": "48", "STEP_INPUT": "1"}
+    },
+    {
+      "name": "optional-parameters-left",
+      "parameters": {"frequency_mode": "optional", "frequency": 32768, "clock_mhz_mode": "optional", "clock_mhz": 27, "table": "t7"},
+      "defines": {"CLOCK_HZ": "27.0e6", "FREQUENCY_HZ": "32768.0", "BITS": "8", "TABLE_BITS": "7", "PHASE_BITS": "32"}
+    },
+    {
+      "name": "required-parameters-set",
+      "parameters": {"frequency_mode": "required", "clock_mhz_mode": "required", "bits": 4, "table": "t5", "phase_bits": 20},
+      "defines": {"CLOCK_HZ": "50.0e6", "FREQUENCY_HZ": "70035.0", "BITS": "4", "TABLE_BITS": "5", "PHASE_BITS": "20", "SET_PARAMETERS": "1"}
+    }
+  ]
+}

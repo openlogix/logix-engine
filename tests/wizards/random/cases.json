@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "name": "default-8-bits-seed-1",
+      "parameters": {"module_name": "random"},
+      "defines": {"BITS": "8", "SEED": "1"}
+    },
+    {
+      "name": "one-bit-seed-0",
+      "parameters": {"module_name": "random", "bits": 1, "seed": 0},
+      "defines": {"BITS": "1", "SEED": "0"}
+    },
+    {
+      "name": "32-bits-largest-seed",
+      "parameters": {"module_name": "random", "bits": 32, "seed": 65535},
+      "defines": {"BITS": "32", "SEED": "65535"}
+    },
+    {
+      "name": "optional-parameters-left",
+      "parameters": {"module_name": "random", "bits_mode": "optional", "bits": 16, "seed_mode": "optional", "seed": 1234},
+      "defines": {"BITS": "16", "SEED": "1234"}
+    },
+    {
+      "name": "required-parameters-set",
+      "parameters": {"module_name": "random", "bits_mode": "required", "seed_mode": "required"},
+      "defines": {"BITS": "13", "SEED": "40000", "SET_PARAMETERS": "1"}
+    },
+    {
+      "name": "seed-input-32-bits",
+      "parameters": {"module_name": "random", "bits": 32, "seed_mode": "port"},
+      "defines": {"BITS": "32", "SEED": "1", "SEED_INPUT": "1"}
+    },
+    {
+      "name": "seed-input-10-bits",
+      "parameters": {"module_name": "random", "bits": 10, "seed_mode": "port"},
+      "defines": {"BITS": "10", "SEED": "0", "SEED_INPUT": "1"}
+    },
+    {
+      "name": "random-seed-32-bits",
+      "parameters": {"module_name": "random", "bits": 32, "seed_mode": "random"},
+      "defines": {"BITS": "32", "SEED_NOISE": "1"}
+    },
+    {
+      "name": "random-seed-16-bits",
+      "parameters": {"module_name": "random", "bits": 16, "seed_mode": "random"},
+      "defines": {"BITS": "16", "SEED_NOISE": "1"}
+    }
+  ]
+}

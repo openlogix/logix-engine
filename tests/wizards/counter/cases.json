@@ -1,0 +1,78 @@
+{
+  "cases": [
+    {
+      "name": "default-up-256",
+      "defines": {"MODULUS": "256"}
+    },
+    {
+      "name": "up-10-with-enable-and-load",
+      "parameters": {"modulus": 10, "enable": true, "load": true},
+      "defines": {"MODULUS": "10", "HAS_ENABLE": "1", "HAS_LOAD": "1"}
+    },
+    {
+      "name": "down-10",
+      "parameters": {"modulus": 10, "direction": "down"},
+      "defines": {"MODULUS": "10", "DOWN": "1"}
+    },
+    {
+      "name": "smallest-up-or-down",
+      "parameters": {"modulus": 2, "direction": "up_down", "enable": true, "load": true},
+      "defines": {"MODULUS": "2", "UP_DOWN": "1", "HAS_ENABLE": "1", "HAS_LOAD": "1"}
+    },
+    {
+      "name": "largest-up-or-down",
+      "parameters": {"modulus": 4294967296, "direction": "up_down", "enable": true, "load": true},
+      "defines": {"MODULUS": "64'd4294967296", "UP_DOWN": "1", "HAS_ENABLE": "1", "HAS_LOAD": "1"}
+    },
+    {
+      "name": "bounce-3-to-11",
+      "parameters": {"modulus": 12, "direction": "bounce", "lowest": 3, "enable": true, "load": true},
+      "defines": {"MODULUS": "12", "BOUNCE": "1", "LOWEST": "3", "HAS_ENABLE": "1", "HAS_LOAD": "1"}
+    },
+    {
+      "name": "smallest-bounce",
+      "parameters": {"modulus": 2, "direction": "bounce"},
+      "defines": {"MODULUS": "2", "BOUNCE": "1", "LOWEST": "0"}
+    },
+    {
+      "name": "modulus-input-up",
+      "parameters": {"modulus_mode": "port", "enable": true},
+      "defines": {"MODULUS_BITS": "8", "HAS_ENABLE": "1"}
+    },
+    {
+      "name": "modulus-input-up-or-down",
+      "parameters": {"modulus_mode": "port", "modulus_bits": 5, "direction": "up_down", "load": true},
+      "defines": {"MODULUS_BITS": "5", "UP_DOWN": "1", "HAS_LOAD": "1"}
+    },
+    {
+      "name": "modulus-input-down",
+      "parameters": {"modulus_mode": "port", "modulus_bits": 4, "direction": "down", "enable": true},
+      "defines": {"MODULUS_BITS": "4", "DOWN": "1", "HAS_ENABLE": "1"}
+    },
+    {
+      "name": "modulus-input-bounce",
+      "parameters": {"modulus_mode": "port", "modulus_bits": 5, "direction": "bounce", "lowest": 3, "enable": true, "load": true},
+      "defines": {"MODULUS_BITS": "5", "BOUNCE": "1", "LOWEST": "3", "HAS_ENABLE": "1", "HAS_LOAD": "1"}
+    },
+    {
+      "name": "optional-modulus-left",
+      "parameters": {"modulus_mode": "optional", "modulus": 100, "direction": "up_down", "enable": true},
+      "defines": {"MODULUS": "100", "UP_DOWN": "1", "HAS_ENABLE": "1"}
+    },
+    {
+      "name": "required-modulus-set-to-7",
+      "parameters": {"modulus_mode": "required", "load": true},
+      "defines": {"MODULUS": "7", "HAS_LOAD": "1", "SET_MODULUS": "1"}
+    },
+    {
+      "name": "required-modulus-down-from-16",
+      "parameters": {"modulus_mode": "required", "direction": "down", "enable": true},
+      "defines": {"MODULUS": "16", "DOWN": "1", "HAS_ENABLE": "1", "SET_MODULUS": "1"}
+    },
+    {
+      "name": "required-bounce-5-to-19",
+      "parameters": {"modulus_mode": "required", "direction": "bounce", "lowest_mode": "required", "enable": true, "load": true},
+      "defines": {"MODULUS": "20", "BOUNCE": "1", "LOWEST": "5", "HAS_ENABLE": "1", "HAS_LOAD": "1", "SET_MODULUS": "1", "SET_LOWEST": "1"}
+    }
+  ]
+}

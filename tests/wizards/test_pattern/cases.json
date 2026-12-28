@@ -1,0 +1,44 @@
+{
+  "cases": [
+    {
+      "name": "default-8-bit-lfsr-generator-and-checker",
+      "parameters": {"module_name": "test_pattern"},
+      "defines": {"BITS": "8", "TAPS": "8'hb8", "HAS_GENERATOR": "1", "HAS_CHECKER": "1"}
+    },
+    {
+      "name": "smallest-lfsr",
+      "parameters": {"module_name": "test_pattern", "bits": 2},
+      "defines": {"BITS": "2", "TAPS": "2'h3", "HAS_GENERATOR": "1", "HAS_CHECKER": "1"}
+    },
+    {
+      "name": "16-bit-lfsr-generator",
+      "parameters": {"module_name": "test_pattern", "bits": 16, "parts": "generator"},
+      "defines": {"BITS": "16", "TAPS": "16'hd008", "HAS_GENERATOR": "1"}
+    },
+    {
+      "name": "largest-lfsr",
+      "parameters": {"module_name": "test_pattern", "bits": 64},
+      "defines": {"BITS": "64", "TAPS": "64'hd800_0000_0000_0000", "HAS_GENERATOR": "1", "HAS_CHECKER": "1"}
+    },
+    {
+      "name": "16-bit-lfsr-checker-errors-to-the-limit",
+      "parameters": {"module_name": "test_pattern", "bits": 16, "parts": "checker"},
+      "defines": {"BITS": "16", "TAPS": "16'hd008", "HAS_CHECKER": "1", "TO_THE_LIMIT": "1"}
+    },
+    {
+      "name": "8-bit-count-generator-and-checker",
+      "parameters": {"module_name": "test_pattern", "pattern": "count"},
+      "defines": {"BITS": "8", "HAS_GENERATOR": "1", "HAS_CHECKER": "1"}
+    },
+    {
+      "name": "largest-count",
+      "parameters": {"module_name": "test_pattern", "bits": 64, "pattern": "count"},
+      "defines": {"BITS": "64", "HAS_GENERATOR": "1", "HAS_CHECKER": "1"}
+    },
+    {
+      "name": "2-bit-count-checker",
+      "parameters": {"module_name": "test_pattern", "bits": 2, "pattern": "count", "parts": "checker"},
+      "defines": {"BITS": "2", "HAS_CHECKER": "1"}
+    }
+  ]
+}

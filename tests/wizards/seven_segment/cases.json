@@ -1,0 +1,43 @@
+{
+  "cases": [
+    {
+      "name": "default-4-digits-active-low",
+      "defines": {"CLOCK_HZ": "12.0e6", "REFRESH_HZ": "250.0", "DIGITS": "4", "HAS_DOTS": "1", "SEGMENTS_LOW": "1", "DIGITS_LOW": "1"}
+    },
+    {
+      "name": "one-digit",
+      "parameters": {"digits": 1, "clock_mhz": 1, "segments_active": "high"},
+      "defines": {"CLOCK_HZ": "1.0e6", "REFRESH_HZ": "250.0", "DIGITS": "1", "HAS_DOTS": "1", "DIGITS_LOW": "1"}
+    },
+    {
+      "name": "one-digit-active-high-no-dots",
+      "parameters": {"digits": 1, "clock_mhz": 1, "digits_active": "high", "decimal_points": false},
+      "defines": {"CLOCK_HZ": "1.0e6", "REFRESH_HZ": "250.0", "DIGITS": "1", "SEGMENTS_LOW": "1"}
+    },
+    {
+      "name": "3-digits-active-high-no-dots",
+      "parameters": {"digits": 3, "clock_mhz": 1, "refresh_hz": 1000, "decimal_points": false, "segments_active": "high", "digits_active": "high"},
+      "defines": {"CLOCK_HZ": "1.0e6", "REFRESH_HZ": "1000.0", "DIGITS": "3"}
+    },
+    {
+      "name": "8-digits",
+      "parameters": {"digits": 8, "clock_mhz": 1, "refresh_hz": 700, "digits_active": "high"},
+      "defines": {"CLOCK_HZ": "1.0e6", "REFRESH_HZ": "700.0", "DIGITS": "8", "HAS_DOTS": "1", "SEGMENTS_LOW": "1"}
+    },
+    {
+      "name": "optional-parameters-left-5-digits",
+      "parameters": {"digits": 5, "clock_mhz_mode": "optional", "clock_mhz": 1, "refresh_hz_mode": "optional", "refresh_hz": 1500, "segments_active": "high"},
+      "defines": {"CLOCK_HZ": "1.0e6", "REFRESH_HZ": "1500.0", "DIGITS": "5", "HAS_DOTS": "1", "DIGITS_LOW": "1"}
+    },
+    {
+      "name": "required-parameters-set-6-digits",
+      "parameters": {"digits": 6, "clock_mhz_mode": "required", "refresh_hz_mode": "required"},
+      "defines": {"CLOCK_HZ": "50.0e6", "REFRESH_HZ": "60000.0", "DIGITS": "6", "HAS_DOTS": "1", "SEGMENTS_LOW": "1", "DIGITS_LOW": "1", "SET_PARAMETERS": "1"}
+    },
+    {
+      "name": "required-parameters-set-to-2-cycles-per-digit",
+      "parameters": {"digits": 2, "clock_mhz_mode": "required", "refresh_hz_mode": "required", "digits_active": "high"},
+      "defines": {"CLOCK_HZ": "1.0e6", "REFRESH_HZ": "250000.0", "DIGITS": "2", "HAS_DOTS": "1", "SEGMENTS_LOW": "1", "SET_PARAMETERS": "1"}
+    }
+  ]
+}

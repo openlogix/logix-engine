@@ -1,0 +1,44 @@
+{
+  "cases": [
+    {
+      "name": "1-ms-at-12-mhz-active-low",
+      "parameters": {"time_ms": 1, "inputs": 4, "active": "low"},
+      "defines": {"CYCLES": "12000", "INPUTS": "4", "ACTIVE_LOW": "1", "HAS_PRESSED": "1"}
+    },
+    {
+      "name": "one-button-every-output",
+      "parameters": {"clock_mhz": 1, "time_ms": 0.1, "inputs": 1, "active": "high", "on_press": true, "on_release": true},
+      "defines": {"CYCLES": "100", "INPUTS": "1", "HAS_PRESSED": "1", "HAS_ON_PRESS": "1", "HAS_ON_RELEASE": "1"}
+    },
+    {
+      "name": "one-button-on-press-only",
+      "parameters": {"clock_mhz": 1, "time_ms": 0.1, "inputs": 1, "active": "low", "pressed": false, "on_press": true},
+      "defines": {"CYCLES": "100", "INPUTS": "1", "ACTIVE_LOW": "1", "HAS_ON_PRESS": "1"}
+    },
+    {
+      "name": "3-buttons-on-release-only-128-cycles",
+      "parameters": {"clock_mhz": 1.28, "time_ms": 0.1, "inputs": 3, "active": "high", "pressed": false, "on_release": true},
+      "defines": {"CYCLES": "128", "INPUTS": "3", "HAS_ON_RELEASE": "1"}
+    },
+    {
+      "name": "32-buttons",
+      "parameters": {"clock_mhz": 1.29, "time_ms": 0.1, "inputs": 32, "active": "high", "on_press": true, "on_release": true},
+      "defines": {"CYCLES": "129", "INPUTS": "32", "HAS_PRESSED": "1", "HAS_ON_PRESS": "1", "HAS_ON_RELEASE": "1"}
+    },
+    {
+      "name": "optional-parameters-left",
+      "parameters": {"clock_mhz_mode": "optional", "clock_mhz": 2, "time_ms_mode": "optional", "time_ms": 0.2, "inputs_mode": "optional", "inputs": 2, "active": "low", "on_press": true},
+      "defines": {"CYCLES": "400", "INPUTS": "2", "ACTIVE_LOW": "1", "HAS_PRESSED": "1", "HAS_ON_PRESS": "1"}
+    },
+    {
+      "name": "required-parameters-set-to-the-shortest-time",
+      "parameters": {"clock_mhz_mode": "required", "time_ms_mode": "required", "inputs_mode": "required", "active": "low", "on_press": true, "on_release": true},
+      "defines": {"CYCLES": "2", "INPUTS": "1", "ACTIVE_LOW": "1", "HAS_PRESSED": "1", "HAS_ON_PRESS": "1", "HAS_ON_RELEASE": "1", "SET_CLOCK_HZ": "1000000", "SET_TIME_US": "2"}
+    },
+    {
+      "name": "required-parameters-set-and-rounded",
+      "parameters": {"clock_mhz_mode": "required", "time_ms_mode": "required", "inputs_mode": "required", "active": "high"},
+      "defines": {"CYCLES": "115", "INPUTS": "5", "HAS_PRESSED": "1", "SET_CLOCK_HZ": "14318180", "SET_TIME_US": "8"}
+    }
+  ]
+}
