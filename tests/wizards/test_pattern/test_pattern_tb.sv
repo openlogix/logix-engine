@@ -102,13 +102,19 @@ module test_pattern_tb;
   reg want_mismatch = 1'b0;
   integer want_errors = 0;
   reg [`BITS-1:0] previous = 0;
+  // All 1s is never right for an LFSR, even as the first value.
+`ifdef TAPS
+  wire never = &check_data;
+`else
+  wire never = 1'b0;
+`endif
   always @(posedge clk) begin
     want_mismatch = 1'b0;
     if (reset) begin
       want_checking = 1'b0;
       want_errors   = 0;
     end else if (check_valid) begin
-      if (want_checking && check_data != follow(previous)) begin
+      if (never || (want_checking && check_data != follow(previous))) begin
         want_mismatch = 1'b1;
         if (want_errors < 65535) want_errors = want_errors + 1;
       end
@@ -171,7 +177,7 @@ module test_pattern_tb;
 `ifdef HAS_CHECKER
     doing = "good values";
     sent = {$urandom(seed), $urandom(seed)};
-    // An LFSR never leaves all 1s: it isn't a value of the pattern.
+    // All 1s isn't a value of an LFSR's pattern.
     if (&sent) sent = 0;
     send(1000, 0);
     expect_errors(0);
@@ -213,6 +219,26 @@ module test_pattern_tb;
     check_valid <= 1'b0;
     expect_errors(0);
 `endif
+`endif
+`ifdef HAS_CHECKER
+    // A dead line: every value counts, but the first one, unless it's never
+    // right.
+    for (i = 0; i < 2; i = i + 1) begin
+      doing = i == 0 ? "a line stuck at 0" : "a line stuck at 1";
+      check_valid <= 1'b0;
+      reset <= 1'b1;
+      @(posedge clk);
+      reset <= 1'b0;
+      check_valid <= 1'b1;
+      check_data <= {`BITS{i == 1}};
+      repeat (100) @(posedge clk);
+      check_valid <= 1'b0;
+`ifdef TAPS
+      expect_errors(i == 0 ? 99 : 100);
+`else
+      expect_errors(99);
+`endif
+    end
 `endif
     doing = "reset at random moments";
     for (i = 0; i < 30; i = i + 1) begin

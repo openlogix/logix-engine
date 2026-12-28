@@ -121,8 +121,9 @@ module counter_tb;
     if (down !== want_down)
       $error("%s: down is %b at %0d, expected %b", step, down, count, want_down);
 `else
-    // A cycle that resets or loads takes no step.
-    if (wrap !== want_wrap && !reset && !load)
+    // wrap ignores load and reset, as the Wizard says, so it's 1 at the last
+    // value even in a cycle that takes no step.
+    if (wrap !== want_wrap)
       $error("%s: wrap is %b at %0d, expected %b", step, wrap, count, want_wrap);
 `endif
   end
