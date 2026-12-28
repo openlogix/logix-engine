@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "name": "default-icesugar",
+      "defines": {"CLOCK_HZ": "12000000", "SCK_HZ": "6000000", "HAS_SCK": "1", "HAS_WP_HOLD": "1"}
+    },
+    {
+      "name": "slow-sck-64-kb-blocks",
+      "parameters": {"clock_mhz": 2, "sck_hz": 300000, "erase_size": "block_64k"},
+      "defines": {"CLOCK_HZ": "2000000", "SCK_HZ": "300000", "HAS_SCK": "1", "HAS_WP_HOLD": "1", "ERASE_64K": "1"}
+    },
+    {
+      "name": "optional-parameters-left",
+      "parameters": {"clock_mode": "optional", "sck_mode": "optional", "clock_mhz": 3, "sck_hz": 1000000},
+      "defines": {"CLOCK_HZ": "3000000", "SCK_HZ": "1000000", "HAS_SCK": "1", "HAS_WP_HOLD": "1"}
+    },
+    {
+      "name": "required-parameters-set-no-wp-or-hold-pins",
+      "board": "alhambra-ii",
+      "parameters": {"clock_mode": "required", "sck_mode": "required"},
+      "defines": {"CLOCK_HZ": "2000000", "SCK_HZ": "1000000", "HAS_SCK": "1", "SET_PARAMETERS": "1"}
+    },
+    {
+      "name": "ecp5-sck-through-usrmclk",
+      "board": "icesugar-pro",
+      "parameters": {"clock_mhz": 2, "sck_hz": 1000000},
+      "defines": {"CLOCK_HZ": "2000000", "SCK_HZ": "1000000", "HAS_WP_HOLD": "1"}
+    },
+    {
+      "name": "artix7-sck-through-startupe2",
+      "board": "arty-a7-35t",
+      "parameters": {"clock_mhz": 2, "sck_hz": 500000},
+      "defines": {"CLOCK_HZ": "2000000", "SCK_HZ": "500000", "HAS_WP_HOLD": "1"}
+    }
+  ]
+}

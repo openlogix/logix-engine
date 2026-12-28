@@ -1,0 +1,33 @@
+{
+  "cases": [
+    {
+      "name": "default-8-leds",
+      "defines": {"CLOCK_HZ": "12000000", "LEDS": "8"}
+    },
+    {
+      "name": "one-led-rgb-order-slow-clock",
+      "parameters": {"leds": 1, "order": "rgb", "clock_mhz": 4},
+      "defines": {"CLOCK_HZ": "4000000", "LEDS": "1", "RGB": "1"}
+    },
+    {
+      "name": "60-leds-from-27-mhz",
+      "parameters": {"leds": 60, "clock_mhz": 27},
+      "defines": {"CLOCK_HZ": "27000000", "LEDS": "60"}
+    },
+    {
+      "name": "optional-parameters-left",
+      "parameters": {"clock_mhz_mode": "optional", "leds_mode": "optional", "leds": 5},
+      "defines": {"CLOCK_HZ": "12000000", "LEDS": "5"}
+    },
+    {
+      "name": "required-parameters-set-to-3-leds",
+      "parameters": {"clock_mhz_mode": "required", "leds_mode": "required", "order": "rgb"},
+      "defines": {"CLOCK_HZ": "27000000", "LEDS": "3", "RGB": "1", "SET_PARAMETERS": "1"}
+    },
+    {
+      "name": "required-parameters-set-to-1-led",
+      "parameters": {"clock_mhz_mode": "required", "leds_mode": "required"},
+      "defines": {"CLOCK_HZ": "16000000", "LEDS": "1", "SET_PARAMETERS": "1"}
+    }
+  ]
+}

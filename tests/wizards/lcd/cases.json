@@ -1,0 +1,33 @@
+{
+  "cases": [
+    {
+      "name": "default-16x2-from-12-mhz",
+      "defines": {"CLOCK_HZ": "12000000", "COLUMNS": "16", "ROWS": "2"}
+    },
+    {
+      "name": "20x4-slowest-clock",
+      "parameters": {"size": "c20x4", "clock_mhz": 1},
+      "defines": {"CLOCK_HZ": "1000000", "COLUMNS": "20", "ROWS": "4"}
+    },
+    {
+      "name": "8x2",
+      "parameters": {"size": "c8x2", "clock_mhz": 2},
+      "defines": {"CLOCK_HZ": "2000000", "COLUMNS": "8", "ROWS": "2"}
+    },
+    {
+      "name": "20x2-clock-not-a-whole-mhz",
+      "parameters": {"size": "c20x2", "clock_mhz": 1.8432},
+      "defines": {"CLOCK_HZ": "1843200", "COLUMNS": "20", "ROWS": "2"}
+    },
+    {
+      "name": "40x2-optional-clock-left",
+      "parameters": {"size": "c40x2", "clock_mhz_mode": "optional", "clock_mhz": 2},
+      "defines": {"CLOCK_HZ": "2000000", "COLUMNS": "40", "ROWS": "2"}
+    },
+    {
+      "name": "16x4-required-clock-set",
+      "parameters": {"size": "c16x4", "clock_mhz_mode": "required"},
+      "defines": {"CLOCK_HZ": "3000000", "COLUMNS": "16", "ROWS": "4", "SET_CLOCK": "1"}
+    }
+  ]
+}

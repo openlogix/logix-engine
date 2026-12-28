@@ -1,0 +1,33 @@
+{
+  "cases": [
+    {
+      "name": "default-100-khz",
+      "defines": {"CLOCK_HZ": "12000000", "SCL_HZ": "100000"}
+    },
+    {
+      "name": "fastest-a-16th-of-the-clock",
+      "parameters": {"scl_hz": 750000},
+      "defines": {"CLOCK_HZ": "12000000", "SCL_HZ": "750000"}
+    },
+    {
+      "name": "400-khz-rounded-down",
+      "parameters": {"scl_hz": 400000, "clock_mhz": 27},
+      "defines": {"CLOCK_HZ": "27000000", "SCL_HZ": "400000"}
+    },
+    {
+      "name": "optional-parameters-left",
+      "parameters": {"clock_mode": "optional", "scl_mode": "optional", "scl_hz": 400000},
+      "defines": {"CLOCK_HZ": "12000000", "SCL_HZ": "400000"}
+    },
+    {
+      "name": "required-parameters-set",
+      "parameters": {"clock_mode": "required", "scl_mode": "required"},
+      "defines": {"CLOCK_HZ": "25000000", "SCL_HZ": "1000000", "SET_PARAMETERS": "1"}
+    },
+    {
+      "name": "required-parameters-scl-too-fast-for-the-clock",
+      "parameters": {"clock_mode": "required", "scl_mode": "required"},
+      "defines": {"CLOCK_HZ": "4000000", "SCL_HZ": "400000", "SET_PARAMETERS": "1"}
+    }
+  ]
+}

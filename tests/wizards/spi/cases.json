@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "name": "default-mode0-8-bits",
+      "defines": {"CLOCK_HZ": "12000000", "SCK_HZ": "1000000", "MODE": "0", "BITS": "8"}
+    },
+    {
+      "name": "mode1-fastest-sck",
+      "parameters": {"mode": "mode1", "sck_hz": 6000000},
+      "defines": {"CLOCK_HZ": "12000000", "SCK_HZ": "6000000", "MODE": "1", "BITS": "8"}
+    },
+    {
+      "name": "mode0-fastest-sck",
+      "parameters": {"sck_hz": 6000000},
+      "defines": {"CLOCK_HZ": "12000000", "SCK_HZ": "6000000", "MODE": "0", "BITS": "8"}
+    },
+    {
+      "name": "mode2-lsb-first-16-bits",
+      "parameters": {"mode": "mode2", "order": "lsb_first", "bits": 16},
+      "defines": {"CLOCK_HZ": "12000000", "SCK_HZ": "1000000", "MODE": "2", "BITS": "16", "LSB_FIRST": "1"}
+    },
+    {
+      "name": "mode3-64-bits-sck-rounded-down",
+      "parameters": {"mode": "mode3", "bits": 64, "clock_mhz": 27, "sck_hz": 5000000},
+      "defines": {"CLOCK_HZ": "27000000", "SCK_HZ": "5000000", "MODE": "3", "BITS": "64"}
+    },
+    {
+      "name": "2-bits-lsb-first-mode1",
+      "parameters": {"mode": "mode1", "order": "lsb_first", "bits": 2},
+      "defines": {"CLOCK_HZ": "12000000", "SCK_HZ": "1000000", "MODE": "1", "BITS": "2", "LSB_FIRST": "1"}
+    },
+    {
+      "name": "optional-parameters-left",
+      "parameters": {"clock_mode": "optional", "sck_mode": "optional", "bits_mode": "optional", "sck_hz": 2000000, "bits": 12},
+      "defines": {"CLOCK_HZ": "12000000", "SCK_HZ": "2000000", "MODE": "0", "BITS": "12"}
+    },
+    {
+      "name": "required-parameters-set",
+      "parameters": {"clock_mode": "required", "sck_mode": "required", "bits_mode": "required", "mode": "mode3", "order": "lsb_first"},
+      "defines": {"CLOCK_HZ": "25000000", "SCK_HZ": "3000000", "MODE": "3", "BITS": "24", "LSB_FIRST": "1", "SET_PARAMETERS": "1"}
+    },
+    {
+      "name": "required-parameters-fastest-sck-2-bits",
+      "parameters": {"clock_mode": "required", "sck_mode": "required", "bits_mode": "required"},
+      "defines": {"CLOCK_HZ": "50000000", "SCK_HZ": "25000000", "MODE": "0", "BITS": "2", "SET_PARAMETERS": "1"}
+    }
+  ]
+}
