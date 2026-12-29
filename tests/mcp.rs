@@ -362,7 +362,11 @@ async fn find_definition_works_with_syntax_errors() {
         "module main(input clk);\n  wire tick = clk;\n  sub s (.x(tick);\n  assign = ;\nendmodule\n",
     )
     .unwrap();
-    std::fs::write(src.join("sub.v"), "module sub(input x);\nendmodule\n").unwrap();
+    std::fs::write(
+        src.join("sub.v"),
+        "module sub(input x);  // Passes x on.\nendmodule\n",
+    )
+    .unwrap();
     let engine = tempfile::tempdir().unwrap();
     let client = start(&engine.path().join("engine"), &["--no-auto-download"]).await;
     let ask = |line: u32, column: u32| {
@@ -378,12 +382,16 @@ async fn find_definition_works_with_syntax_errors() {
         json!({
             "name": "tick", "kind": "signal", "module": "main",
             "file": "main.v", "line": 2, "column": 8,
+            "declaration": "wire tick = clk",
         })
     );
     let result = call(&client, "find_definition", ask(3, 3)).await;
     assert_eq!(
         result.structured_content.unwrap(),
-        json!({"name": "sub", "kind": "module", "file": "sub.v", "line": 1, "column": 8})
+        json!({
+            "name": "sub", "kind": "module", "file": "sub.v", "line": 1, "column": 8,
+            "declaration": "module sub(input x)", "comment": "Passes x on.",
+        })
     );
     let result = call(&client, "find_definition", ask(5, 11)).await;
     assert_eq!(result.is_error, Some(true));

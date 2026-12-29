@@ -744,7 +744,7 @@ Output:
 
 `find_definition` finds where a name of a design is declared: a signal, port, parameter, module, instance, function or named block. A host gives the project's Verilog files and the place of any use of the name, such as the editor's cursor. It writes no files and runs no FPGA tools.
 
-It reads names as `find_name_uses` does: a connection's port (`.clk(...)`) gives the port in its module, in its file, and a testbench's path (`dut.count`) the signal in the design. **Unfinished code is fine**, so it works while someone types: syntax errors don't matter, and neither does what stops a rename, such as a use in a macro. A port declared twice (`output led; reg led;`) gives the first.
+It reads names as `find_name_uses` does: a connection's port (`.clk(...)`) gives the port in its module, in its file, and a testbench's path (`dut.count`) the signal in the design. **Unfinished code is fine**, so it works while someone types: syntax errors don't matter, and neither does what stops a rename, such as a use in a macro. A port declared twice (`output led; reg led;`) gives the first. Its `declaration` and `comment` are what an editor shows when the mouse is over a name.
 
 **Table 86.** find_definition tool inputs
 
@@ -764,6 +764,8 @@ It reads names as `find_name_uses` does: a connection's port (`.clk(...)`) gives
 | `module` | string | The module it's in; omitted for a module's own name |
 | `file` | relative path | The file with the declaration |
 | `line`, `column` | integers | The name's first character in its declaration, both starting at 1 |
+| `declaration` | string | The declaration as the code has it, to show people, such as `localparam [4:0] LAST = LENGTH - 1`: on one line, without its comments and without the other names of a list (`wire a, b` gives `wire b` for `b`). A module's is its header, on its own lines; an instance's is its module and name, such as `uart sender` |
+| `comment` | string | The declaration's comment, without its marks: the one after it on its line, or else the comment lines right above it. Omitted when it has none |
 
 **Errors:** request errors only: a place with no name, a word of the Verilog language, a name the files don't declare (such as an FPGA primitive's), a name of a module defined more than once, a missing file or a file outside the source folder.
 

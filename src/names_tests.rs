@@ -621,6 +621,130 @@ endmodule
     );
 }
 
+/// Each name's declaration and comment, at its first use in the code.
+#[test]
+fn gives_declarations_and_comments() {
+    let code = r#"// Blinks.
+module main #(
+    parameter WIDTH = 8,  // How wide.
+    parameter int DEPTH = f(2, 3), LAST = DEPTH - 1
+) (
+    input clk, rst,
+    output reg [WIDTH-1:0] q  // The count.
+);
+  // Counts the quiet time.
+  // 26 bits.
+
+  localparam LENGTH = 30;
+  localparam [8*LENGTH-1:0] GREETING =
+      "\015;Hello, //you";
+  localparam [4:0] HELLO = 5'd2;   // Where it starts: "Hello".
+  // Counts the quiet time.
+  // 26 bits.
+  (* keep *) reg [25:0] quiet = 26'd0;
+  wire [3:0] a, b [0:1], c = {a, 2'b0};  /* no */
+  typedef enum logic [1:0] {IDLE, RUN = 2'd2} state_t;
+  state_t state = IDLE, next;
+  function automatic [3:0] f(input [3:0] x, y); f = x; endfunction
+  sub #(.N(4)) s (.clk(clk));
+  generate
+    for (genvar i = 0; i < 4; i = i + 1) begin : row
+      wire inner;
+    end
+  endgenerate
+endmodule
+module sub #(parameter N = 1) (input clk); endmodule
+"#;
+    let sources = sources(&[("main.sv", code)]);
+    let others = OtherFiles::default();
+    let names = Names::read(&sources, &others, None);
+    let of = |name: &str| {
+        let m = IDENTIFIER
+            .find_iter(code)
+            .filter(|m| m.as_str() == name)
+            .find_map(|m| {
+                let before = &code[..m.start()];
+                let line = before.matches('\n').count() as u32 + 1;
+                let column = before.rsplit('\n').next().unwrap().len() as u32 + 1;
+                names.definition("main.sv", line, column).ok()
+            })
+            .unwrap_or_else(|| panic!("{name} is declared"));
+        (
+            m.declaration.expect("a declaration"),
+            m.comment.unwrap_or_default(),
+        )
+    };
+    for (name, declaration, comment) in [
+        ("WIDTH", "parameter WIDTH = 8", "How wide."),
+        ("DEPTH", "parameter int DEPTH = f(2, 3)", ""),
+        ("LAST", "parameter int LAST = DEPTH - 1", ""),
+        ("clk", "input clk", ""),
+        ("rst", "input rst", ""),
+        ("q", "output reg [WIDTH-1:0] q", "The count."),
+        ("LENGTH", "localparam LENGTH = 30", ""),
+        (
+            "GREETING",
+            "localparam [8*LENGTH-1:0] GREETING = \"\\015;Hello, //you\"",
+            "",
+        ),
+        (
+            "HELLO",
+            "localparam [4:0] HELLO = 5'd2",
+            "Where it starts: \"Hello\".",
+        ),
+        (
+            "quiet",
+            "reg [25:0] quiet = 26'd0",
+            "Counts the quiet time.\n26 bits.",
+        ),
+        ("a", "wire [3:0] a", ""),
+        ("b", "wire [3:0] b [0:1]", ""),
+        ("c", "wire [3:0] c = {a, 2'b0}", ""),
+        ("IDLE", "IDLE", ""),
+        ("RUN", "RUN = 2'd2", ""),
+        (
+            "state_t",
+            "typedef enum logic [1:0] {IDLE, RUN = 2'd2} state_t",
+            "",
+        ),
+        ("state", "state_t state = IDLE", ""),
+        ("next", "state_t next", ""),
+        ("f", "function automatic [3:0] f(input [3:0] x, y)", ""),
+        ("y", "input [3:0] y", ""),
+        ("s", "sub s", ""),
+        ("i", "genvar i = 0", ""),
+        ("row", "begin : row", ""),
+        ("inner", "wire inner", ""),
+        (
+            "main",
+            "module main #(\n    parameter WIDTH = 8,\n    \
+             parameter int DEPTH = f(2, 3), LAST = DEPTH - 1\n) (\n    \
+             input clk, rst,\n    output reg [WIDTH-1:0] q\n)",
+            "Blinks.",
+        ),
+        ("sub", "module sub #(parameter N = 1) (input clk)", ""),
+    ] {
+        assert_eq!(of(name), (declaration.into(), comment.into()), "{name}");
+    }
+}
+
+/// Without its ;, a declaration ends where the next statement starts.
+#[test]
+fn gives_unfinished_declarations() {
+    let code = "module main;\n  localparam A = 3\n  wire b = (A\n  assign c = ;\nendmodule\n";
+    let sources = sources(&[("main.v", code)]);
+    let others = OtherFiles::default();
+    let names = Names::read(&sources, &others, None);
+    let of = |line, column| {
+        names
+            .definition("main.v", line, column)
+            .unwrap()
+            .declaration
+    };
+    assert_eq!(of(2, 14).as_deref(), Some("localparam A = 3"));
+    assert_eq!(of(3, 8).as_deref(), Some("wire b ="));
+}
+
 /// What stops a rename, or a build, doesn't stop this.
 #[test]
 fn finds_definitions_in_unfinished_code() {
