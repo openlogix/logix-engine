@@ -720,6 +720,12 @@ pub struct Output {
     /// How to use the file's module: lines to paste where it's needed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instantiation: Option<String>,
+    /// The values the instantiation gives the module's Verilog parameters,
+    /// such as {"DIVISOR": "1000"}: examples for those without a default.
+    /// The diagram tool's parameters takes them, to draw the module on its
+    /// own.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub instantiation_parameters: BTreeMap<String, String>,
     /// What the Wizard worked out, such as the frequency the PLL really
     /// makes, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -816,6 +822,7 @@ pub fn run(
                 text: crate::wizard_code::wrap(wizard, &Map::new(), text),
                 file: Some(name.clone()),
                 instantiation: None,
+                instantiation_parameters: BTreeMap::new(),
                 results: Vec::new(),
                 better_values: Vec::new(),
                 warnings: Vec::new(),
@@ -857,10 +864,63 @@ pub fn run(
         ))
     })?;
     Ok(Output {
+        instantiation_parameters: out
+            .instantiation
+            .as_deref()
+            .map(instantiation_parameters)
+            .unwrap_or_default(),
         text: crate::wizard_code::wrap(wizard, &parameters, &out.text),
         module_text: out.text.trim_end_matches(['\n', '\r']).to_string(),
         ..out
     })
+}
+
+/// The parameter values of an instantiation, `m #(.A(1), .B(2)) i (...)`,
+/// as written.
+fn instantiation_parameters(text: &str) -> BTreeMap<String, String> {
+    let code: String = text
+        .lines()
+        .map(|l| l.split("//").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut values = BTreeMap::new();
+    let Some((_, list)) = code
+        .split_once('#')
+        .and_then(|(_, after)| after.split_once('('))
+    else {
+        return values;
+    };
+    // Each .NAME(value), up to the parenthesis that ends the list.
+    let mut depth = 0;
+    let (mut name, mut value) = (String::new(), String::new());
+    for c in list.chars() {
+        match c {
+            ')' if depth == 0 => break,
+            ')' if depth == 1 => {
+                let name = std::mem::take(&mut name);
+                let name = name.trim_start_matches([',', ' ', '\n']).trim();
+                if let Some(name) = name.strip_prefix('.') {
+                    values.insert(name.trim().into(), value.trim().into());
+                }
+                value.clear();
+                depth = 0;
+            }
+            '(' if depth == 0 => depth = 1,
+            _ => {
+                match c {
+                    '(' => depth += 1,
+                    ')' => depth -= 1,
+                    _ => {}
+                }
+                if depth == 0 {
+                    name.push(c);
+                } else {
+                    value.push(c);
+                }
+            }
+        }
+    }
+    values
 }
 
 /// The values for the Wizard's current version from code made with
@@ -1535,6 +1595,26 @@ pub(crate) mod tests {
         );
     }
 
+    #[test]
+    fn reads_an_instantiations_parameters() {
+        let read = |t: &str| {
+            instantiation_parameters(t)
+                .into_iter()
+                .map(|(n, v)| format!("{n}={v}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(read("m i (.a(b));"), "");
+        assert_eq!(read("m #(.A(1), .B (8'hff)) i (.a(b));"), "A=1 B=8'hff");
+        assert_eq!(
+            read(
+                "// Set it (#1).\nm #(\n    .A(12),  // (a)\n    .W($clog2(12))\n) i (\n    .a(b)\n);"
+            ),
+            "A=12 W=$clog2(12)"
+        );
+        assert_eq!(read("m #(.A(1"), "");
+    }
+
     /// Each Wizard's tests.json, the catalog's own tests (its
     /// tools/test_wizards.mjs runs them in Node), run here in QuickJS, so
     /// the engine runs Wizards as the catalog tested them.
@@ -1545,6 +1625,9 @@ pub(crate) mod tests {
         let validator = context_validator();
         let all = load(&folder).unwrap();
         let mut count = 0;
+        let mut examples = 0;
+        let number = regex::Regex::new(r"^-?[0-9]+$|^[0-9]*'[a-z]+[0-9a-fA-F_]+$").unwrap();
+        let no_default = regex::Regex::new(r"(?m)^ *parameter [^=\n]*?(\w+),? *(//.*)?$").unwrap();
         for w in &all.wizards {
             let Source::Script(scripts) = &w.source else {
                 continue;
@@ -1663,6 +1746,18 @@ pub(crate) mod tests {
                     out["text"].as_str().unwrap(),
                     out["instantiation"].as_str().unwrap_or("")
                 );
+                // The instantiation has a whole number for every parameter
+                // without a default, for a diagram of the module alone.
+                let given = instantiation_parameters(out["instantiation"].as_str().unwrap_or(""));
+                for c in no_default.captures_iter(out["text"].as_str().unwrap()) {
+                    let value = given.get(&c[1]);
+                    assert!(
+                        value.is_some_and(|v| number.is_match(v)),
+                        "{what}: {} {given:?}",
+                        &c[1]
+                    );
+                    examples += 1;
+                }
                 for s in expect["contains"].as_array().into_iter().flatten() {
                     assert!(text.contains(s.as_str().unwrap()), "{what}: no {s}");
                 }
@@ -1674,6 +1769,7 @@ pub(crate) mod tests {
                 }
             }
         }
+        assert!(examples > 20, "{examples}");
         assert!(count > 0);
     }
 }

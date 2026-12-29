@@ -65,7 +65,7 @@ pub struct DiagramInput {
     pub custom_boards_folder: Option<String>,
     /// The module the diagram starts at: the design's top module, such as
     /// main, or any module of the design files, such as uart, drawn with its
-    /// parameters' default values. The modules it uses are drawn too, down
+    /// parameters' default values, or those in parameters. The modules it uses are drawn too, down
     /// to levels.
     pub top_module: String,
     /// The folder with the design files, as an absolute path.
@@ -84,6 +84,13 @@ pub struct DiagramInput {
     /// `ifdef. SYNTHESIZE is always defined, as in build.
     #[serde(default)]
     pub defines: BTreeMap<String, String>,
+    /// Values for top_module's own parameters, from name to a whole number
+    /// as Verilog writes it, such as {"DIVISOR": "1000"} or {"INIT":
+    /// "8'hff"}. They replace the defaults; a parameter without a default
+    /// needs one. For a Wizard's module, run_wizard's
+    /// instantiation_parameters gives examples.
+    #[serde(default)]
+    pub parameters: BTreeMap<String, String>,
     /// Open the page in a window of its own (Logix Diagrams) when it's
     /// written, so the person at the screen sees the diagram at once; a
     /// later call for the same page reloads that window. Defaults to true;
@@ -176,11 +183,48 @@ pub struct DiagramOutput {
     pub commands: Vec<crate::commands::CommandRecord>,
 }
 
+/// The top module with its parameters, for the window's title:
+/// "clock_divider (DIVISOR = 1000)".
+fn titled(top: &str, parameters: &BTreeMap<String, String>) -> String {
+    if parameters.is_empty() {
+        return top.to_string();
+    }
+    let list: Vec<String> = parameters
+        .iter()
+        .map(|(n, v)| format!("{n} = {v}"))
+        .collect();
+    format!("{top} ({})", list.join(", "))
+}
+
+/// Checks the top module's parameters: they go in a yosys script, so only
+/// names and whole numbers.
+fn check_parameters(parameters: &BTreeMap<String, String>) -> Result<(), ToolError> {
+    static NUMBER: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let number = NUMBER.get_or_init(|| {
+        regex::Regex::new(r"^(-?[0-9]+|[0-9]*'[sS]?[bodhBODH][0-9a-fA-F_]+)$").unwrap()
+    });
+    for (name, value) in parameters {
+        if !super::build::identifier().is_match(name) {
+            return Err(ToolError::request(format!(
+                "parameters: {name:?} isn't a Verilog identifier."
+            )));
+        }
+        if !number.is_match(value) {
+            return Err(ToolError::request(format!(
+                "parameters: the value of {name}, {value:?}, isn't a whole number, such as \
+                 1000 or 8'hff."
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Checks the request and turns it into a DiagramRequest.
 pub fn check(input: DiagramInput) -> Result<DiagramRequest, ToolError> {
     let req = |m: String| ToolError::request(m);
     check_top_module(&input.top_module)?;
     check_defines(&input.defines)?;
+    check_parameters(&input.parameters)?;
     let src = check_source_folder(&input.source_folder)?;
     // Yosys reads the files from a script, where a double quote would end
     // the file name.
@@ -215,6 +259,7 @@ pub fn check(input: DiagramInput) -> Result<DiagramRequest, ToolError> {
         build_folder,
         top_module: input.top_module,
         defines: input.defines,
+        parameters: input.parameters,
         board,
         verbose: input.verbose,
         open: input.open,
@@ -231,11 +276,13 @@ pub async fn run(
     let top = input.top_module.clone();
     let req = check(input)?;
     let build_folder = req.build_folder.clone();
+    let shown = titled(&top, &req.parameters);
     let source_folder = req.source_folder.clone();
     let checked = super::checked_files(&req.source_folder, &req.source_files, &[]);
     let inputs = OperationInputs {
         top_module: Some(top.clone()),
         defines: req.defines.clone(),
+        parameters: req.parameters.clone(),
         ..OperationInputs::new(&req.board, &req.source_folder, &req.source_files)
     };
     let recorder = Recorder::diagram(&build_folder, inputs);
@@ -256,7 +303,7 @@ pub async fn run(
             &crate::viewer::Page {
                 kind: crate::viewer::DIAGRAM,
                 page: &build_folder.join(&r.page_file),
-                title: crate::viewer::title(&name, &[&project, &top]),
+                title: crate::viewer::title(&name, &[&project, &shown]),
                 declared: Default::default(),
                 source_folder: Some(&source_folder),
             },
@@ -338,6 +385,19 @@ mod tests {
     }
 
     #[test]
+    fn parameters_of_the_top_module() {
+        let (_tmp, src) = project();
+        let values = json!({"A": "1000", "B": "-3", "C": "8'hff", "D": "'d5"});
+        let req = check(input(&src, json!({"parameters": values}))).unwrap();
+        assert_eq!(req.parameters.len(), 4);
+        assert_eq!(titled("uart", &BTreeMap::new()), "uart");
+        assert_eq!(
+            titled("uart", &req.parameters),
+            "uart (A = 1000, B = -3, C = 8'hff, D = 'd5)"
+        );
+    }
+
+    #[test]
     fn the_page_opens_unless_open_is_false() {
         let (_tmp, src) = project();
         assert!(check(input(&src, json!({}))).unwrap().open);
@@ -377,6 +437,8 @@ mod tests {
             ),
             (json!({"top_module": "a b"}), "top_module"),
             (json!({"defines": {"1x": ""}}), "define name"),
+            (json!({"parameters": {"1x": "1"}}), "identifier"),
+            (json!({"parameters": {"W": "8; shell"}}), "whole number"),
             (json!({"build_folder": "rel"}), "build_folder"),
             (json!({"source_folder": "rel"}), "source_folder"),
             (json!({"board": "no-such-board"}), "no-such-board"),

@@ -5209,6 +5209,13 @@
             "null"
           ]
         },
+        "instantiation_parameters": {
+          "description": "The values the instantiation gives the module's Verilog parameters,\nsuch as {\"DIVISOR\": \"1000\"}: examples for those without a default.\nThe diagram tool's parameters takes them, to draw the module on its\nown.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "results": {
           "description": "What the Wizard worked out, such as the frequency the PLL really\nmakes, in order.",
           "type": "array",
@@ -7977,7 +7984,7 @@
           "default": null
         },
         "top_module": {
-          "description": "The module the diagram starts at: the design's top module, such as\nmain, or any module of the design files, such as uart, drawn with its\nparameters' default values. The modules it uses are drawn too, down\nto levels.",
+          "description": "The module the diagram starts at: the design's top module, such as\nmain, or any module of the design files, such as uart, drawn with its\nparameters' default values, or those in parameters. The modules it uses are drawn too, down\nto levels.",
           "type": "string"
         },
         "source_folder": {
@@ -7998,6 +8005,14 @@
         },
         "defines": {
           "description": "Verilog macro definitions, from name to value, such as\n{\"WIDTH\": \"8\"}. An empty value defines the macro with no text, for\n`ifdef. SYNTHESIZE is always defined, as in build.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "parameters": {
+          "description": "Values for top_module's own parameters, from name to a whole number\nas Verilog writes it, such as {\"DIVISOR\": \"1000\"} or {\"INIT\":\n\"8'hff\"}. They replace the defaults; a parameter without a default\nneeds one. For a Wizard's module, run_wizard's\ninstantiation_parameters gives examples.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
@@ -9538,6 +9553,13 @@
             },
             "defines": {
               "description": "The request's macro definitions.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "parameters": {
+              "description": "The values a diagram gave its top module's parameters.",
               "type": "object",
               "additionalProperties": {
                 "type": "string"

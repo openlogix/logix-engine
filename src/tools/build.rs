@@ -247,7 +247,7 @@ pub struct BuildOutput {
     pub debug: Option<crate::debug::build::DebugBuildInfo>,
 }
 
-fn identifier() -> &'static Regex {
+pub(super) fn identifier() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_$]*$").unwrap())
 }
