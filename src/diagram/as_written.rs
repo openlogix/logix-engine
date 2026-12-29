@@ -15,11 +15,13 @@
 //! input as a triangle (schematic.rs).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
 
 use indexmap::IndexMap;
+use regex::Regex;
 use serde_json::Value;
 
-use super::netlist::{Bit, Cell, Module, plain_name};
+use super::netlist::{Bit, Cell, Module, NetName, plain_name, text};
 
 /// A register: a signal a clocked process drives.
 pub const REG: &str = "$logix_reg";
@@ -46,6 +48,53 @@ fn is_clock(port: &str) -> bool {
     port == "CLK"
 }
 
+/// A signal's name as the code has it. yosys names what a function call
+/// makes after the call: `start$func$main.v:95$336.$result`, the call's
+/// value, is `start`, and the function's own `i` is `start.i`.
+fn written_name(name: &str) -> String {
+    static CALL: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\$func\$[^$]*\$\d+\.").expect("a valid regex"));
+    let name = CALL.replace_all(name, ".");
+    name.strip_suffix(".$result").unwrap_or(&name).to_string()
+}
+
+/// `name`, or with a number, `name (2)`, the first one not taken.
+fn numbered(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    (1..)
+        .map(|i| match i {
+            1 => name.to_string(),
+            _ => format!("{name} ({i})"),
+        })
+        .find(|n| !taken(n))
+        .expect("a free name")
+}
+
+/// The signals people wrote, by the names they wrote. Two calls of one
+/// function are numbered.
+fn written_names(m: &Module) -> IndexMap<String, NetName> {
+    let mut names: IndexMap<String, NetName> = IndexMap::new();
+    for (n, net) in m.netnames.iter().filter(|(_, n)| !n.hidden()) {
+        let written = written_name(n);
+        let free = numbered(&written, |x| {
+            names.contains_key(x) || (x != n && m.netnames.contains_key(x))
+        });
+        names.insert(free, net.clone());
+    }
+    names
+}
+
+/// A kept cell's name and port, such as `timer.go`. yosys names a memory's
+/// ports itself (`$main.v:54$memrd$177$\mem`): the memory's name instead,
+/// alone for what is read from it.
+fn port_name(cell: &str, c: &Cell, port: &str) -> String {
+    let memory = text(c.parameters.get("MEMID")).filter(|_| c.ty.starts_with("$mem"));
+    match memory {
+        Some(id) if port == "DATA" && c.ty.starts_with("$memrd") => plain_name(id),
+        Some(id) => format!("{}.{port}", plain_name(id)),
+        None => format!("{}.{port}", plain_name(cell)),
+    }
+}
+
 /// One block of the drawing: a signal and what its logic reads.
 struct Group {
     /// The signal's name, as people write it.
@@ -68,10 +117,8 @@ pub fn as_written(m: &Module) -> Module {
     // Each bit's signal: the first name yosys gives it that people wrote.
     let mut name_of: HashMap<u64, String> = HashMap::new();
     let mut bits_of: IndexMap<String, Vec<Bit>> = IndexMap::new();
-    for (n, nn) in &m.netnames {
-        if nn.hidden() {
-            continue;
-        }
+    let netnames = written_names(m);
+    for (n, nn) in &netnames {
         for b in nn.bits.iter().filter_map(Bit::net) {
             name_of.entry(b).or_insert_with(|| n.clone());
         }
@@ -148,9 +195,13 @@ pub fn as_written(m: &Module) -> Module {
                             todo.push(j);
                         }
                     } else if let Some((cell, port)) = kept_out.get(&b) {
-                        g.sources
-                            .entry(format!("{}.{}", plain_name(cell), port))
-                            .or_insert_with(|| m.cells[cell].connections[port].clone());
+                        // Two reads of one memory are two inputs.
+                        let c = &m.cells[cell];
+                        let bits = &c.connections[port];
+                        let name = numbered(&port_name(cell, c, port), |n| {
+                            g.sources.get(n).is_some_and(|b| b != bits)
+                        });
+                        g.sources.entry(name).or_insert_with(|| bits.clone());
                     }
                 }
             }
@@ -198,7 +249,7 @@ pub fn as_written(m: &Module) -> Module {
                 continue;
             }
             covered.extend(out.iter().filter_map(Bit::net));
-            groups.push(trace(format!("{}.{}", plain_name(cn), p), out));
+            groups.push(trace(port_name(cn, c, p), out));
         }
     }
 
@@ -220,8 +271,10 @@ pub fn as_written(m: &Module) -> Module {
             connections.insert(s, bits);
         }
         let out = if g.reg { "Q" } else { "Y" };
-        port_directions.insert(out.into(), "output".into());
-        connections.insert(out.into(), g.out.clone());
+        // It isn't drawn, so it gives way to a signal the logic reads.
+        let out = numbered(out, |n| connections.contains_key(n));
+        port_directions.insert(out.clone(), "output".into());
+        connections.insert(out, g.out.clone());
         let mut parameters = IndexMap::new();
         parameters.insert(NAME.into(), Value::String(g.name.clone()));
         parameters.insert("WIDTH".into(), Value::from(g.out.len() as u64));
@@ -229,8 +282,9 @@ pub fn as_written(m: &Module) -> Module {
         if let Some(src) = g.src {
             attributes.insert("src".into(), src);
         }
+        let id = format!("{}${}", if g.reg { REG } else { LOGIC }, g.name);
         cells.insert(
-            format!("{}${}", if g.reg { REG } else { LOGIC }, g.name),
+            numbered(&id, |n| cells.contains_key(n)),
             Cell {
                 ty: if g.reg { REG } else { LOGIC }.into(),
                 parameters,
@@ -244,12 +298,7 @@ pub fn as_written(m: &Module) -> Module {
         attributes: m.attributes.clone(),
         ports: m.ports.clone(),
         cells,
-        netnames: m
-            .netnames
-            .iter()
-            .filter(|(_, n)| !n.hidden())
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect(),
+        netnames,
     }
 }
 
@@ -412,6 +461,94 @@ mod tests {
             .filter(|k| and.port_directions[*k] == "input")
             .collect();
         assert_eq!(inputs, ["run", "tick"]);
+    }
+
+    #[test]
+    fn names_are_as_the_code_has_them() {
+        assert_eq!(written_name("count"), "count");
+        assert_eq!(written_name("start$func$main.v:95$336.$result"), "start");
+        assert_eq!(written_name("start$func$a.b.v:95$336.i"), "start.i");
+        assert_eq!(
+            written_name("f$func$main.v:9$3.g$func$main.v:7$4.$result"),
+            "f.g"
+        );
+        // Two calls of one function, and a signal of that name.
+        let mut m = design();
+        m.netnames = IndexMap::from([
+            ("f$func$main.v:9$3.$result".into(), net(&[30], false)),
+            ("f$func$main.v:9$4.$result".into(), net(&[31], false)),
+            ("f".into(), net(&[32], false)),
+        ]);
+        let names: Vec<String> = written_names(&m).into_keys().collect();
+        assert_eq!(names, ["f (2)", "f (3)", "f"]);
+    }
+
+    #[test]
+    fn a_signal_named_as_a_blocks_output_keeps_its_wire() {
+        let mut m = design();
+        let run = m.netnames.shift_remove("run").unwrap();
+        m.netnames.insert("Q".into(), run);
+        let m = as_written(&m);
+        let reg = &m.cells[&format!("{REG}$counter")];
+        assert_eq!(reg.port_directions["Q"], "input");
+        assert_eq!(reg.connections["Q"], vec![Bit::Net(3)]);
+        assert_eq!(reg.port_directions["Q (2)"], "output");
+    }
+
+    #[test]
+    fn a_memorys_reads_are_named_after_it() {
+        let read = |addr: u64, data: u64| {
+            let mut c = cell(
+                "$memrd_v2",
+                &[
+                    ("ADDR", "input", vec![addr]),
+                    ("DATA", "output", vec![data]),
+                ],
+            );
+            c.parameters.insert("MEMID".into(), Value::from("\\regs"));
+            c
+        };
+        let mut m = design();
+        // regs[!run] + regs[tick], into a named signal.
+        m.cells = IndexMap::from([
+            ("$main.v:4$memrd$7$\\regs".into(), read(70, 71)),
+            ("$main.v:4$memrd$8$\\regs".into(), read(72, 73)),
+            (
+                "$not$5".into(),
+                cell(
+                    "$not",
+                    &[("A", "input", vec![3]), ("Y", "output", vec![70])],
+                ),
+            ),
+            (
+                "$not$6".into(),
+                cell(
+                    "$not",
+                    &[("A", "input", vec![50]), ("Y", "output", vec![72])],
+                ),
+            ),
+            (
+                "$add$1".into(),
+                cell(
+                    "$add",
+                    &[
+                        ("A", "input", vec![71]),
+                        ("B", "input", vec![73]),
+                        ("Y", "output", vec![10]),
+                    ],
+                ),
+            ),
+        ]);
+        let m = as_written(&m);
+        let sum = &m.cells[&format!("{LOGIC}$counter")];
+        assert_eq!(sum.connections["regs"], vec![Bit::Net(71)]);
+        assert_eq!(sum.connections["regs (2)"], vec![Bit::Net(73)]);
+        // Both addresses' logic is drawn, each a block of its own.
+        let addresses = m
+            .cells
+            .values()
+            .filter(|c| c.parameters.get(NAME).and_then(Value::as_str) == Some("regs.ADDR"));
+        assert_eq!(addresses.count(), 2);
     }
 
     #[test]
