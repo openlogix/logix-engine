@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "name": "output-one-pin-default",
+      "defines": {"PINS": "1", "DELAY": "1"}
+    },
+    {
+      "name": "output-8-pins",
+      "parameters": {"pins": 8},
+      "defines": {"PINS": "8", "DELAY": "1"}
+    },
+    {
+      "name": "output-32-pins-gowin",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {"pins": 32},
+      "defines": {"PINS": "32", "DELAY": "3"}
+    },
+    {
+      "name": "output-2-pins-xilinx",
+      "board": "arty-a7-35t",
+      "parameters": {"pins": 2},
+      "defines": {"PINS": "2", "DELAY": "1"}
+    },
+    {
+      "name": "input-one-pin",
+      "parameters": {"module_name": "ddr_input", "direction": "input"},
+      "defines": {"PINS": "1", "DELAY": "1", "IS_INPUT": "1"}
+    },
+    {
+      "name": "input-8-pins-gowin",
+      "board": "sipeed-tang-nano-9k",
+      "parameters": {"module_name": "ddr_input", "direction": "input", "pins": 8},
+      "defines": {"PINS": "8", "DELAY": "2", "IS_INPUT": "1"}
+    }
+  ]
+}
