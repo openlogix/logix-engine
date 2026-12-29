@@ -49,6 +49,9 @@ struct Case {
     /// Macros for the testbench, such as the sizes it must expect.
     #[serde(default)]
     defines: BTreeMap<String, String>,
+    /// The warnings run_wizard must give, exactly; none when left out.
+    #[serde(default)]
+    warnings: Vec<String>,
 }
 
 fn call() -> Call {
@@ -101,8 +104,11 @@ async fn run_case(
     let made = run_wizard::run(state, serde_json::from_value(input).unwrap(), &call())
         .await
         .map_err(|e| format!("run_wizard failed: {}", e.message))?;
-    if !made.warnings.is_empty() {
-        return Err(format!("run_wizard warned: {:?}", made.warnings));
+    if made.warnings != case.warnings {
+        return Err(format!(
+            "run_wizard's warnings: got {:?}, expected {:?}",
+            made.warnings, case.warnings
+        ));
     }
     let file = made.file.ok_or("the Wizard makes no file")?;
 

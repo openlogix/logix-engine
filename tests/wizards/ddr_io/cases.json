@@ -30,7 +30,10 @@
     {
       "name": "input-one-pin",
       "parameters": {"module_name": "ddr_input", "direction": "input"},
-      "defines": {"PINS": "1", "DELAY": "1", "IS_INPUT": "1"}
+      "defines": {"PINS": "1", "DELAY": "1", "IS_INPUT": "1"},
+      "warnings": [
+        "In your top module, declare the port for this pin as inout, not input: with input, the build fails on iCE40 FPGAs."
+      ]
     },
     {
       "name": "input-8-pins-gowin",
