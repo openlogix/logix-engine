@@ -278,7 +278,8 @@ async fn results_match_their_schemas() {
     .await;
     let place = json!({"source_folder": src, "source_files": ["main.v"],
         "file": "main.v", "line": 2, "column": 13});
-    check(&state, c, "find_name_uses", place).await;
+    check(&state, c, "find_name_uses", place.clone()).await;
+    check(&state, c, "find_definition", place).await;
     let format = json!({"source_folder": src, "source_files": ["main.v"]});
     check(&state, c, "format", format).await;
 

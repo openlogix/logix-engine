@@ -740,6 +740,33 @@ Output:
 }
 ```
 
+## find_definition tool
+
+`find_definition` finds where a name of a design is declared: a signal, port, parameter, module, instance, function or named block. A host gives the project's Verilog files and the place of any use of the name, such as the editor's cursor. It writes no files and runs no FPGA tools.
+
+It reads names as `find_name_uses` does: a connection's port (`.clk(...)`) gives the port in its module, in its file, and a testbench's path (`dut.count`) the signal in the design. **Unfinished code is fine**, so it works while someone types: syntax errors don't matter, and neither does what stops a rename, such as a use in a macro. A port declared twice (`output led; reg led;`) gives the first.
+
+**Table 86.** find_definition tool inputs
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `source_folder` | absolute path | Yes | The folder with the files |
+| `source_files` | list of relative paths | Yes | All the project's Verilog and SystemVerilog files, testbenches included. The files they include are read too |
+| `file` | relative path | Yes | The file with the place: one of the files given |
+| `line`, `column` | integers | Yes | The place, both starting at 1, the column in characters: anywhere in the name, or right after it |
+
+**Table 87.** find_definition tool outputs
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `name` | string | The name at the place |
+| `kind` | string | What it names, as `find_name_uses` gives it |
+| `module` | string | The module it's in; omitted for a module's own name |
+| `file` | relative path | The file with the declaration |
+| `line`, `column` | integers | The name's first character in its declaration, both starting at 1 |
+
+**Errors:** request errors only: a place with no name, a word of the Verilog language, a name the files don't declare (such as an FPGA primitive's), a name of a module defined more than once, a missing file or a file outside the source folder.
+
 ## diagram tool
 
 Draws the design as schematic diagrams, one per module, **as written** (the user's decision, 2026-11-22): its other modules, the FPGA's own blocks and memories, and one block per signal the module's own code drives, a register (its clock first) or a block of logic, each named after its signal, its inputs labeled with the named signals its logic reads (the signal itself for a counter), with the wires between them. A value computed straight into another module's port, such as `.valid(a || b)`, is a block named after that port (`sender.valid`). The multiplexers, adders, comparators and bus splits yosys makes of the code aren't drawn: a module reads like its code, and lays out several times faster. Yosys reads the design as written, without synthesis, with `SYNTHESIZE` defined, and the engine draws every module itself: it lays them out with ELK (the Eclipse Layout Kernel, logix-core's `elkjs`, run in a JavaScript engine built into Logix Engine) and writes the SVGs. Nothing else is needed: no browser plugin, runtime or other program.
@@ -2541,6 +2568,10 @@ On Windows and Linux, a device whose `driver` isn't `ready` (in `devices` or `un
 ### Format an unsaved editor buffer
 
 Requests never carry source text. Write the buffer to a file in a scratch folder, call `format` on it, and read the result back into the editor.
+
+### Go to a name's definition
+
+Write the open files, saved or not, to a scratch folder, call `find_definition` with every Verilog file and the cursor's place, and show the file and line it answers. A request error's message says why there's none, for people.
 
 ### Rename a name
 

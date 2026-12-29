@@ -1,6 +1,8 @@
 //! The find_name_uses tool (docs/tool-api.md): where a name of a design is
 //! used, for renaming it (crate::names). It reads files and writes none.
 
+use std::path::Path;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -120,6 +122,33 @@ pub async fn run(
     super::blocking(move || find(input)).await
 }
 
+/// One of the request's files. `field` is the input that names it.
+fn read_source(folder: &Path, field: &str, f: &String) -> Result<Source, ToolError> {
+    check_source_file(folder, field, f)?;
+    // As every tool reads them: bytes that aren't UTF-8, such as in a
+    // comment, don't matter.
+    let bytes = std::fs::read(folder.join(f))
+        .map_err(|e| ToolError::request(format!("Can't read {f}: {e}")))?;
+    Ok(Source {
+        name: f.clone(),
+        text: String::from_utf8_lossy(&bytes).into_owned(),
+    })
+}
+
+/// The request's source_files and the files they include.
+pub(super) fn read_sources(folder: &Path, files: &[String]) -> Result<Vec<Source>, ToolError> {
+    if files.is_empty() {
+        return Err(ToolError::request("source_files is empty."));
+    }
+    for f in files {
+        check_source_file(folder, "source_files", f)?;
+    }
+    super::checked_files(folder, files, &[])
+        .iter()
+        .map(|f| read_source(folder, "source_files", f))
+        .collect()
+}
+
 fn find(input: FindNameUsesInput) -> Result<FindNameUsesOutput, ToolError> {
     let folder = check_source_folder(&input.source_folder)?;
     if input.source_files.is_empty() {
@@ -137,24 +166,8 @@ fn find(input: FindNameUsesInput) -> Result<FindNameUsesOutput, ToolError> {
             ));
         }
     };
-    let read = |field: &str, f: &String| {
-        check_source_file(&folder, field, f)?;
-        // As every tool reads them: bytes that aren't UTF-8, such as in a
-        // comment, don't matter.
-        let bytes = std::fs::read(folder.join(f))
-            .map_err(|e| ToolError::request(format!("Can't read {f}: {e}")))?;
-        Ok(Source {
-            name: f.clone(),
-            text: String::from_utf8_lossy(&bytes).into_owned(),
-        })
-    };
-    for f in &input.source_files {
-        check_source_file(&folder, "source_files", f)?;
-    }
-    let sources = super::checked_files(&folder, &input.source_files, &[])
-        .iter()
-        .map(|f| read("source_files", f))
-        .collect::<Result<Vec<_>, _>>()?;
+    let sources = read_sources(&folder, &input.source_files)?;
+    let read = |field: &str, f: &String| read_source(&folder, field, f);
     let optional = |field, f: &Option<String>| f.as_ref().map(|f| read(field, f)).transpose();
     let others = OtherFiles {
         constraint: optional("constraint_file", &input.constraint_file)?,

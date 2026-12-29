@@ -2,7 +2,8 @@
 //! find_name_uses tool, docs/tool-api.md): a signal, port, parameter, module,
 //! instance, function or named block, in the Verilog files, and in the files
 //! that name the design's nets: the pin file, the debug file and the
-//! waveform views.
+//! waveform views. It also finds where a name is declared (the
+//! find_definition tool).
 //!
 //! Its own light reading of the files, not a parser: scopes (modules,
 //! functions, blocks), declarations, instances with their named connections,
@@ -343,6 +344,8 @@ struct Design {
     /// Each module's scope and the files that define it.
     modules: HashMap<String, (ScopeId, Vec<usize>)>,
     uses: HashMap<Key, BTreeSet<(usize, u32, u32)>>,
+    /// Each name's declaration, the first where it has two (output o; reg o;).
+    declared: HashMap<Key, (usize, u32, u32)>,
     at: HashMap<(usize, u32, u32), Key>,
     /// Names whose uses can't all be told, wherever they're declared.
     unsure: HashMap<String, String>,
@@ -417,7 +420,11 @@ impl Design {
             .names
             .entry(t.text.to_string())
             .or_insert(kind);
-        self.add_use(Key::Name(scope, t.text.to_string()), file, t);
+        let key = Key::Name(scope, t.text.to_string());
+        self.declared
+            .entry(key.clone())
+            .or_insert((file, t.line, t.column));
+        self.add_use(key, file, t);
     }
 
     /// A named block's or function's scope: one per name, so the branches
@@ -518,6 +525,8 @@ struct Reader<'a, 'd> {
     design: &'d mut Design,
     file: usize,
     tokens: Vec<Token<'a>>,
+    /// The index of the token being read.
+    reading: usize,
     later: &'d mut Vec<(usize, Later<'a>)>,
 }
 
@@ -808,7 +817,7 @@ impl<'a> Reader<'a, '_> {
             );
         }
         let scope = self.design.modules[name.text].0;
-        if let Err(line) = self.body(scope, i + 1, end, pasting) {
+        if let Err(line) = self.whole_body(scope, i + 1, end, pasting) {
             // Its names aren't in the scopes they belong to.
             let what = format!("{} line {line}", name.text);
             for j in i + 1..end {
@@ -827,8 +836,33 @@ impl<'a> Reader<'a, '_> {
         after
     }
 
+    /// Reads a module's code, going on after an error (find_definition
+    /// works in unfinished code), outside the blocks open there. Gives the
+    /// first error.
+    fn whole_body(
+        &mut self,
+        module: ScopeId,
+        from: usize,
+        end: usize,
+        pasting: &HashSet<String>,
+    ) -> Result<(), u32> {
+        let mut result = Ok(());
+        let mut from = from;
+        while from < end {
+            let part = self.body(module, from, end, pasting);
+            if part.is_ok() {
+                break;
+            }
+            result = result.and(part);
+            // A begin inside brackets left open: the block is read.
+            let again = self.reading > from && self.text(self.reading) == "begin";
+            from = self.reading + usize::from(!again);
+        }
+        result
+    }
+
     /// Reads a module's code. An error is the line where its blocks or
-    /// brackets don't match.
+    /// brackets don't match, at the token `reading`.
     fn body(
         &mut self,
         module: ScopeId,
@@ -843,6 +877,7 @@ impl<'a> Reader<'a, '_> {
         let mut decl: Option<Declaration> = None;
         let mut i = from;
         while i < end {
+            self.reading = i;
             let t = self.tokens[i];
             let w = t.text;
             let next = self.text(i + 1);
@@ -1039,6 +1074,7 @@ impl<'a> Reader<'a, '_> {
             }
             i += 1;
         }
+        self.reading = end;
         if blocks.is_empty() && open.is_empty() {
             Ok(())
         } else {
@@ -1069,6 +1105,10 @@ fn read_design<'a>(sources: &'a [Source], comments: &mut Vec<&'a str>) -> Design
                     None => {
                         let s = design.scope(None, name.text);
                         design.modules.insert(name.text.to_string(), (s, vec![f]));
+                        design.declared.insert(
+                            Key::Module(name.text.to_string()),
+                            (f, name.line, name.column),
+                        );
                     }
                 }
             }
@@ -1080,6 +1120,7 @@ fn read_design<'a>(sources: &'a [Source], comments: &mut Vec<&'a str>) -> Design
             design: &mut design,
             file,
             tokens,
+            reading: 0,
             later: &mut later,
         }
         .read(&extras.pasting);
@@ -1252,6 +1293,25 @@ pub struct Query<'a> {
     pub wizards_file: Option<&'a str>,
 }
 
+/// A name's declaration (find_definition's result).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Definition {
+    /// The name at the place given.
+    pub name: String,
+    /// What it names.
+    pub kind: NameKind,
+    /// The module it's in. Absent for a module's own name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    /// The file with its declaration, relative to the source folder.
+    pub file: String,
+    /// The declaration's line, from 1.
+    pub line: u32,
+    /// The column of the name's first character there, from 1.
+    pub column: u32,
+}
+
 /// A design's names, read once for a request.
 pub struct Names<'a> {
     sources: &'a [Source],
@@ -1328,8 +1388,8 @@ impl<'a> Names<'a> {
         }
     }
 
-    /// The name at a place, and what it names.
-    fn at(&self, file: &str, line: u32, column: u32) -> Result<(&str, &Key), String> {
+    /// The name at a place, and what it names: none when that can't be told.
+    fn word_at(&self, file: &str, line: u32, column: u32) -> Result<(&str, Option<&Key>), String> {
         let (text, index) = self
             .sources
             .iter()
@@ -1353,13 +1413,51 @@ impl<'a> Names<'a> {
         if is_keyword(name) {
             return Err(format!("{name} is a word of the Verilog language."));
         }
-        match self.design.at.get(&(index, line, start as u32 + 1)) {
-            Some(key) => Ok((name, key)),
-            None => Err(match self.design.unsure.get(name) {
+        Ok((name, self.design.at.get(&(index, line, start as u32 + 1))))
+    }
+
+    /// The name at a place, and what it names, to rename it.
+    fn at(&self, file: &str, line: u32, column: u32) -> Result<(&str, &Key), String> {
+        let (name, key) = self.word_at(file, line, column)?;
+        key.map(|k| (name, k))
+            .ok_or_else(|| match self.design.unsure.get(name) {
                 Some(why) => format!("Can't rename {name}: {why}"),
                 None => format!("{name} isn't a name this design declares."),
-            }),
+            })
+    }
+
+    /// What a name names, and the module it's in.
+    fn kind(&self, key: &Key) -> (NameKind, Option<String>) {
+        match key {
+            Key::Module(_) => (NameKind::Module, None),
+            Key::Name(s, n) => {
+                let scope = &self.design.scopes[*s];
+                (scope.names[n], Some(scope.module.clone()))
+            }
         }
+    }
+
+    /// Where the name at a place is declared, or why that can't be told.
+    /// What stops a rename, such as a use in a macro, doesn't matter here.
+    pub fn definition(&self, file: &str, line: u32, column: u32) -> Result<Definition, String> {
+        let (name, key) = self.word_at(file, line, column)?;
+        let missing = || format!("The files given have no definition of {name}.");
+        let key = key.ok_or_else(missing)?;
+        let (kind, module) = self.kind(key);
+        let of = module.as_deref().unwrap_or(name);
+        let count = self.design.modules[of].1.len();
+        if count > 1 {
+            return Err(format!("There are {count} modules named {of}."));
+        }
+        let &(f, line, column) = self.design.declared.get(key).ok_or_else(missing)?;
+        Ok(Definition {
+            name: name.to_string(),
+            kind,
+            module,
+            file: self.file_name(f).to_string(),
+            line,
+            column,
+        })
     }
 
     /// A port of the top module.
@@ -1387,13 +1485,7 @@ impl<'a> Names<'a> {
             Wanted::Port(name) => self.port(name, q.top_module)?,
         };
         let cant = |why: &str| format!("Can't rename {name}: {why}");
-        let (kind, module) = match key {
-            Key::Module(_) => (NameKind::Module, None),
-            Key::Name(s, n) => {
-                let scope = &self.design.scopes[*s];
-                (scope.names[n], Some(scope.module.clone()))
-            }
-        };
+        let (kind, module) = self.kind(key);
         let of = module.as_deref().unwrap_or(name);
         let (_, defined_in) = &self.design.modules[of];
         if q.wizards_file

@@ -555,3 +555,114 @@ endmodule
         ["green.a.tick", "div1.tick"]
     );
 }
+
+/// Where the `n`th whole word `name` of the first file is declared, as
+/// file:line:column.
+fn defined(files: &[(&str, &str)], name: &str, n: usize) -> Result<String, String> {
+    let sources = sources(files);
+    let m = IDENTIFIER
+        .find_iter(files[0].1)
+        .filter(|m| m.as_str() == name)
+        .nth(n - 1)
+        .expect("the name is there");
+    let before = &files[0].1[..m.start()];
+    let line = before.matches('\n').count() as u32 + 1;
+    let column = before.lines().last().map_or(0, |l| l.chars().count());
+    let column = if before.ends_with('\n') { 0 } else { column } as u32 + 1;
+    Names::read(&sources, &OtherFiles::default(), None)
+        .definition(files[0].0, line, column)
+        .map(|d| format!("{}:{}:{}", d.file, d.line, d.column))
+}
+
+#[test]
+fn finds_definitions() {
+    let main = "module main(clk, led);
+  input clk;
+  output led;
+  reg led;
+  localparam HALF = 3;
+  wire tick = clk;
+  wire a = 0, b = HALF;
+  sub s (.x(tick), .y);
+  always @(posedge clk) led <= tick ^ b;
+  SB_IO pad (.D_IN_0(a));
+endmodule
+module main_tb;
+  main dut ();
+  initial $display(dut.tick, dut.s.x);
+endmodule
+";
+    let sub = "module sub(input wire x, y);\nendmodule\n";
+    let files = [("main.v", main), ("sub.v", sub)];
+    let at = |name, n| defined(&files, name, n);
+    let ok = |s: &str| Ok(s.to_string());
+    // Nets and parameters declared with a value, and in lists.
+    assert_eq!(at("tick", 2), ok("main.v:6:8"));
+    assert_eq!(at("HALF", 2), ok("main.v:5:14"));
+    assert_eq!(at("b", 2), ok("main.v:7:15"));
+    // On the declaration itself.
+    assert_eq!(at("tick", 1), ok("main.v:6:8"));
+    // A module, and a connection's port, in another file.
+    assert_eq!(at("sub", 1), ok("sub.v:1:8"));
+    assert_eq!(at("x", 1), ok("sub.v:1:23"));
+    // Paths from a testbench.
+    assert_eq!(at("main", 2), ok("main.v:1:8"));
+    assert_eq!(at("dut", 2), ok("main.v:13:8"));
+    assert_eq!(at("tick", 4), ok("main.v:6:8"));
+    assert_eq!(at("x", 2), ok("sub.v:1:23"));
+    // An FPGA primitive isn't in the files.
+    assert_eq!(
+        at("SB_IO", 1),
+        Err("The files given have no definition of SB_IO.".into())
+    );
+    assert_eq!(
+        at("always", 1).unwrap_err(),
+        "always is a word of the Verilog language."
+    );
+}
+
+/// What stops a rename, or a build, doesn't stop this.
+#[test]
+fn finds_definitions_in_unfinished_code() {
+    let ok = |s: &str| Ok(s.to_string());
+    for unfinished in [
+        "assign = ;",
+        "assign x = (count",
+        "if (count) begin",
+        "end",
+        "wire q",
+        "sub s (.a(",
+        "`define NEXT count + 1",
+        "sub s (.*);",
+        "always @(posedge",
+        "always @(posedge clk begin y = count; end",
+        "function f(input a",
+        "function f; f = count) + 1; endfunction",
+    ] {
+        let text = format!(
+            "module main(input clk);\n  reg count = 0;\n  {unfinished}\n  assign y = count;\nendmodule\n"
+        );
+        let n = text.matches("count").count();
+        let sub = "module sub(input a, count);\nendmodule\n";
+        assert_eq!(
+            defined(&[("main.v", &text), ("sub.v", sub)], "count", n),
+            ok("main.v:2:7"),
+            "{unfinished}"
+        );
+        // Declared after the unfinished line.
+        let text = text.replace(
+            "  assign y",
+            "  wire last = clk;\n  assign z = last;\n  assign y",
+        );
+        assert_eq!(
+            defined(&[("main.v", &text), ("sub.v", sub)], "last", 2),
+            ok("main.v:4:8"),
+            "{unfinished}, then a declaration"
+        );
+    }
+    let two = "module a(input x);\nendmodule\nmodule a(input x);\nendmodule\n";
+    assert_eq!(
+        defined(&[("a.v", two)], "x", 2),
+        Err("There are 2 modules named a.".into())
+    );
+}

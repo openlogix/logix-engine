@@ -354,6 +354,46 @@ async fn find_name_uses_reads_the_project_and_names_what_it_refuses() {
 }
 
 #[tokio::test]
+async fn find_definition_works_with_syntax_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().canonicalize().unwrap();
+    std::fs::write(
+        src.join("main.v"),
+        "module main(input clk);\n  wire tick = clk;\n  sub s (.x(tick);\n  assign = ;\nendmodule\n",
+    )
+    .unwrap();
+    std::fs::write(src.join("sub.v"), "module sub(input x);\nendmodule\n").unwrap();
+    let engine = tempfile::tempdir().unwrap();
+    let client = start(&engine.path().join("engine"), &["--no-auto-download"]).await;
+    let ask = |line: u32, column: u32| {
+        json!({
+            "source_folder": src, "source_files": ["main.v", "sub.v"],
+            "file": "main.v", "line": line, "column": column,
+        })
+    };
+    let result = call(&client, "find_definition", ask(3, 13)).await;
+    assert_ne!(result.is_error, Some(true), "{result:?}");
+    assert_eq!(
+        result.structured_content.unwrap(),
+        json!({
+            "name": "tick", "kind": "signal", "module": "main",
+            "file": "main.v", "line": 2, "column": 8,
+        })
+    );
+    let result = call(&client, "find_definition", ask(3, 3)).await;
+    assert_eq!(
+        result.structured_content.unwrap(),
+        json!({"name": "sub", "kind": "module", "file": "sub.v", "line": 1, "column": 8})
+    );
+    let result = call(&client, "find_definition", ask(5, 11)).await;
+    assert_eq!(result.is_error, Some(true));
+    let error = result.structured_content.unwrap();
+    assert_eq!(error["category"], "request");
+    assert_eq!(error["message"], "There's no name there.");
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
 async fn an_unknown_tool_is_a_protocol_error() {
     let tmp = tempfile::tempdir().unwrap();
     let client = start(&tmp.path().join("engine"), &[]).await;
