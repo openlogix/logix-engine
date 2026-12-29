@@ -16,6 +16,12 @@
       "defines": {"PINS": "32", "DELAY": "3"}
     },
     {
+      "name": "output-4-pins-ecp5",
+      "board": "icesugar-pro",
+      "parameters": {"pins": 4},
+      "defines": {"PINS": "4", "DELAY": "3"}
+    },
+    {
       "name": "output-2-pins-xilinx",
       "board": "arty-a7-35t",
       "parameters": {"pins": 2},
