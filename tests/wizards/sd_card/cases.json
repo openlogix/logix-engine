@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "name": "read-only-default-icesugar",
+      "defines": {"CLOCK_HZ": "12000000", "SCK_HZ": "25000000", "ALL_CARDS": "1"}
+    },
+    {
+      "name": "read-only-large-cards",
+      "parameters": {"clock_mhz": 2, "cards": "large"},
+      "defines": {"CLOCK_HZ": "2000000", "SCK_HZ": "25000000"}
+    },
+    {
+      "name": "read-and-write",
+      "parameters": {"clock_mhz": 2, "access": "read_write"},
+      "defines": {"CLOCK_HZ": "2000000", "SCK_HZ": "25000000", "WRITES": "1", "ALL_CARDS": "1"}
+    },
+    {
+      "name": "read-and-write-large-cards",
+      "parameters": {"clock_mhz": 2, "access": "read_write", "cards": "large"},
+      "defines": {"CLOCK_HZ": "2000000", "SCK_HZ": "25000000", "WRITES": "1"}
+    },
+    {
+      "name": "read-and-write-small-card-slow-sck",
+      "parameters": {"clock_mhz": 3, "sck_hz": 500000, "access": "read_write"},
+      "defines": {"CLOCK_HZ": "3000000", "SCK_HZ": "500000", "WRITES": "1", "CARD": "1", "ALL_CARDS": "1"}
+    },
+    {
+      "name": "read-and-write-old-card",
+      "parameters": {"clock_mhz": 2, "access": "read_write"},
+      "defines": {"CLOCK_HZ": "2000000", "SCK_HZ": "25000000", "WRITES": "1", "CARD": "2", "ALL_CARDS": "1"}
+    },
+    {
+      "name": "no-card-and-cards-that-stop",
+      "parameters": {"clock_mhz": 1, "access": "read_write"},
+      "defines": {"CLOCK_HZ": "1000000", "SCK_HZ": "25000000", "WRITES": "1", "NO_CARD": "1", "ALL_CARDS": "1"}
+    },
+    {
+      "name": "slow-cards-and-every-kind",
+      "parameters": {"clock_mhz": 1},
+      "defines": {"CLOCK_HZ": "1000000", "SCK_HZ": "25000000", "BAD_CARDS": "1", "ALL_CARDS": "1"}
+    },
+    {
+      "name": "slow-cards-and-cards-it-cannot-use",
+      "parameters": {"clock_mhz": 1, "cards": "large"},
+      "defines": {"CLOCK_HZ": "1000000", "SCK_HZ": "25000000", "BAD_CARDS": "1"}
+    }
+  ]
+}
