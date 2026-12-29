@@ -87,6 +87,8 @@ pub struct DiagramRequest {
     pub build_folder: PathBuf,
     pub top_module: String,
     pub defines: BTreeMap<String, String>,
+    /// The top module's own parameters, instead of their defaults.
+    pub parameters: BTreeMap<String, String>,
     pub board: ResolvedBoard,
     pub verbose: bool,
     /// Open the page in Logix Diagrams (Logix Viewer) when it's written.
@@ -145,10 +147,15 @@ pub fn yosys_args(req: &DiagramRequest, libraries: &[PathBuf]) -> Vec<OsString> 
         .map(|f| yosys_quote(Path::new(f)))
         .collect();
     let netlist = req.build_folder.join(FOLDER).join(NETLIST);
+    let parameters: String = req
+        .parameters
+        .iter()
+        .map(|(name, value)| format!(" -chparam {name} {value}"))
+        .collect();
     let mut args: Vec<OsString> = vec![
         "-p".into(),
         format!(
-            "{libs}read_verilog -sv {}; hierarchy -top {}; proc; opt -full; clean -purge; \
+            "{libs}read_verilog -sv {}; hierarchy -top {}{parameters}; proc; opt -full; clean -purge; \
              select =A:blackbox =A:whitebox %u %n; write_json -compat-int -selected {}",
             files.join(" "),
             req.top_module,
@@ -172,6 +179,25 @@ fn missing_top(output: &str) -> bool {
         || output.contains("did not match any module")
 }
 
+/// Yosys's messages about the top module's parameters, in plain words.
+fn parameter_problem(text: &str, top: &str) -> Option<String> {
+    static NO_VALUE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static UNKNOWN: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let no_value =
+        NO_VALUE.get_or_init(|| Regex::new(r"^Parameter `\\?(\S+)' has no default value").unwrap());
+    let unknown =
+        UNKNOWN.get_or_init(|| Regex::new(r"^Can't find object for defparam `\\?(\S+)`").unwrap());
+    if let Some(c) = no_value.captures(text) {
+        return Some(format!(
+            "{} has no default value, so its module can't be drawn on its own. Give it a \
+             default, or draw the module that uses this one.",
+            &c[1]
+        ));
+    }
+    let c = unknown.captures(text)?;
+    Some(format!("The module {top} has no parameter {}.", &c[1]))
+}
+
 /// The error for a yosys run that failed: a design error with the problems
 /// it reported, or a tool error when it reported none.
 fn yosys_error(run: &crate::runner::ToolRun, req: &DiagramRequest) -> ToolError {
@@ -190,6 +216,11 @@ fn yosys_error(run: &crate::runner::ToolRun, req: &DiagramRequest) -> ToolError 
             tool: Some("yosys".into()),
             time_ns: None,
         }];
+    }
+    for e in &mut errors {
+        if let Some(text) = parameter_problem(&e.text, &req.top_module) {
+            e.text = text;
+        }
     }
     let failed = tool_failed("yosys", "reading the design", run);
     let Some(first) = errors.first() else {
@@ -678,6 +709,7 @@ mod tests {
             build_folder: "/p/my proj/_build".into(),
             top_module: "main".into(),
             defines: BTreeMap::from([("WIDTH".into(), "8".into()), ("FAST".into(), "".into())]),
+            parameters: BTreeMap::new(),
             board: crate::board::resolve("icesugar-1-5", &None, &Default::default()).unwrap(),
             verbose: false,
             open: false,
@@ -713,6 +745,12 @@ mod tests {
             ..req()
         };
         assert!(!yosys_args(&verbose, &[]).contains(&"-q".into()));
+        let with = DiagramRequest {
+            parameters: BTreeMap::from([("DIVISOR".into(), "1000".into())]),
+            ..req()
+        };
+        let script = yosys_args(&with, &[])[1].to_string_lossy().into_owned();
+        assert!(script.contains("hierarchy -top main -chparam DIVISOR 1000; "));
     }
 
     /// A run that exited with code 1.
@@ -751,6 +789,22 @@ mod tests {
             e.message,
             "The design has errors. The top module main isn't in the design files."
         );
+        // Real yosys output for the top module's parameters.
+        for (output, message) in [
+            (
+                "/p/my proj/main.v:1: ERROR:Parameter `\\DIVISOR' has no default value and \
+                 has not been overridden!\n",
+                "main.v:1: DIVISOR has no default value, so its module can't be drawn on its \
+                 own. Give it a default, or draw the module that uses this one.",
+            ),
+            (
+                "/p/my proj/main.v:1: ERROR:Can't find object for defparam `NOPE`!\n",
+                "main.v:1: The module main has no parameter NOPE.",
+            ),
+        ] {
+            let e = yosys_error(&run(output), &req());
+            assert_eq!(e.message, format!("The design has errors. {message}"));
+        }
         let e = yosys_error(&run("Segmentation fault\n"), &req());
         assert_eq!(e.category, Category::Tool);
     }

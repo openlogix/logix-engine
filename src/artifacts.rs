@@ -86,6 +86,9 @@ pub struct OperationInputs {
     /// The request's macro definitions.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub defines: BTreeMap<String, String>,
+    /// The values a diagram gave its top module's parameters.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub parameters: BTreeMap<String, String>,
 }
 
 impl OperationInputs {
