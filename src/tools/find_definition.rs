@@ -18,7 +18,7 @@ impl EngineTool for FindDefinition {
     const DESCRIPTION: &'static str = "Finds where a name of a design is declared: a signal, \
         port, parameter, module, instance, function or named block. Give the project's \
         Verilog files, testbenches included, and the place of any use of the name (file, \
-        line, column). A connection's port, such as clk in .clk(...), gives the port in its \
+        line, column); the declaration's text and comment come with it. A connection's port, such as clk in .clk(...), gives the port in its \
         module, and a testbench path, such as count in dut.count, the signal in the design. \
         It works while the code has syntax errors. A name the files don't declare, such as \
         an FPGA primitive's, is a request error. For every use, call find_name_uses. It \

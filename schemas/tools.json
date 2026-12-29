@@ -7789,7 +7789,7 @@
   },
   {
     "name": "find_definition",
-    "description": "Finds where a name of a design is declared: a signal, port, parameter, module, instance, function or named block. Give the project's Verilog files, testbenches included, and the place of any use of the name (file, line, column). A connection's port, such as clk in .clk(...), gives the port in its module, and a testbench path, such as count in dut.count, the signal in the design. It works while the code has syntax errors. A name the files don't declare, such as an FPGA primitive's, is a request error. For every use, call find_name_uses. It writes no files.",
+    "description": "Finds where a name of a design is declared: a signal, port, parameter, module, instance, function or named block. Give the project's Verilog files, testbenches included, and the place of any use of the name (file, line, column); the declaration's text and comment come with it. A connection's port, such as clk in .clk(...), gives the port in its module, and a testbench path, such as count in dut.count, the signal in the design. It works while the code has syntax errors. A name the files don't declare, such as an FPGA primitive's, is a request error. For every use, call find_name_uses. It writes no files.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "FindDefinitionInput",
@@ -7865,6 +7865,20 @@
           "description": "The column of the name's first character there, from 1.",
           "type": "integer",
           "minimum": 0
+        },
+        "declaration": {
+          "description": "The declaration as the code has it, without its comments and without\nthe other names of a list, to show people, such as\n\"localparam [4:0] LAST = LENGTH - 1\". A module's is its header; an\ninstance's is its module and name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "comment": {
+          "description": "The declaration's comment: the one after it on its line, or else the\ncomment lines right above it, without their marks.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": false,

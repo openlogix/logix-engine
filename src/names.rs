@@ -1310,6 +1310,16 @@ pub struct Definition {
     pub line: u32,
     /// The column of the name's first character there, from 1.
     pub column: u32,
+    /// The declaration as the code has it, without its comments and without
+    /// the other names of a list, to show people, such as
+    /// "localparam [4:0] LAST = LENGTH - 1". A module's is its header; an
+    /// instance's is its module and name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declaration: Option<String>,
+    /// The declaration's comment: the one after it on its line, or else the
+    /// comment lines right above it, without their marks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
 }
 
 /// A design's names, read once for a request.
@@ -1450,6 +1460,11 @@ impl<'a> Names<'a> {
             return Err(format!("There are {count} modules named {of}."));
         }
         let &(f, line, column) = self.design.declared.get(key).ok_or_else(missing)?;
+        let (declaration, comment) = self
+            .sources
+            .get(f)
+            .and_then(|s| declaration::read(&s.text, kind, line, column))
+            .unzip();
         Ok(Definition {
             name: name.to_string(),
             kind,
@@ -1457,6 +1472,8 @@ impl<'a> Names<'a> {
             file: self.file_name(f).to_string(),
             line,
             column,
+            declaration,
+            comment: comment.flatten(),
         })
     }
 
@@ -1611,6 +1628,9 @@ impl Design {
         }
     }
 }
+
+#[path = "names_declaration.rs"]
+mod declaration;
 
 #[cfg(test)]
 #[path = "names_tests.rs"]
