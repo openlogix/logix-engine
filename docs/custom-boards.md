@@ -198,7 +198,7 @@ design's pin file says where each signal goes.
 | `uart` | `tx` (the FPGA's output), `rx`; optional `rts`, `cts`, and `usb_interface`, the USB interface that is the board's serial port | `"uart": {"type": "uart", "tx": "9", "rx": "6"}` |
 | `pmod` | `pins`: the 8 signal pins, 1 to 4 then 7 to 10 | `"pmod1": {"type": "pmod", "pins": ["4", "2", "47", "45", "3", "48", "46", "44"]}` |
 | `header` | `positions`: what each position is wired to | other connectors |
-| `led_matrix`, `spi_flash`, `usb_direct`, `unclassified` | see resource, in the [tool API](tool-api.md) | an LED matrix, an SPI flash memory, a USB port wired straight to the FPGA, and other wired pins |
+| `led_matrix`, `spi_flash`, `sd_card`, `usb_direct`, `unclassified` | see resource, in the [tool API](tool-api.md) | an LED matrix, an SPI flash memory, an SD card slot, a USB port wired straight to the FPGA, and other wired pins |
 
 `active` is `high` or `low`: whether the LED lights, or the button reads,
 at a high or a low level. Leave it out if you don't know. Pins are named as

@@ -187,7 +187,8 @@ pub struct CatalogBoard {
     /// its own fields: clock (pin, mhz), leds, buttons and switches (pins,
     /// active), rgb_led (red, green, blue, active), led_matrix (leds,
     /// colors, active), uart (tx, rx), spi_flash (cs, clk, mosi, miso, wp,
-    /// hold), usb_direct (a USB port on FPGA pins: dp, dn, pull_up,
+    /// hold), sd_card (an SD card slot: clk, cmd, dat0, dat1, dat2, dat3,
+    /// detect, detect_active), usb_direct (a USB port on FPGA pins: dp, dn, pull_up,
     /// pull_up_active), pmod (its 8 signal pins), header,
     /// and unclassified (every wired pin no other resource lists). A name
     /// with one pin is a plain port, with several a vector, bit 0 first.

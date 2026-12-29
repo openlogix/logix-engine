@@ -408,6 +408,22 @@ fn listed(resource: &Resource, tag: &str) -> Option<Listed> {
                 "USB",
             ),
         ),
+        Resource::SdCard(s) => (
+            "SD card slot",
+            9,
+            named(
+                &[
+                    (Some(&s.clk), "CLK"),
+                    (Some(&s.cmd), "CMD"),
+                    (Some(&s.dat0), "DAT0"),
+                    (s.dat1.as_ref(), "DAT1"),
+                    (s.dat2.as_ref(), "DAT2"),
+                    (Some(&s.dat3), "DAT3"),
+                    (s.detect.as_ref(), "detect"),
+                ],
+                "SD",
+            ),
+        ),
         Resource::SpiFlash(f) => (
             "Flash memory",
             9,

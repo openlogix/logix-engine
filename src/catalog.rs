@@ -1699,6 +1699,7 @@ mod tests {
             "switches",
             "uart",
             "spi_flash",
+            "sd_card",
             "usb_direct",
             "pmod",
             "header",

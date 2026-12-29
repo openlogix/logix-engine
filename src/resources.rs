@@ -427,6 +427,31 @@ resource_type!(
 );
 
 resource_type!(
+    /// An SD or microSD card slot wired to the FPGA, its lines by their SD
+    /// names. A design can use the card in SPI mode, with dat3 as CS, cmd
+    /// as the card's data in (MOSI) and dat0 as its data out (MISO), or in
+    /// SD mode.
+    SdCard {
+        clk: String,
+        cmd: String,
+        dat0: String,
+        /// Left out, as dat2, when the board doesn't wire it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dat1: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dat2: Option<String>,
+        dat3: String,
+        /// The slot's switch that tells whether a card is in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detect: Option<String>,
+        /// The level of detect with a card in. Only with detect, and left
+        /// out when unknown.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detect_active: Option<ActiveLevel>,
+    }
+);
+
+resource_type!(
     /// A USB port wired straight to FPGA pins, so the design itself speaks
     /// USB (a full-speed device made by a USB core in the design). Not the
     /// USB of a programmer or serial bridge chip on the board, which a
@@ -553,6 +578,8 @@ pub enum Resource {
     Uart(Uart),
     /// An SPI flash memory: cs, clk, mosi, miso, wp, hold.
     SpiFlash(SpiFlash),
+    /// An SD card slot: clk, cmd, dat0 to dat3, detect, detect_active.
+    SdCard(SdCard),
     /// A USB port on FPGA pins: dp, dn, pull_up, pull_up_active.
     UsbDirect(UsbDirect),
     /// A PMOD header: its 8 signal pins.
@@ -690,6 +717,18 @@ impl Resource {
                     ("HOLD", f.hold.as_ref()),
                 ]),
             ),
+            Resource::SdCard(s) => (
+                "SD card slot".into(),
+                labeled(&[
+                    ("CLK", Some(&s.clk)),
+                    ("CMD", Some(&s.cmd)),
+                    ("DAT0", Some(&s.dat0)),
+                    ("DAT1", s.dat1.as_ref()),
+                    ("DAT2", s.dat2.as_ref()),
+                    ("DAT3", Some(&s.dat3)),
+                    ("Detect", s.detect.as_ref()),
+                ]),
+            ),
             Resource::UsbDirect(u) => (
                 "USB port".into(),
                 labeled(&[
@@ -740,6 +779,7 @@ impl Resource {
             Resource::LedMatrix(m) => (None, m.active, &m.user_notes),
             Resource::Uart(u) => (None, None, &u.user_notes),
             Resource::SpiFlash(f) => (None, None, &f.user_notes),
+            Resource::SdCard(s) => (None, None, &s.user_notes),
             Resource::UsbDirect(u) => (None, None, &u.user_notes),
             Resource::Pmod(p) | Resource::Unclassified(p) => (None, None, &p.user_notes),
             Resource::Header(h) => (None, None, &h.user_notes),
@@ -754,6 +794,14 @@ impl Resource {
         }) = self
         {
             parts.push(format!("Pull-up active {}", a.word()));
+        }
+        if let Resource::SdCard(SdCard {
+            detect: Some(_),
+            detect_active: Some(a),
+            ..
+        }) = self
+        {
+            parts.push(format!("Detect {} with a card in", a.word()));
         }
         if self.ultra_bright() == Some(true) {
             parts.push("Ultra bright".into());
@@ -807,6 +855,7 @@ impl Resource {
             Resource::LedMatrix(m) => fields!(m),
             Resource::Uart(u) => fields!(u),
             Resource::SpiFlash(f) => fields!(f),
+            Resource::SdCard(s) => fields!(s),
             Resource::UsbDirect(u) => fields!(u),
             Resource::Pmod(p) | Resource::Unclassified(p) => fields!(p),
             Resource::Header(h) => fields!(h),
@@ -824,10 +873,11 @@ impl Resource {
             Resource::Switches(_) => 5,
             Resource::Uart(_) => 6,
             Resource::SpiFlash(_) => 7,
-            Resource::UsbDirect(_) => 8,
-            Resource::Pmod(_) => 9,
-            Resource::Header(_) => 10,
-            Resource::Unclassified(_) => 11,
+            Resource::SdCard(_) => 8,
+            Resource::UsbDirect(_) => 9,
+            Resource::Pmod(_) => 10,
+            Resource::Header(_) => 11,
+            Resource::Unclassified(_) => 12,
         }
     }
 
@@ -876,6 +926,18 @@ impl Resource {
             .into_iter()
             .filter_map(|(n, p)| p.map(|p| (n.into(), p.as_str())))
             .collect(),
+            Resource::SdCard(s) => [
+                ("clk", Some(&s.clk)),
+                ("cmd", Some(&s.cmd)),
+                ("dat0", Some(&s.dat0)),
+                ("dat1", s.dat1.as_ref()),
+                ("dat2", s.dat2.as_ref()),
+                ("dat3", Some(&s.dat3)),
+                ("detect", s.detect.as_ref()),
+            ]
+            .into_iter()
+            .filter_map(|(n, p)| p.map(|p| (n.into(), p.as_str())))
+            .collect(),
             Resource::UsbDirect(u) => [
                 ("dp", Some(&u.dp)),
                 ("dn", Some(&u.dn)),
@@ -904,6 +966,7 @@ impl Resource {
             Resource::LedMatrix(m) => m.io_standard,
             Resource::Uart(u) => u.io_standard,
             Resource::SpiFlash(f) => f.io_standard,
+            Resource::SdCard(s) => s.io_standard,
             Resource::UsbDirect(u) => u.io_standard,
             Resource::Pmod(p) | Resource::Unclassified(p) => p.io_standard,
             Resource::Header(h) => h.io_standard,
@@ -919,6 +982,7 @@ impl Resource {
             Resource::LedMatrix(m) => &m.requires,
             Resource::Uart(u) => &u.requires,
             Resource::SpiFlash(f) => &f.requires,
+            Resource::SdCard(s) => &s.requires,
             Resource::UsbDirect(u) => &u.requires,
             Resource::Pmod(p) | Resource::Unclassified(p) => &p.requires,
             Resource::Header(h) => &h.requires,
@@ -934,6 +998,7 @@ impl Resource {
             Resource::LedMatrix(m) => m.ai_hints.as_ref(),
             Resource::Uart(u) => u.ai_hints.as_ref(),
             Resource::SpiFlash(f) => f.ai_hints.as_ref(),
+            Resource::SdCard(s) => s.ai_hints.as_ref(),
             Resource::UsbDirect(u) => u.ai_hints.as_ref(),
             Resource::Pmod(p) | Resource::Unclassified(p) => p.ai_hints.as_ref(),
             Resource::Header(h) => h.ai_hints.as_ref(),
@@ -1025,6 +1090,12 @@ pub fn problems(resources: &Resources, family: Option<Family>) -> Vec<(String, S
                 for (field, text) in header_problems(h) {
                     add(&field, text);
                 }
+            }
+            Resource::SdCard(s) if s.detect.is_none() && s.detect_active.is_some() => {
+                add(
+                    "detect_active",
+                    "Only with detect: leave it out, or add detect.".into(),
+                );
             }
             Resource::UsbDirect(u) => match (&u.pull_up, u.pull_up_active) {
                 (Some(_), None) => add(
@@ -1282,12 +1353,40 @@ mod tests {
                 "switches",
                 "uart",
                 "spi_flash",
+                "sd_card",
                 "usb_direct",
                 "pmod",
                 "header",
                 "unclassified"
             ]
         );
+    }
+
+    #[test]
+    fn sd_card() {
+        let r = res(serde_json::json!({
+            "sd": {"type": "sd_card", "clk": "36", "cmd": "37", "dat0": "39", "dat3": "38"},
+            "sd2": {"type": "sd_card", "clk": "1", "cmd": "2", "dat0": "3", "dat1": "4", "dat2": "5",
+                    "dat3": "6", "detect": "7", "detect_active": "low"}
+        }));
+        assert!(problems(&r, Some(Family::Ice40)).is_empty());
+        let texts = |name: &str| (r[name].type_and_pins(), r[name].notes_text());
+        assert_eq!(
+            texts("sd"),
+            (
+                (
+                    "SD card slot".to_string(),
+                    "CLK 36, CMD 37, DAT0 39, DAT3 38".to_string()
+                ),
+                String::new()
+            )
+        );
+        assert_eq!(texts("sd2").1, "Detect low with a card in");
+        let bad = res(serde_json::json!({
+            "a": {"type": "sd_card", "clk": "1", "cmd": "2", "dat0": "3", "dat3": "4", "detect_active": "low"}
+        }));
+        let p = problems(&bad, Some(Family::Ice40));
+        assert_eq!(p.len(), 1, "{p:?}");
     }
 
     #[test]
