@@ -5,9 +5,8 @@
 // it may use once the card has started; WRITES, when the module writes too;
 // NO_CARD, to test no card and cards that stop answering, or BAD_CARDS, slow
 // cards and cards it can't use, instead of the usual reads and writes: these
-// take seconds of simulated time. ALL_CARDS, when the module takes cards of 2
-// GB or less too; CARD, the card used: 0, SDHC or SDXC (the default), 1, a card
-// of 2 GB or less, and 2, an old one, from before SDHC.
+// take seconds of simulated time. CARD, the card used: 0, SDHC or SDXC (the
+// default), 1, a card of 2 GB or less, and 2, an old one, from before SDHC.
 `timescale 1ns / 1ps
 
 `ifndef CARD
@@ -231,13 +230,11 @@ module sd_card_tb;
           queue.push_back(8'h80);
           queue.push_back(8'h00);
         end
-`ifdef ALL_CARDS
         6'd16: begin
           if (f[39:8] != 32'd512) $error("%s: command 16 with %h", test, f[39:8]);
           sized = 1'b1;
           answer(8'h00);
         end
-`endif
         6'd13: begin
           answer(8'h00);
           queue.push_back(bad_status ? 8'h04 : 8'h00);
@@ -623,7 +620,6 @@ module sd_card_tb;
     #(1.7e9);
     if (error !== 1'b1 || ready !== 1'b0) $error("%s: error is %b, ready %b", test, error, ready);
     powered = 1'b1;
-  `ifdef ALL_CARDS
     // Cards of each kind, one after the other in the slot, with no reset.
     for (n = 0; n < 6; n = n + 1) begin
       test = n % 3 == 0 ? "an SDHC card" : n % 3 == 1 ? "a card of 2 GB or less" : "an old card";
@@ -636,21 +632,6 @@ module sd_card_tb;
       run(1'b0, 1'b0, asked_block);
       if (error !== 1'b1) $error("%s: error is %b once it's out", test, error);
     end
-  `else
-    for (n = 0; n < 2; n = n + 1) begin
-      test = n == 0 ? "a card of 2 GB or less" : "an old card";
-      reset <= 1'b1;
-      repeat (3) @(posedge clk);
-      put_in;
-      high_capacity   = n != 0;
-      answers_version = n == 0;
-      @(posedge clk) reset <= 1'b0;
-      #(1.0e9);
-      if (error !== 1'b0) $error("%s: error too early", test);
-      #(0.7e9);
-      if (error !== 1'b1 || ready !== 1'b0) $error("%s: error is %b, ready %b", test, error, ready);
-    end
-  `endif
 `else
     // The first round starts without a reset, from the values the FPGA
     // loads, the second after one in the middle of a read, and the third
