@@ -30,7 +30,7 @@ impl EngineTool for EditConstraintFile {
         on that pin and, for an input on a board clock, the clock's speed, so call it alone \
         for the usual case; without pin, the port leaves the file with its settings); \
         set_io_standard (value, such as LVCMOS33), set_pull (value: up, down or none, \
-        or one of get_board_pins' pulls), \
+        or a stronger pull-up, such as up_10k, from get_board_pins' pulls), \
         set_drive (ma), set_clock (mhz), set_global_clock (value, such as BUFG; Gowin), \
         set_bank_voltage (value, such as 3.3; Gowin), set_option (a port's other settings: name and value, \
         as get_board_pins' settings.options lists them, such as slew_rate and fast) and \

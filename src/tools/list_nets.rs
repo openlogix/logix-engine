@@ -177,7 +177,7 @@ pub struct BoardPin {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub port: Option<String>,
     /// What the pin is, as get_fpga_pins gives it, when the FPGA tools'
-    /// database says (Gowin and Xilinx), such as IO_L1P_T0_34.
+    /// database says, such as IO_L1P_T0_34.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub function: Option<String>,
 }
