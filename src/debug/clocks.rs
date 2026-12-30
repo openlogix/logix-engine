@@ -4,7 +4,7 @@
 //! clock is read or set across clock domains.
 //!
 //! It reads yosys's JSON of the flattened top module, as `list_nets` makes
-//! it (read, hierarchy, proc, flatten, insbuf), where registers are yosys's
+//! it (read, hierarchy, flatten, insbuf, proc), where registers are yosys's
 //! own flip-flop cells (`$dff`, `$adff`, ...) and whatever a design
 //! instantiates by hand from its FPGA's cell library.
 //!

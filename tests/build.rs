@@ -2583,6 +2583,143 @@ async fn a_debug_build_works_on_every_family() {
     }
 }
 
+/// Registers that read driven nets set by plain connections and by always @*
+/// blocks: a constant, one with an if, a wider constant, another net's
+/// alias, a constant inside a submodule, and combinational logic.
+const DEBUG_REGISTERS: &str = r#"module sub(input CLK, input [3:0] d, output reg [3:0] q = 0, output reg [1:0] kq = 0);
+  wire [1:0] k = 2'd2;
+  always @(posedge CLK) begin
+    q <= d;
+    kq <= k;
+  end
+endmodule
+
+module main(input CLK, output LED0);
+  reg [7:0] count = 0;
+  always @(posedge CLK) count <= count + 1;
+  wire go = 1'b0;
+  wire [3:0] level = 4'd5;
+  wire copy = count[7];
+  reg comb;
+  always @* comb = count[6] & count[5];
+  reg go_q = 0, go_if_q = 0, copy_q = 0, comb_q = 0;
+  reg [3:0] level_q = 0;
+  always @(posedge CLK) begin
+    go_q <= go;
+    if (count[0]) go_if_q <= go;
+    level_q <= level;
+    copy_q <= copy;
+    comb_q <= comb;
+  end
+  wire [3:0] sq;
+  wire [1:0] skq;
+  sub s(.CLK(CLK), .d(level), .q(sq), .kq(skq));
+  assign LED0 = ^{go_q, go_if_q, level_q, copy_q, comb_q, sq, skq};
+endmodule
+"#;
+
+/// Every load of a driven net sees the debugger's value, the registers that
+/// read it directly included: in the design after the cut, each register's
+/// inputs lead back to the net's debugger side, `<net>.i`.
+#[tokio::test]
+async fn registers_see_a_driven_nets_value() {
+    let state = engine().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = dunce::canonicalize(tmp.path()).unwrap();
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/designs/blinky-xilinx");
+    std::fs::copy(from.join("main.xdc"), src.join("main.xdc")).unwrap();
+    std::fs::write(src.join("main.v"), DEBUG_REGISTERS).unwrap();
+    let expected = [
+        ("go", vec!["go_q", "go_if_q"]),
+        ("level", vec!["level_q", "s.q"]),
+        ("copy", vec!["copy_q"]),
+        ("comb", vec!["comb_q"]),
+        ("s.k", vec!["s.kq"]),
+    ];
+
+    // list_nets offers them all to drive.
+    let input: logix_engine::tools::list_nets::ListNetsInput = serde_json::from_value(json!({
+        "board": "arty-a7-35t",
+        "top_module": "main",
+        "source_folder": src,
+        "source_files": ["main.v"],
+    }))
+    .unwrap();
+    let nets = logix_engine::tools::list_nets::run(&state, input, &call())
+        .await
+        .unwrap()
+        .nets;
+    let mut toml =
+        String::from("clock = \"CLK\"\nuplink = { kind = \"uart\", resource = \"uart\" }\n");
+    for (net, _) in &expected {
+        let path = format!("main.{net}");
+        let listed = nets.iter().find(|n| n.path == path);
+        assert!(listed.is_some_and(|n| n.can_drive), "{path} isn't offered");
+        toml += &format!("\n[[drive]]\nnet = \"{path}\"\n");
+    }
+    std::fs::write(src.join("debug.toml"), toml).unwrap();
+    build_it(
+        &state,
+        &src,
+        json!({
+            "board": "arty-a7-35t",
+            "constraint_file": "main.xdc",
+            "debug_file": "debug.toml",
+            "build_folder": src.join("_build_debug"),
+        }),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the debug build failed: {e:?}"));
+
+    let post = std::fs::read(src.join("_build_debug/debug_src/post.json")).unwrap();
+    let post: serde_json::Value = serde_json::from_slice(&post).unwrap();
+    let module = &post["modules"]["main"];
+    let bits = |v: &serde_json::Value| v.as_array().cloned().unwrap_or_default();
+    // Everything a register's bits come from, back to other registers.
+    let sources = |register: &str| {
+        let mut todo = bits(&module["netnames"][register]["bits"]);
+        assert!(!todo.is_empty(), "no {register}");
+        let mut first = true;
+        let mut seen = Vec::new();
+        while !todo.is_empty() {
+            let mut next = Vec::new();
+            for c in module["cells"].as_object().unwrap().values() {
+                let is_register = c["type"].as_str().unwrap().contains("dff");
+                if is_register != first {
+                    continue;
+                }
+                let ports = c["connections"].as_object().unwrap();
+                let side = |dir: &str| {
+                    ports
+                        .iter()
+                        .filter(|(p, _)| c["port_directions"][p.as_str()] == dir)
+                        .flat_map(|(_, b)| bits(b))
+                        .collect::<Vec<_>>()
+                };
+                if side("output").iter().any(|b| todo.contains(b)) {
+                    next.extend(side("input"));
+                }
+            }
+            first = false;
+            next.retain(|b| !seen.contains(b));
+            seen.extend(next.clone());
+            todo = next;
+        }
+        seen
+    };
+    for (net, registers) in &expected {
+        let driven = bits(&module["ports"][format!("{net}.i")]["bits"]);
+        assert!(!driven.is_empty(), "{net} isn't cut");
+        for register in registers {
+            let from = sources(register);
+            assert!(
+                driven.iter().all(|b| from.contains(b)),
+                "{register} doesn't see the value driven on {net}"
+            );
+        }
+    }
+}
+
 /// A design with a case statement, which yosys turns into a $pmux.
 const DEBUG_CASE: &str = r#"module main(input CLK, output LED0);
   reg [23:0] count = 0;

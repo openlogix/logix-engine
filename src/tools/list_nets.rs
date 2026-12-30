@@ -2,7 +2,7 @@
 //! can offer them to choose from (such as Logix IDE's net picker).
 //!
 //! It runs yosys's read and elaboration only, the same first steps as the
-//! debug build's pre-pass (read, hierarchy, proc, flatten), and lists the
+//! debug build's pre-pass (read, hierarchy, flatten, proc), and lists the
 //! top module's named nets after flattening, named as debug files name them:
 //! from the top module, with a dot between instance levels
 //! (`top.u_counter.count`).
@@ -13,7 +13,7 @@ use std::ffi::OsString;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::debug::build::{cells_sim, constraint_pins, pin_labels, read_json};
+use crate::debug::build::{constraint_pins, pin_labels, read_design, read_json};
 use crate::debug::clocks::Clocks;
 use crate::debug::pads::unreachable;
 use crate::errors::{Category, ToolError};
@@ -420,16 +420,15 @@ pub(crate) async fn elaborate(
     let tmp = tempfile::tempdir()
         .map_err(|e| ToolError::engine(format!("Can't make a temporary folder: {e}")))?;
     let json_path = tmp.path().join("nets.json");
-    // insbuf, as in a debug build's prepass: a net set by a plain connection
-    // (`wire en = 1'b0;`, `wire a = b;`) gets a buffer cell, so it keeps bits
-    // of its own and its own loads. Without it, yosys merges it into what
+    // Every net buffered, as a debug build's prepass does for driven ones: a
+    // net set by a plain connection (`wire en = 1'b0;`, `wire a = b;`) keeps
+    // bits of its own and its own loads. Without it, yosys merges it into what
     // sets it, and a constant net looks as if nothing read it, though the
     // debug build can drive it. Then setattr: yosys marks a module with
     // nothing in it but ports a black box, and would leave it out.
     let script = format!(
-        "read_verilog -lib {cells}; hierarchy -top {top}; proc -noopt; flatten; \
-         insbuf; setattr -mod -unset blackbox ={top}; select {top}; write_json -selected \"{json}\"",
-        cells = cells_sim(toolchain),
+        "{read}setattr -mod -unset blackbox ={top}; select {top}; write_json -selected \"{json}\"",
+        read = read_design(toolchain, design.top_module, &["*".to_string()]),
         top = design.top_module,
         json = json_path.to_string_lossy()
     );
