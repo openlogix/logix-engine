@@ -287,6 +287,7 @@ pub fn edit(
                     ActionCode::FixDebugFile,
                     "Fix the file by hand, or give an empty text to start a new one in its place.",
                 )
+                .for_people("Fix the file by hand, or start a new one in its place.")
                 .with_data("setting", "file")
             })?,
         }

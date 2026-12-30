@@ -5248,6 +5248,13 @@
           "description": "The code without its marks (text without the begin line, the\nvalues and the end line): the module and its own comments, for a\nhost to show.",
           "type": "string",
           "default": ""
+        },
+        "ports": {
+          "description": "The module's ports, in order, read from its code: for a host to draw\nthe module or list what to connect. Empty for lines to paste.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Port"
+          }
         }
       },
       "required": [
@@ -5316,6 +5323,42 @@
             "parameter",
             "label",
             "values"
+          ]
+        },
+        "Port": {
+          "description": "One port of a module.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            },
+            "direction": {
+              "description": "input, output or inout.",
+              "type": "string"
+            },
+            "width": {
+              "description": "Its width in bits, from its range (1 without one, 0 when the range\nisn't plain numbers).",
+              "type": "integer",
+              "minimum": 0
+            },
+            "range": {
+              "description": "Its range as written, such as [7:0]; empty without one.",
+              "type": "string"
+            },
+            "comment": {
+              "description": "The comment after it, such as \"1 while pressed\"; empty without one.",
+              "type": "string"
+            },
+            "group": {
+              "description": "The group of ports it's in, such as \"SD card\": the comment on a line\nof its own before them; empty before the first one.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "direction",
+            "width"
           ]
         }
       }
@@ -5715,6 +5758,10 @@
             },
             "comment": {
               "description": "The comment after it, such as \"1 while pressed\"; empty without one.",
+              "type": "string"
+            },
+            "group": {
+              "description": "The group of ports it's in, such as \"SD card\": the comment on a line\nof its own before them; empty before the first one.",
               "type": "string"
             }
           },
@@ -7272,8 +7319,26 @@
           },
           "minItems": 1
         },
+        "indentation": {
+          "description": "The spaces a block is indented by, 1 to 16. Omitted means 2.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "maximum": 16,
+          "minimum": 1
+        },
+        "line_length": {
+          "description": "The longest a line may be, 40 to 1000: longer ones are wrapped where\npossible, and short ones may be joined up to it. Omitted means 100.\nThe code Wizards make has lines of up to 80.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "maximum": 1000,
+          "minimum": 40
+        },
         "verible_options": {
-          "description": "Extra options for Verible's formatter, each as --name or\n--name=value, such as [\"--column_limit=80\",\n\"--indentation_spaces=4\"].\nDefaults to none, which gives Verible's default style.",
+          "description": "Extra options for Verible's formatter, for what indentation and\nline_length don't cover, each as --name or\n--name=value, such as [\"--port_declarations_alignment=align\"]. They\nwin over the two fields.\nDefaults to none, which gives Verible's default style.",
           "type": "array",
           "items": {
             "type": "string"
@@ -8679,6 +8744,14 @@
           "description": "The report for people, the preferred way to show a build's resource\nuse to people, a line each: the main resource always, the\nothers when used, then each clock, such as \"The design uses 27 of\n7680 logic cells (1%).\" and \"Clock sys_clk: max 194.4 MHz.\", with\ncheck_clocks also its target and result. Show it as is; its wording can change in any version.",
           "type": "string"
         },
+        "report_lines": {
+          "description": "The report's lines, for a host that marks some, such as in color:\neach with its text, its level and, for a clock's, the clock. Without\ncheck_clocks, the line of a clock too slow for its target is a\nwarning and also gives the target.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportLine"
+          },
+          "default": []
+        },
         "report_summary": {
           "description": "The report in one line, for a status bar, such as \"Uses 1% of\nlogic cells.\" Empty when there's nothing to\nreport.",
           "type": "string"
@@ -8988,6 +9061,41 @@
             }
           ]
         },
+        "ReportLine": {
+          "description": "One line of the build's report.",
+          "type": "object",
+          "properties": {
+            "text": {
+              "description": "The line, such as \"Clock clk: max 44.9 MHz.\"",
+              "type": "string"
+            },
+            "level": {
+              "description": "info; error for a clock that failed the clock check; warning for one\ntoo slow for its target when the clocks aren't checked.",
+              "$ref": "#/$defs/Severity"
+            },
+            "clock": {
+              "description": "The clock the line is about, by its name. Omitted for the others.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "level"
+          ]
+        },
+        "Severity": {
+          "description": "How serious a diagnostic is.",
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ]
+        },
         "Diagnostic": {
           "description": "A problem reported by a tool, at a file and line when known.",
           "type": "object",
@@ -9040,15 +9148,6 @@
           "required": [
             "severity",
             "text"
-          ]
-        },
-        "Severity": {
-          "description": "How serious a diagnostic is.",
-          "type": "string",
-          "enum": [
-            "error",
-            "warning",
-            "info"
           ]
         },
         "CommandRecord": {
@@ -10495,8 +10594,13 @@
               "$ref": "#/$defs/ActionCode"
             },
             "description": {
-              "description": "The suggested action, in words.",
+              "description": "The suggested action, in words. It may be for an AI agent, such as\nwhich tool to call.",
               "type": "string"
+            },
+            "for_people": {
+              "description": "The suggested action for a host to show to a person, after the\nerror's message: it names no tools or fields.",
+              "type": "string",
+              "default": ""
             }
           },
           "required": [

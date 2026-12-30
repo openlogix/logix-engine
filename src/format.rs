@@ -98,6 +98,23 @@ pub fn check_option(option: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The options for a style: Verible's own defaults for what's omitted.
+pub fn style_options(indentation: Option<u32>, line_length: Option<u32>) -> Vec<String> {
+    let mut options = Vec::new();
+    if let Some(n) = indentation {
+        options.push(format!("--indentation_spaces={n}"));
+        // Ports and wrapped lines go 4 spaces in, unless a block's
+        // indentation is wider.
+        if n > 4 {
+            options.push(format!("--wrap_spaces={n}"));
+        }
+    }
+    if let Some(n) = line_length {
+        options.push(format!("--column_limit={n}"));
+    }
+    options
+}
+
 /// The formatter's arguments for one file: the standard command, the request's
 /// options, then the file.
 pub fn formatter_args(req: &FormatRequest, file: &str) -> Vec<OsString> {

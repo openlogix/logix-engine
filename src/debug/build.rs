@@ -676,6 +676,7 @@ fn uart_conflict(pins: &BTreeMap<String, String>, tx: &str, rx: &str) -> Option<
                 ActionCode::ChooseDebugUart,
                 "Remove the design's ports on the debugger's UART pins, or choose another UART for the debugger (uplink's tx and rx), such as a USB serial adapter's.",
             )
+            .for_people("Remove the design's ports on the debugger's UART pins, or choose another UART for the debugger, such as a USB serial adapter's.")
             .with_data("ports", ports)
             .with_data("pins", port_pins)
             .with_data("roles", roles)

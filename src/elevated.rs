@@ -647,6 +647,7 @@ pub fn no_prompt_error(request: &Request, why: &str) -> ToolError {
         crate::errors::ActionCode::FixDevicePermissions,
         "Run data.terminal_commands in a terminal (sudo asks for the user's password), then list the devices again.",
     )
+    .for_people("Then try again.")
     .with_data("terminal_commands", lines)
 }
 

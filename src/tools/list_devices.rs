@@ -653,10 +653,10 @@ fn status_for(
                 .chain(seen.bootloader_note.as_ref().map(|n| format!("Note: {n}")))
                 .chain(connection_hints(seen))
                 .collect(),
-            Some(crate::errors::Action {
-                code: crate::errors::ActionCode::ConnectBoard,
-                description: format!("Connect the {board_name} by USB, then retry."),
-            }),
+            Some(crate::errors::Action::new(
+                crate::errors::ActionCode::ConnectBoard,
+                format!("Connect the {board_name} by USB, then retry."),
+            )),
         ),
         (n, _) => status(
             StatusCode::Several,
@@ -823,12 +823,12 @@ pub fn locate(
     }
     let scanned = scan()?;
     let Some(device) = scanned.iter().find(|d| same_device(&d.id, id)).cloned() else {
-        return Err(
-            ToolError::setup("The device isn't connected anymore.").with_action(
+        return Err(ToolError::setup("The device isn't connected anymore.")
+            .with_action(
                 crate::errors::ActionCode::ConnectBoard,
                 "Connect the board, list the devices again and retry.",
-            ),
-        );
+            )
+            .for_people("Connect the board, then try again."));
     };
     let same_ids: Vec<String> = scanned
         .iter()

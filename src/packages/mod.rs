@@ -282,6 +282,7 @@ fn download_error(name: &str, problem: impl std::fmt::Display) -> ToolError {
             ActionCode::DownloadPackages,
             format!("Download the {name} package, then retry. Check the network connection and the free disk space."),
         )
+        .for_people("Check the network connection and the free disk space, then try again.")
         .with_data("package", name)
 }
 
@@ -624,6 +625,7 @@ impl PackageManager {
                 ActionCode::DownloadPackages,
                 "Download the packages, which reads the remote config first, then retry.",
             )
+            .for_people("Check for updates, then try again.")
         })
     }
 
@@ -818,6 +820,7 @@ impl PackageManager {
             ActionCode::DownloadPackages,
             "Download the required packages, then retry. Automatic download is turned off.",
         )
+        .for_people("Check for updates to download them, then try again.")
     }
 
     /// Downloads or repairs a package. `phases` must be in the package's

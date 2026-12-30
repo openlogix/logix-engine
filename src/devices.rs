@@ -767,33 +767,33 @@ pub fn board_matches_and_promotion(
 /// What makes a device the engine can't open usable, on this platform.
 pub fn unreachable_action() -> Action {
     if cfg!(windows) {
-        Action {
-            code: ActionCode::InstallDrivers,
-            description: "Install the driver this device needs with install_driver (ask the user first), then list the devices again."
-                .into(),
-        }
+        Action::new(
+            ActionCode::InstallDrivers,
+            "Install the driver this device needs with install_driver (ask the user first), then list the devices again.",
+        )
+        .for_people(crate::driver_texts::fix())
     } else if cfg!(target_os = "linux") {
-        Action {
-            code: ActionCode::FixDevicePermissions,
-            description: "Add a udev rule that lets this user open the device with install_driver (ask the user first), then list the devices again."
-                .into(),
-        }
+        Action::new(
+            ActionCode::FixDevicePermissions,
+            "Add a udev rule that lets this user open the device with install_driver (ask the user first), then list the devices again.",
+        )
+        .for_people(crate::driver_texts::fix())
     } else {
-        Action {
-            code: ActionCode::FixDevicePermissions,
-            description: "Allow this user to access the USB device, then list the devices again."
-                .into(),
-        }
+        Action::new(
+            ActionCode::FixDevicePermissions,
+            "Allow this user to access the USB device, then list the devices again.",
+        )
+        .for_people(crate::driver_texts::fix())
     }
 }
 
 /// What to do about a device that has its driver but that Windows can't
 /// open yet (driver_texts::not_open_yet).
 pub fn not_open_yet_action() -> Action {
-    Action {
-        code: ActionCode::ConnectBoard,
-        description: crate::driver_texts::NOT_OPEN_YET_FIX.into(),
-    }
+    Action::new(
+        ActionCode::ConnectBoard,
+        crate::driver_texts::NOT_OPEN_YET_FIX,
+    )
 }
 
 /// Finds the device a device ID names among the connected devices. The ID
@@ -819,6 +819,7 @@ pub fn find(devices: &[Device], id: &str, board_name: &str) -> Result<Device, To
             ActionCode::ConnectBoard,
             format!("Connect the {board_name} by USB, list the devices again and choose it."),
         )
+        .for_people(format!("Connect the {board_name} by USB, then try again."))
     };
     let Some(d) = devices.iter().find(|d| d.location == *location) else {
         return Err(gone());
@@ -830,7 +831,8 @@ pub fn find(devices: &[Device], id: &str, board_name: &str) -> Result<Device, To
         let action = unreachable_action();
         return Err(
             ToolError::setup(format!("The {board_name} was found but can't be opened."))
-                .with_action(action.code, action.description),
+                .with_action(action.code, action.description)
+                .for_people(action.for_people),
         );
     }
     Ok(d.clone())

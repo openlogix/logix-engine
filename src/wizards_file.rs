@@ -47,7 +47,7 @@ static MODULE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*module\s+([A-Za-z_][A-Za-z0-9_$]*)").unwrap());
 static PORT_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"^\s*(input|output|inout)\b\s*(?:wire|reg|logic)?\s*(?:signed\s*)?(\[[^\]]*\])?\s*([A-Za-z_][A-Za-z0-9_$]*)",
+        r"^\s*(input|output|inout)\b\s*(?:wire|reg|logic|tri)?\s*(?:signed\s*)?(\[[^\]]*\])?\s*([A-Za-z_][A-Za-z0-9_$]*)",
     )
     .unwrap()
 });
@@ -120,7 +120,7 @@ pub struct ModuleValue {
 }
 
 /// One port of a module.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Port {
     /// Its name.
     pub name: String,
@@ -135,6 +135,10 @@ pub struct Port {
     /// The comment after it, such as "1 while pressed"; empty without one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub comment: String,
+    /// The group of ports it's in, such as "SD card": the comment on a line
+    /// of its own before them; empty before the first one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
 }
 
 /// The result of an edit.
@@ -226,11 +230,12 @@ fn module_name(lines: &[String], code: &WizardCode) -> String {
 
 /// The ports of the first module in a block's lines (ANSI style, one port
 /// per line, as Wizards write them).
-fn ports(block: &[String]) -> Vec<Port> {
+pub fn ports(block: &[String]) -> Vec<Port> {
     let Some(start) = block.iter().position(|l| MODULE_RE.is_match(l)) else {
         return Vec::new();
     };
     let mut out = Vec::new();
+    let mut group = String::new();
     for l in &block[start..] {
         let (code, comment) = match l.find("//") {
             Some(i) => (&l[..i], l[i + 2..].trim().to_string()),
@@ -240,6 +245,13 @@ fn ports(block: &[String]) -> Vec<Port> {
         let code_after_module = code_after_module
             .trim_start()
             .trim_start_matches(['(', ' ']);
+        if code.trim().is_empty() && !comment.is_empty() {
+            group = comment.clone();
+        }
+        // The port list starts: what came before was about the parameters.
+        if out.is_empty() && code.trim_end().ends_with('(') {
+            group.clear();
+        }
         if let Some(c) = PORT_RE.captures(code_after_module) {
             let range = c.get(2).map(|m| m.as_str().to_string()).unwrap_or_default();
             out.push(Port {
@@ -248,6 +260,7 @@ fn ports(block: &[String]) -> Vec<Port> {
                 width: width(&range),
                 range: range.replace(' ', ""),
                 comment,
+                group: group.clone(),
             });
         }
         if code.contains(");") {
@@ -568,6 +581,26 @@ mod tests {
         assert!(!r2.modules[0].on);
         let empty = edit(&r2.text, Operation::Delete, Some(0), None, None, None).unwrap();
         assert!(empty.modules.is_empty());
+    }
+
+    #[test]
+    fn ports_in_groups() {
+        let code = "// About it.\nmodule sd #(\n    // The size.\n    parameter N = $clog2(8)  // Bits\n) (\n    input  wire       clk,   // 12 MHz\n    // Your design\n    output reg  [N-1:0] data,\n    input  wire start,\n    // SD card\n    inout tri [3:0] sd_d\n);\n// Inside\nendmodule";
+        let lines: Vec<String> = code.lines().map(String::from).collect();
+        let found: Vec<(String, String, String)> = ports(&lines)
+            .into_iter()
+            .map(|p| (p.name, p.range, p.group))
+            .collect();
+        let want = [
+            ("clk", "", ""),
+            ("data", "[N-1:0]", "Your design"),
+            ("start", "", "Your design"),
+            ("sd_d", "[3:0]", "SD card"),
+        ];
+        assert_eq!(found.len(), want.len(), "{found:?}");
+        for ((name, range, group), w) in found.iter().zip(want) {
+            assert_eq!((name.as_str(), range.as_str(), group.as_str()), w);
+        }
     }
 
     #[test]

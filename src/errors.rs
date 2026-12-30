@@ -108,8 +108,31 @@ pub enum ActionCode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Action {
     pub code: ActionCode,
-    /// The suggested action, in words.
+    /// The suggested action, in words. It may be for an AI agent, such as
+    /// which tool to call.
     pub description: String,
+    /// The suggested action for a host to show to a person, after the
+    /// error's message: it names no tools or fields.
+    #[serde(default)]
+    pub for_people: String,
+}
+
+impl Action {
+    /// An action whose description suits people too.
+    pub fn new(code: ActionCode, description: impl Into<String>) -> Self {
+        let description = description.into();
+        Action {
+            code,
+            for_people: description.clone(),
+            description,
+        }
+    }
+
+    /// Other words for people, when the description is for an AI agent.
+    pub fn for_people(mut self, text: impl Into<String>) -> Self {
+        self.for_people = text.into();
+        self
+    }
 }
 
 /// Why a tool could not do its job.
@@ -161,10 +184,14 @@ impl ToolError {
     }
 
     pub fn with_action(mut self, code: ActionCode, description: impl Into<String>) -> Self {
-        self.action = Some(Action {
-            code,
-            description: description.into(),
-        });
+        self.action = Some(Action::new(code, description));
+        self
+    }
+
+    /// Other words for people for the error's action, when its description
+    /// is for an AI agent.
+    pub fn for_people(mut self, text: impl Into<String>) -> Self {
+        self.action = self.action.map(|a| a.for_people(text));
         self
     }
 
@@ -185,6 +212,9 @@ impl ToolError {
             ActionCode::DownloadPackages,
             format!("Download the {name} package again, which may be damaged."),
         )
+        .for_people(format!(
+            "The {name} package may be damaged. Do the same again, and it's downloaded again."
+        ))
         .with_data("package", name)
     }
 
@@ -202,10 +232,10 @@ mod tests {
     #[test]
     fn serializes_with_the_documented_field_names() {
         let mut err = ToolError::new(Category::Setup, "No Alhambra II is connected.");
-        err.action = Some(Action {
-            code: ActionCode::ConnectBoard,
-            description: "Connect the Alhambra II by USB, then retry.".into(),
-        });
+        err.action = Some(Action::new(
+            ActionCode::ConnectBoard,
+            "Connect the Alhambra II by USB, then retry.",
+        ));
         assert_eq!(
             serde_json::to_value(&err).unwrap(),
             json!({
@@ -215,7 +245,8 @@ mod tests {
                 "diagnostics": [],
                 "action": {
                     "code": "connect_board",
-                    "description": "Connect the Alhambra II by USB, then retry."
+                    "description": "Connect the Alhambra II by USB, then retry.",
+                    "for_people": "Connect the Alhambra II by USB, then retry."
                 }
             })
         );
