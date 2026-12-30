@@ -1236,7 +1236,8 @@ fn open_error(name: &str, e: &serialport::Error) -> ToolError {
         .with_action(
             ActionCode::ConnectBoard,
             "Connect the board by USB, list the devices again and choose its serial port.",
-        ),
+        )
+        .for_people("Connect the board by USB, then choose its serial port."),
         serialport::ErrorKind::Io(std::io::ErrorKind::PermissionDenied) if cfg!(target_os = "linux") => {
             ToolError::setup(format!(
                 "Can't open the serial port {name}: permission denied. Another program may have it open, or the board's udev rule is missing or older than its serial ports (added 2026-11-19)."
@@ -1245,6 +1246,7 @@ fn open_error(name: &str, e: &serialport::Error) -> ToolError {
                 ActionCode::FixDevicePermissions,
                 "Close other programs using the port; else add the board's udev rule (install_driver), removing an older one first (uninstall_driver).",
             )
+            .for_people("Close other programs using the port, or add the board's udev rule, removing an older one first.")
         }
         _ => ToolError::setup(format!(
             "Can't open the serial port {name}: {e}. Another program may have it open: close it, then try again."

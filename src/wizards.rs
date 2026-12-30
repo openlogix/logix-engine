@@ -749,6 +749,10 @@ pub struct Output {
     /// host to show.
     #[serde(default)]
     pub module_text: String,
+    /// The module's ports, in order, read from its code: for a host to draw
+    /// the module or list what to connect. Empty for lines to paste.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<crate::wizards_file::Port>,
 }
 
 /// One thing a Wizard worked out.
@@ -828,6 +832,7 @@ pub fn run(
                 warnings: Vec::new(),
                 module_name: None,
                 module_text: text.trim_end_matches(['\n', '\r']).to_string(),
+                ports: ports_of(text),
             });
         }
         Source::Script(scripts) => scripts,
@@ -871,8 +876,15 @@ pub fn run(
             .unwrap_or_default(),
         text: crate::wizard_code::wrap(wizard, &parameters, &out.text),
         module_text: out.text.trim_end_matches(['\n', '\r']).to_string(),
+        ports: ports_of(&out.text),
         ..out
     })
+}
+
+/// The ports of the module in a Wizard's code.
+fn ports_of(text: &str) -> Vec<crate::wizards_file::Port> {
+    let lines: Vec<String> = text.lines().map(String::from).collect();
+    crate::wizards_file::ports(&lines)
 }
 
 /// The parameter values of an instantiation, `m #(.A(1), .B(2)) i (...)`,

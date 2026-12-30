@@ -220,6 +220,12 @@ pub struct BuildOutput {
     /// 7680 logic cells (1%)." and "Clock sys_clk: max 194.4 MHz.", with
     /// check_clocks also its target and result. Show it as is; its wording can change in any version.
     pub report: String,
+    /// The report's lines, for a host that marks some, such as in color:
+    /// each with its text, its level and, for a clock's, the clock. Without
+    /// check_clocks, the line of a clock too slow for its target is a
+    /// warning and also gives the target.
+    #[serde(default)]
+    pub report_lines: Vec<summary::ReportLine>,
     /// The report in one line, for a status bar, such as "Uses 1% of
     /// logic cells." Empty when there's nothing to
     /// report.
@@ -550,6 +556,7 @@ pub async fn run_recorded(
     let out = BuildOutput {
         resources: summary::resources(arch, &r.resources_usage),
         report: summary::report(&resources, &clocks, clock_check, &unused),
+        report_lines: summary::report_lines(&resources, &clocks, clock_check, &unused),
         report_summary: summary::report_summary(&resources),
         resources_summary: resources,
         clocks_summary: clocks,
@@ -617,16 +624,15 @@ fn checks_failed(mut out: BuildOutput, warnings: usize) -> ToolError {
     e.details = out.report.clone();
     e.diagnostics = out.diagnostics.clone();
     e.action = Some(if clocks_failed {
-        Action {
-            code: ActionCode::FixClocks,
-            description: "Make the design faster, or change the clocks' target speeds and margins."
-                .into(),
-        }
+        Action::new(
+            ActionCode::FixClocks,
+            "Make the design faster, or change the clocks' target speeds and margins.",
+        )
     } else {
-        Action {
-            code: ActionCode::FixWarnings,
-            description: "Fix the warnings, or build without treating warnings as errors.".into(),
-        }
+        Action::new(
+            ActionCode::FixWarnings,
+            "Fix the warnings, or build without treating warnings as errors.",
+        )
     });
     let mut data = serde_json::Map::new();
     data.insert("checked_files".into(), serde_json::json!(out.checked_files));
@@ -688,6 +694,7 @@ async fn debug_run(
                 r.clock_check = ClockCheck::Skipped;
                 r.report
                     .push_str("\nThe clock speeds aren't checked in a debug build.");
+                r.report_lines = summary::plain_lines(&r.report);
             }
             // The debugger's top module has other clocks.
             r.unused_clocks.clear();

@@ -15,6 +15,7 @@ use super::clocks::{
 };
 use super::parse::ResourceUsage;
 use crate::catalog::Toolchain;
+use crate::errors::Severity;
 
 /// One resource the toolchain reports, by its own name, with a short
 /// description and how much the design uses.
@@ -235,6 +236,80 @@ pub fn report(
     check: ClockCheck,
     unused: &[String],
 ) -> String {
+    let mut lines = resource_lines(summary);
+    lines.extend(clocks.iter().map(clock_line));
+    if check == ClockCheck::Failed {
+        let names: Vec<&str> = clocks.iter().map(|c| c.name.as_str()).collect();
+        lines.extend(unused.iter().map(|n| unused_line(n, &names)));
+    }
+    lines.join("\n")
+}
+
+/// One line of the build's report.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReportLine {
+    /// The line, such as "Clock clk: max 44.9 MHz."
+    pub text: String,
+    /// info; error for a clock that failed the clock check; warning for one
+    /// too slow for its target when the clocks aren't checked.
+    pub level: Severity,
+    /// The clock the line is about, by its name. Omitted for the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock: Option<String>,
+}
+
+/// The report's lines, each with its level. The same text as `report`'s,
+/// but with the clocks not checked, a clock too slow for its target also
+/// says the target: a warning without a reason would puzzle people.
+pub fn report_lines(
+    summary: &[ResourceSummary],
+    clocks: &[ClockSummary],
+    check: ClockCheck,
+    unused: &[String],
+) -> Vec<ReportLine> {
+    let mut lines = plain_lines(&resource_lines(summary).join("\n"));
+    lines.extend(clocks.iter().map(|c| {
+        let slow = c.required_mhz.is_some_and(|r| c.max_mhz < r);
+        let (text, level) = match c.result {
+            Some(ClockResult::Ok) => (clock_line(c), Severity::Info),
+            Some(_) => (clock_line(c), Severity::Error),
+            None if slow && check == ClockCheck::Off => (
+                format!("{}{}.", max_text(c), target_text(c)),
+                Severity::Warning,
+            ),
+            None => (clock_line(c), Severity::Info),
+        };
+        ReportLine {
+            text,
+            level,
+            clock: Some(c.name.clone()),
+        }
+    }));
+    if check == ClockCheck::Failed {
+        let names: Vec<&str> = clocks.iter().map(|c| c.name.as_str()).collect();
+        lines.extend(unused.iter().map(|n| ReportLine {
+            text: unused_line(n, &names),
+            level: Severity::Error,
+            clock: Some(n.clone()),
+        }));
+    }
+    lines
+}
+
+/// A text's lines, all plain.
+pub fn plain_lines(text: &str) -> Vec<ReportLine> {
+    text.lines()
+        .map(|l| ReportLine {
+            text: l.to_string(),
+            level: Severity::Info,
+            clock: None,
+        })
+        .collect()
+}
+
+/// The report's lines about the FPGA's resources.
+fn resource_lines(summary: &[ResourceSummary]) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for (i, s) in summary.iter().enumerate() {
         if i > 0 && s.used == 0 {
@@ -250,12 +325,7 @@ pub fn report(
             s.used, s.available, s.label
         ));
     }
-    lines.extend(clocks.iter().map(clock_line));
-    if check == ClockCheck::Failed {
-        let names: Vec<&str> = clocks.iter().map(|c| c.name.as_str()).collect();
-        lines.extend(unused.iter().map(|n| unused_line(n, &names)));
-    }
-    lines.join("\n")
+    lines
 }
 
 /// A frequency for people: at most two decimals, such as 12, 57.6 or 33.33.
@@ -268,11 +338,27 @@ pub fn mhz_text(mhz: f64) -> String {
 /// checked, "Clock pix_clk: max 50.2 MHz, target 48 MHz + 20% = 57.6 MHz.
 /// Too slow."
 pub fn clock_line(c: &ClockSummary) -> String {
-    let max = format!("Clock {}: max {:.1} MHz", c.name, c.max_mhz);
+    let max = max_text(c);
     let Some(result) = c.result else {
         return format!("{max}.");
     };
-    let target = match (c.target_mhz, c.required_mhz) {
+    let result = match result {
+        ClockResult::Ok => "OK.",
+        ClockResult::TooSlow => "Too slow.",
+        ClockResult::SpeedRequired => "Speed required.",
+    };
+    format!("{max}{}. {result}", target_text(c))
+}
+
+/// "Clock clk: max 44.9 MHz", a clock line's start.
+fn max_text(c: &ClockSummary) -> String {
+    format!("Clock {}: max {:.1} MHz", c.name, c.max_mhz)
+}
+
+/// ", target 48 MHz + 20% = 57.6 MHz", a clock line's target; empty
+/// without one.
+fn target_text(c: &ClockSummary) -> String {
+    match (c.target_mhz, c.required_mhz) {
         (Some(t), Some(r)) if c.margin_percent != 0.0 => format!(
             ", target {} MHz + {}% = {} MHz",
             mhz_text(t),
@@ -281,13 +367,7 @@ pub fn clock_line(c: &ClockSummary) -> String {
         ),
         (Some(t), _) => format!(", target {} MHz", mhz_text(t)),
         _ => String::new(),
-    };
-    let result = match result {
-        ClockResult::Ok => "OK.",
-        ClockResult::TooSlow => "Too slow.",
-        ClockResult::SpeedRequired => "Speed required.",
-    };
-    format!("{max}{target}. {result}")
+    }
 }
 
 /// The line of a target whose clock the design doesn't have, with the
@@ -519,6 +599,16 @@ mod tests {
         let (clocks, unused) = summarize_clocks(&design, &targets, &board, true);
         // A clock nextpnr gives no speed for is still in the design.
         assert_eq!(unused, ["old"]);
+        // The same text line by line, with what failed marked.
+        let marked = report_lines(&[], &clocks, ClockCheck::Failed, &unused);
+        let texts: Vec<&str> = marked.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(
+            texts.join("\n"),
+            report(&[], &clocks, ClockCheck::Failed, &unused)
+        );
+        for l in &marked {
+            assert_eq!(l.level == Severity::Info, l.text.ends_with(" OK."), "{l:?}");
+        }
         let lines: Vec<String> = report(&[], &clocks, ClockCheck::Failed, &unused)
             .lines()
             .map(String::from)
@@ -540,6 +630,17 @@ mod tests {
         assert_eq!(clocks[1].required_mhz, Some(57.6));
         assert!(clocks.iter().all(|c| c.result.is_none()));
         let text = report(&[], &clocks, ClockCheck::Off, &unused);
+        // Line by line, a clock too slow for its target is marked, and says
+        // the target.
+        let lines = report_lines(&[], &clocks, ClockCheck::Off, &unused);
+        assert_eq!(lines.len(), clocks.len());
+        for (l, c) in lines.iter().zip(&clocks) {
+            let slow = c.required_mhz.is_some_and(|r| c.max_mhz < r);
+            assert_eq!(l.clock.as_ref(), Some(&c.name));
+            assert_eq!(l.level == Severity::Warning, slow, "{l:?}");
+            assert_eq!(l.text.contains(", target "), slow, "{l:?}");
+        }
+        assert!(lines.iter().any(|l| l.level == Severity::Warning));
         assert_eq!(text.lines().count(), 4);
         assert_eq!(text.lines().next(), Some("Clock clk: max 14.0 MHz."));
 

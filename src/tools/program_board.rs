@@ -135,7 +135,9 @@ fn with_driver(
     if !fixable {
         return error;
     }
-    let error = error.with_data("fix", crate::driver_texts::fix());
+    let error = error
+        .with_data("fix", crate::driver_texts::fix())
+        .for_people(crate::driver_texts::fix());
     let scanned = connected.to_vec();
     let find = super::install_driver::lookup();
     match super::list_devices::locate(

@@ -110,6 +110,7 @@ pub fn same_ids_error(located: &Located) -> ToolError {
         ActionCode::ConfirmSameIds,
         "Ask the user (data.consent): unplug the other devices and retry, or retry with allow_same_ids if the user agrees that they get WinUSB too.",
     )
+    .for_people("Unplug the other devices, then try again, or let them get WinUSB too.")
     .with_data(
         "consent",
         crate::driver_texts::Consent {
@@ -320,7 +321,8 @@ async fn run_inner(
         .with_action(
             ActionCode::InstallDrivers,
             "Unplug the board, plug it in again and list the devices; if it still isn't ready, retry.",
-        )),
+        )
+        .for_people("Unplug the board and plug it in again. If it still isn't ready, try again.")),
     }
 }
 
@@ -418,7 +420,8 @@ async fn run_linux(
         .with_action(
             ActionCode::FixDevicePermissions,
             "Unplug the board, plug it in again and list the devices.",
-        )),
+        )
+        .for_people("Unplug the board and plug it in again.")),
     }
 }
 

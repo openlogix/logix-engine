@@ -41,9 +41,20 @@ pub struct FormatInput {
     /// Each is rewritten in place. A file may be listed only once.
     #[schemars(length(min = 1))]
     pub source_files: Vec<String>,
-    /// Extra options for Verible's formatter, each as --name or
-    /// --name=value, such as ["--column_limit=80",
-    /// "--indentation_spaces=4"].
+    /// The spaces a block is indented by, 1 to 16. Omitted means 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 16))]
+    pub indentation: Option<u32>,
+    /// The longest a line may be, 40 to 1000: longer ones are wrapped where
+    /// possible, and short ones may be joined up to it. Omitted means 100.
+    /// The code Wizards make has lines of up to 80.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 40, max = 1000))]
+    pub line_length: Option<u32>,
+    /// Extra options for Verible's formatter, for what indentation and
+    /// line_length don't cover, each as --name or
+    /// --name=value, such as ["--port_declarations_alignment=align"]. They
+    /// win over the two fields.
     /// Defaults to none, which gives Verible's default style.
     #[serde(default)]
     pub verible_options: Vec<String>,
@@ -115,10 +126,24 @@ pub fn check(input: FormatInput) -> Result<FormatRequest, ToolError> {
     for o in &input.verible_options {
         format::check_option(o).map_err(|e| req(format!("verible_options: {e}.")))?;
     }
+    for (name, value, range) in [
+        ("indentation", input.indentation, 1..=16),
+        ("line_length", input.line_length, 40..=1000),
+    ] {
+        if let Some(v) = value.filter(|v| !range.contains(v)) {
+            return Err(req(format!(
+                "{name} is {v}: it must be from {} to {}.",
+                range.start(),
+                range.end()
+            )));
+        }
+    }
+    let mut options = format::style_options(input.indentation, input.line_length);
+    options.extend(input.verible_options);
     Ok(FormatRequest {
         source_folder: src,
         files: input.source_files,
-        options: input.verible_options,
+        options,
         verbose: input.verbose,
     })
 }
@@ -189,6 +214,21 @@ mod tests {
         assert_eq!(req.source_folder, src);
         assert_eq!(req.files.len(), 4);
         assert_eq!(req.options, ["--column_limit=80"]);
+        // The style's own fields, then the raw options, which win.
+        let req = check(input(
+            &src,
+            json!({"indentation": 8, "line_length": 80, "verible_options": ["--wrap_spaces=4"]}),
+        ))
+        .unwrap();
+        assert_eq!(
+            req.options,
+            [
+                "--indentation_spaces=8",
+                "--wrap_spaces=8",
+                "--column_limit=80",
+                "--wrap_spaces=4"
+            ]
+        );
     }
 
     #[test]
@@ -207,6 +247,8 @@ mod tests {
             (json!({"verible_options": ["other.v"]}), "verible_options"),
             (json!({"verible_options": ["--inplace"]}), "isn't allowed"),
             (json!({"source_folder": "rel"}), "source_folder"),
+            (json!({"indentation": 0}), "must be from 1 to 16"),
+            (json!({"line_length": 20}), "must be from 40 to 1000"),
         ] {
             let err = check(input(&src, extra.clone())).unwrap_err();
             assert_eq!(err.category, Category::Request, "{extra}");
