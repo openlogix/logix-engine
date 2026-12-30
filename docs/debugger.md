@@ -681,13 +681,10 @@ the boards. The catalog has no field for a bridge without a `uart` resource.
   single-channel FT232H boards without a `uart` resource (FPGA101,
   ARICE1, ODT IcyBlue Feather), and Colorlight 5A-75B and 5A-75E (no USB).
   They need an adapter.
-- **Unknown, check the board's schematic** (the rest, 26): ALINX AX7035,
-  Azukar2, BRS-100-GW1NR9, Colorlight i5, i9 and i9+ (depends on the
-  extension board), ECP5 Evaluation Board, ECP5 Mini 12 and 25, EPM11,
-  FleaFPGA Ohm, iCE40UP5K breakout, iCEnode, MicroPhase A7-Lite, Mimas A7,
-  Mimas ECP5 Mini, OK-iCE40Pro, QMTech XC7A100T, Soan Papdi and Soan Papdi
-  Mini, Tang Nano (the first), Tang Primer 20K Lite (the core board alone),
-  ThetaMachines ETH4K, ZXTRES, ZXTRES+ and ZXTRES++.
+- **Unknown, check the board's schematic** (the rest, 16): ECP5 Mini 12 and
+  25, EPM11, FleaFPGA Ohm, iCE40UP5K breakout, iCEnode, Mimas ECP5 Mini,
+  QMTech XC7A100T, Soan Papdi and Soan Papdi Mini, Tang Nano 1K and 4K, Tang
+  Primer 20K Lite (the core board alone), ZXTRES, ZXTRES+ and ZXTRES++.
 
 Clocks: every board but the ODT IcyBlue Feather has a catalog clock, from 12
 to 125 MHz, and every one of them can make 115200 baud within the build's 2%.
@@ -723,8 +720,9 @@ website from this repo's `schemas/` (Q9). What's left:
 - **The panel as a Logix Viewer app** (Q13), Logix Debugger, beside Logix
   Waveforms and Logix Diagrams; until then `open_debug_panel` serves its page
   from the engine on 127.0.0.1.
-- **Logix IDE:** a Debug command, `debug.toml` in the project, a net picker
-  from `list_nets`.
+
+Logix IDE has its part since Milestone 7: a Debug command, `debug.toml` in
+the project and a net picker from `list_nets`.
 
 ### What the move planned
 
@@ -894,14 +892,15 @@ Open as of 2026-11-25, to be gone over one at a time:
     unplugged; closing the session's window without closing the session
     frees the board. A pause no longer draws the last value on for up to
     5 s after it (`pre-2026-11-28`, checked on macOS).
-- [ ] **Freeze the formats.** Once in the engine, `debug.toml`, the debug
+- [x] **Freeze the formats** (public since Milestone 7's promotion,
+  2026-12-13: they stay compatible from it on). Once in the engine, `debug.toml`, the debug
   map, the protocol (version 1) and the tool names are public. Review them
   once more before porting. Reviewed 2026-11-28: the session tools now go
   by the engine's verb_noun names (`open_debug`, `read_debug`,
   `write_debug`, `close_debug`, `open_debug_panel`; they were
   `debug_open` and so on), and `open_debug` takes an optional `device`,
-  as `open_serial` does. `debug_build` stays until the port, where it
-  becomes `build` with a `debug_file`.
+  as `open_serial` does. `debug_build` became `build` with a `debug_file`
+  in the port.
 - [x] **Schema address** (done 2026-11-27). `debug.toml`'s `#:schema` line and
   `schemas/logix-debug-v1.json` point at this repo, under a personal
   account. Before porting, move the schema to an Open Logix address, and change it in `src/debug/config.rs`
@@ -912,12 +911,13 @@ Open as of 2026-11-25, to be gone over one at a time:
 
 ### To do after porting
 
-- [ ] **Contributor docs.** In Logix Catalog's contributor docs, say what a
+- [x] **Contributor docs** (done: Logix Catalog's
+  [Boards and the debugger](https://www.openlogix.org/logix-catalog/debugger/)). In Logix Catalog's contributor docs, say what a
   board needs for the debugger (Boards, above): a clock, and a `uart`
   resource for its USB serial bridge, with `usb_interface`, `io_standard`
   and an `ai_hints` line when the bridge is limited to a slower baud.
   Update the debugger's requirements, if any, in the docs that explain
-  custom boards too. Waits until the debugger is in the engine.
+  custom boards too.
 
 ## Decisions
 
@@ -976,7 +976,11 @@ see the cost to-do under To do before porting.
 
 - **Where it lives:** `src/debug/` in Logix Engine: `config.rs` (the debug
   file), `protocol.rs` (frames and the debug map), `build.rs`
-  (the debug build), `session.rs` (the session tools), and `hdl/` (the
+  (the debug build), `clocks.rs` (which clock each net is on), `pads.rs`
+  (nets it can't reach, wired to a cell's pad), `check.rs`
+  (`check_debug_file`), `edit.rs` (`edit_debug_file`),
+  `session.rs` (the session tools), `lock.rs` (one session per port across
+  programs), `panel.rs` and `panel.html` (the debug panel), and `hdl/` (the
   debugger's Verilog and its testbench).
 - **Defines:** the pre-pass reads the sources with `SYNTHESIZE`, as the
   engine's build does, and `LOGIX_DEBUG`, which only debug builds define.

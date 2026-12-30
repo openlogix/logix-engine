@@ -179,7 +179,6 @@ pub fn definition<T: EngineTool>() -> Tool {
         .with_annotations(annotations)
 }
 
-/// All tools, in the order `tools/list` returns them.
 /// The tools that use no packages: every other tool makes sure all the
 /// packages are ready, and loads the catalog, before it runs
 /// (`EngineState::ensure_packages`; the user's decision, 2026-12-09: one

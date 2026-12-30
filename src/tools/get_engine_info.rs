@@ -62,8 +62,9 @@ pub struct GetEngineInfoOutput {
     pub engine_program: Option<String>,
     /// The command-line arguments the engine was launched with, as given.
     pub command_line: Vec<String>,
-    /// The log file this engine process writes, in the logs subfolder of the
-    /// engine folder. Useful when reporting a problem.
+    /// The log file this engine process writes, in a session folder of the
+    /// engine folder's logs subfolder, or in the --log-folder its host gave.
+    /// Useful when reporting a problem.
     pub log_file: String,
     /// Every package the engine uses, from its remote config, with its
     /// status. Empty until the engine has read its remote config (before
@@ -216,8 +217,8 @@ pub struct RemoteConfigInfo {
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CatalogInfo {
-    /// The catalog's version: the date of the logix-catalog release this
-    /// engine release pins, as yyyy.mm.dd, or "local" for a catalog folder
+    /// The catalog's version: the date of the logix-catalog release the
+    /// remote config names, as yyyy.mm.dd, or "local" for a catalog folder
     /// from LOGIX_DEV_CATALOG_FOLDER.
     pub version: String,
     /// True when the engine reads a catalog folder from
@@ -255,8 +256,8 @@ pub struct PackageInfo {
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ComponentInfo {
-    /// The component name: oss-cad-suite, openxc7, verible or elkjs
-    /// (Windows).
+    /// The component name: oss-cad-suite, openxc7, verible, elkjs,
+    /// logix-viewer or, on Windows, wdi-simple.
     pub name: String,
     pub description: String,
     /// The folder with the component's programs, as an absolute path. For

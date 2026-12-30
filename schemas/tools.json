@@ -65,7 +65,7 @@
           }
         },
         "log_file": {
-          "description": "The log file this engine process writes, in the logs subfolder of the\nengine folder. Useful when reporting a problem.",
+          "description": "The log file this engine process writes, in a session folder of the\nengine folder's logs subfolder, or in the --log-folder its host gave.\nUseful when reporting a problem.",
           "type": "string"
         },
         "packages": {
@@ -197,7 +197,7 @@
           "type": "object",
           "properties": {
             "name": {
-              "description": "The component name: oss-cad-suite, openxc7, verible or elkjs\n(Windows).",
+              "description": "The component name: oss-cad-suite, openxc7, verible, elkjs,\nlogix-viewer or, on Windows, wdi-simple.",
               "type": "string"
             },
             "description": {
@@ -271,7 +271,7 @@
           "type": "object",
           "properties": {
             "version": {
-              "description": "The catalog's version: the date of the logix-catalog release this\nengine release pins, as yyyy.mm.dd, or \"local\" for a catalog folder\nfrom LOGIX_DEV_CATALOG_FOLDER.",
+              "description": "The catalog's version: the date of the logix-catalog release the\nremote config names, as yyyy.mm.dd, or \"local\" for a catalog folder\nfrom LOGIX_DEV_CATALOG_FOLDER.",
               "type": "string"
             },
             "local": {
@@ -623,7 +623,7 @@
           "type": "object",
           "properties": {
             "name": {
-              "description": "The component name: oss-cad-suite, openxc7, verible or elkjs\n(Windows).",
+              "description": "The component name: oss-cad-suite, openxc7, verible, elkjs,\nlogix-viewer or, on Windows, wdi-simple.",
               "type": "string"
             },
             "description": {
@@ -851,7 +851,7 @@
           "type": "object",
           "properties": {
             "name": {
-              "description": "The component name: oss-cad-suite, openxc7, verible or elkjs\n(Windows).",
+              "description": "The component name: oss-cad-suite, openxc7, verible, elkjs,\nlogix-viewer or, on Windows, wdi-simple.",
               "type": "string"
             },
             "description": {
@@ -3920,7 +3920,7 @@
   },
   {
     "name": "edit_constraint_file",
-    "description": "Reads and edits a pin (constraint) file's text (.pcf, .lpf, .cst or .xdc, by the board's FPGA family), changing only what the operations say: comments, layout and lines it doesn't read stay as they are. Give the board, the text (absent or empty for a new file) and operations, applied in order, each an object with its op and the port as pin files name it (clk, or one bit of a bus, led[0]): set_pin (pin: the FPGA pin; it also sets the I/O standard the board uses on that pin and, for an input on a board clock, the clock's speed, so call it alone for the usual case; without pin, the port leaves the file with its settings); set_io_standard (value, such as LVCMOS33), set_pull (value: up, down or none, or one of get_board_pins' pulls), set_drive (ma), set_clock (mhz), set_global_clock (value, such as BUFG; Gowin), set_bank_voltage (value, such as 3.3; Gowin), set_option (a port's other settings: name and value, as get_board_pins' settings.options lists them, such as slew_rate and fast) and set_file_option (name and value, from settings.file_options), each without its value to take the setting out. get_board_pins gives the pins and values to choose from. It returns the new text, for the host to write, changed, entries (every port the file names, with its pin and settings, and its problems: a pin used twice, a pin the FPGA doesn't have, a voltage other than the board's), missing (with ports, the bits without a pin) and other_lines, which it keeps but doesn't read. With ports (list_ports' answer, passed as it is), it also checks the file against the design. Without operations it only reads the file. It writes no files.",
+    "description": "Reads and edits a pin (constraint) file's text (.pcf, .lpf, .cst or .xdc, by the board's FPGA family), changing only what the operations say: comments, layout and lines it doesn't read stay as they are. Give the board, the text (absent or empty for a new file) and operations, applied in order, each an object with its op and the port as pin files name it (clk, or one bit of a bus, led[0]): set_pin (pin: the FPGA pin; it also sets the I/O standard the board uses on that pin and, for an input on a board clock, the clock's speed, so call it alone for the usual case; without pin, the port leaves the file with its settings); set_io_standard (value, such as LVCMOS33), set_pull (value: up, down or none, or a stronger pull-up, such as up_10k, from get_board_pins' pulls), set_drive (ma), set_clock (mhz), set_global_clock (value, such as BUFG; Gowin), set_bank_voltage (value, such as 3.3; Gowin), set_option (a port's other settings: name and value, as get_board_pins' settings.options lists them, such as slew_rate and fast) and set_file_option (name and value, from settings.file_options), each without its value to take the setting out. get_board_pins gives the pins and values to choose from. It returns the new text, for the host to write, changed, entries (every port the file names, with its pin and settings, and its problems: a pin used twice, a pin the FPGA doesn't have, a voltage other than the board's), missing (with ports, the bits without a pin) and other_lines, which it keeps but doesn't read. With ports (list_ports' answer, passed as it is), it also checks the file against the design. Without operations it only reads the file. It writes no files.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "EditConstraintFileInput",
@@ -12540,7 +12540,7 @@
               ]
             },
             "function": {
-              "description": "What the pin is, as get_fpga_pins gives it, when the FPGA tools'\ndatabase says (Gowin and Xilinx), such as IO_L1P_T0_34.",
+              "description": "What the pin is, as get_fpga_pins gives it, when the FPGA tools'\ndatabase says, such as IO_L1P_T0_34.",
               "type": [
                 "string",
                 "null"
