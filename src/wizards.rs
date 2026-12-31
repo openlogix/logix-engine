@@ -785,10 +785,15 @@ pub struct WizardResult {
 /// A signal's row in a module's timing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct TimingRow {
+    /// The part of the module it's for, for people, such as Send, when its
+    /// parts work on their own. Each group's rows follow each other, and are
+    /// a table of their own, with their own cycles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
     /// The signal's name, or several that go together, such as "a, b".
     pub signal: String,
-    /// Its value at each clock cycle, as many in every row: 0 or 1 for a
-    /// bit, a short mark such as #1 (the first number, or its result), or
+    /// Its value at each clock cycle, as many in every row (of its group):
+    /// 0 or 1 for a bit, a short mark such as #1 (the first number, or its result), or
     /// an empty text where it doesn't matter.
     pub values: Vec<String>,
 }
@@ -1431,7 +1436,10 @@ pub(crate) mod tests {
     /// The timing a script gives is passed on, and left out without one.
     #[test]
     fn a_wizards_timing_is_passed_on() {
-        let rows = serde_json::json!([{"signal": "a, b", "values": ["#1", ""]}]);
+        let rows = serde_json::json!([
+            {"signal": "a, b", "values": ["#1", ""]},
+            {"group": "Send", "signal": "tx", "values": ["1", "start", "bit 0"]}
+        ]);
         let out: Output =
             serde_json::from_value(serde_json::json!({"text": "x", "timing": rows})).unwrap();
         assert_eq!(serde_json::to_value(out).unwrap()["timing"], rows);

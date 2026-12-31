@@ -5343,12 +5343,19 @@
           "description": "A signal's row in a module's timing.",
           "type": "object",
           "properties": {
+            "group": {
+              "description": "The part of the module it's for, for people, such as Send, when its\nparts work on their own. Each group's rows follow each other, and are\na table of their own, with their own cycles.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "signal": {
               "description": "The signal's name, or several that go together, such as \"a, b\".",
               "type": "string"
             },
             "values": {
-              "description": "Its value at each clock cycle, as many in every row: 0 or 1 for a\nbit, a short mark such as #1 (the first number, or its result), or\nan empty text where it doesn't matter.",
+              "description": "Its value at each clock cycle, as many in every row (of its group):\n0 or 1 for a bit, a short mark such as #1 (the first number, or its result), or\nan empty text where it doesn't matter.",
               "type": "array",
               "items": {
                 "type": "string"
