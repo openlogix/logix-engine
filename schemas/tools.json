@@ -5237,6 +5237,13 @@
             "$ref": "#/$defs/BetterValues"
           }
         },
+        "timing": {
+          "description": "How the module's signals follow each other, for people: a table with\na row per signal and a value per clock cycle.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TimingRow"
+          }
+        },
         "warnings": {
           "description": "Lines the user should read, such as a frequency outside the PLL's\nrange.",
           "type": "array",
@@ -5329,6 +5336,27 @@
           "required": [
             "parameter",
             "label",
+            "values"
+          ]
+        },
+        "TimingRow": {
+          "description": "A signal's row in a module's timing.",
+          "type": "object",
+          "properties": {
+            "signal": {
+              "description": "The signal's name, or several that go together, such as \"a, b\".",
+              "type": "string"
+            },
+            "values": {
+              "description": "Its value at each clock cycle, as many in every row: 0 or 1 for a\nbit, a short mark such as #1 (the first number, or its result), or\nan empty text where it doesn't matter.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "signal",
             "values"
           ]
         },
