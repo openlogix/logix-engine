@@ -49,6 +49,11 @@ pub struct Parameter {
     pub id: String,
     /// Its label in the form.
     pub label: String,
+    /// The group of fields it's in, by its name for people, such as
+    /// Handshake: fields of one group come one after the other, after those
+    /// with none. Hosts may show the name above the group's first field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
     /// number: a number; net: a Verilog name; choice: one of choices; text:
     /// one line of text; boolean: true or false.
     #[serde(rename = "type")]
@@ -1405,6 +1410,26 @@ pub(crate) mod tests {
             let json = serde_json::to_value(p("width")).unwrap();
             assert!(json.get("power_of_2").is_none(), "{json}");
         }
+    }
+
+    /// A field's group reaches get_wizards, and a field without one leaves
+    /// it out of the JSON.
+    #[test]
+    fn a_fields_group_is_passed_on() {
+        let field = |more: Value| {
+            let mut v =
+                serde_json::json!({"id": "a", "label": "A", "type": "number", "default": 1});
+            v.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            let p: Parameter = serde_json::from_value(v).unwrap();
+            serde_json::to_value(p).unwrap()
+        };
+        assert_eq!(
+            field(serde_json::json!({"group": "Number A"}))["group"],
+            "Number A"
+        );
+        assert!(field(serde_json::json!({})).get("group").is_none());
     }
 
     fn icesugar() -> ResolvedBoard {
