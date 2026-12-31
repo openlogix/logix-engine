@@ -4925,6 +4925,13 @@
               "description": "Its label in the form.",
               "type": "string"
             },
+            "group": {
+              "description": "The group of fields it's in, by its name for people, such as\nHandshake: fields of one group come one after the other, after those\nwith none. Hosts may show the name above the group's first field.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "type": {
               "description": "number: a number; net: a Verilog name; choice: one of choices; text:\none line of text; boolean: true or false.",
               "type": "string"
