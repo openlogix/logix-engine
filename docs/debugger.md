@@ -989,8 +989,8 @@ see the cost to-do under To do before porting.
   would change nothing; and the net must have a driver of its own (a cell,
   a constant or an input), or released it would have no value. The build
   refuses either.
-- **No optimization before the cut:** the pre-pass runs `proc -noopt` and
-  no `opt_clean` until after the cut. `proc`'s own `opt_expr` and
+- **No optimization before the cut:** the pre-pass runs `proc`'s passes
+  without its `opt_expr`, and no `opt_clean` until after the cut. `proc`'s own `opt_expr` and
   `opt_clean` put a constant net's value into its loads
   (`wire white = 1'b0;`), leaving the net nothing to drive; synthesis
   optimizes later.
@@ -1001,7 +1001,12 @@ see the cost to-do under To do before porting.
   (`wire red_on = ~sw_n[0];`) to its own cut side, a combinational loop.
   The build also refuses any cut net whose driver and loads still share
   bits.
-  `list_nets` runs `insbuf` on every net for the same reason (2026-12-05):
+  The buffers go in before `proc`, on the flattened design, and again
+  between its `proc_dlatch` and `proc_dff` (since 2026-12-30): `proc`
+  follows plain connections, so a register that read such a net directly
+  (`go_d <= go;` with `wire go = 1'b0;`, or a net set in an `always @*`
+  block) got what sets the net, and never saw the driven value.
+  `list_nets` buffers every net for the same reason (2026-12-05):
   without it, a constant or alias net (`wire reverse = 1'b0;`) was merged
   into what sets it and listed as read by nothing, so not drivable, though
   the build can drive it. Its checks follow the buffers: a buffer counts as

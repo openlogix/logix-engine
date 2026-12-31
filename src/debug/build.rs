@@ -1255,6 +1255,35 @@ fn pattern(net: &str) -> String {
     format!("w:{}", net.replace(['[', ']'], "?"))
 }
 
+/// The yosys commands that read a design's modules (its files are yosys's
+/// arguments) and flatten it, with each of the nets `buffered` (patterns)
+/// apart from what sets it: a net set by a plain connection, to a constant
+/// (`wire en = 1'b0;`) or another net, gets a buffer cell. `expose -cut`
+/// needs a driver cell to cut at, and would otherwise move the net's loads
+/// onto the constant.
+///
+/// The buffers go in before proc turns the `always` blocks into cells: proc
+/// follows plain connections, so a register that reads such a net
+/// (`go_d <= en;`) would get the constant itself, and never see the
+/// debugger's value. That needs the design flattened first, for nets inside
+/// submodules. proc is given as its own passes, in its order, for buffers
+/// between proc_dlatch, which connects the nets of `always @*` blocks, and
+/// proc_dff, which would follow those. No opt_expr and no opt_clean either:
+/// they too put a constant into a net's loads. Synthesis optimizes later.
+pub(crate) fn read_design(toolchain: Toolchain, top: &str, buffered: &[String]) -> String {
+    let insbuf = if buffered.is_empty() {
+        String::new()
+    } else {
+        format!("insbuf {}; ", buffered.join(" "))
+    };
+    format!(
+        "read_verilog -lib {cells}; hierarchy -top {top}; flatten; {insbuf}\
+         proc_clean; proc_rmdead; proc_prune; proc_init; proc_arst; proc_rom; proc_mux; \
+         proc_dlatch; {insbuf}proc_dff; proc_memwr; proc_clean; ",
+        cells = cells_sim(toolchain),
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn prepass(
     input: &DebugBuildInput,
@@ -1267,29 +1296,19 @@ async fn prepass(
     call: &Call,
 ) -> Result<Design, ToolError> {
     let q = |p: &Path| format!("\"{}\"", p.to_string_lossy());
-    // No optimization before the cut: proc's own opt_expr and opt_clean put
-    // a constant net's value straight into its loads (`wire en = 1'b0;`),
-    // leaving the net with nothing to drive. Synthesis optimizes later.
-    let mut script = format!(
-        "read_verilog -lib {cells}; hierarchy -top {top}; proc -noopt; flatten; \
-         select {top}; write_json -selected {pre}; select -clear; ",
-        cells = cells_sim(toolchain),
-        top = input.top_module,
-        pre = q(&gen_dir.join("pre.json"))
-    );
-    for (net, _) in nets {
-        let _ = write!(script, "select -assert-count 1 {}; ", pattern(net));
-    }
     let cuts: Vec<String> = nets
         .iter()
         .filter(|(_, d)| *d)
         .map(|(n, _)| pattern(n))
         .collect();
-    // A driven net set by a plain connection, such as to a constant, gets a
-    // buffer cell: expose -cut needs a driver cell to cut at, and would
-    // otherwise move the net's loads onto the constant.
-    if !cuts.is_empty() {
-        let _ = write!(script, "insbuf {}; ", cuts.join(" "));
+    let mut script = format!(
+        "{design}select {top}; write_json -selected {pre}; select -clear; ",
+        design = read_design(toolchain, &input.top_module, &cuts),
+        top = input.top_module,
+        pre = q(&gen_dir.join("pre.json"))
+    );
+    for (net, _) in nets {
+        let _ = write!(script, "select -assert-count 1 {}; ", pattern(net));
     }
     let reads: Vec<String> = nets.iter().map(|(n, _)| pattern(n)).collect();
     let _ = write!(script, "expose {}; ", reads.join(" "));
