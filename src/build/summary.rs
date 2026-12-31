@@ -50,8 +50,8 @@ pub struct Resource {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ResourceSummary {
-    /// The kind: logic_cells, luts, flip_flops, ram_blocks, multipliers,
-    /// plls or io_pins. More kinds may be added.
+    /// The kind: logic_cells, luts, flip_flops, ram_blocks, spram_blocks,
+    /// multipliers, plls or io_pins. More kinds may be added.
     pub kind: String,
     /// The kind in plain words, plural, such as "logic cells" or "LUTs", for
     /// showing to people.
@@ -119,6 +119,9 @@ fn kinds(arch: Toolchain) -> &'static [(&'static str, &'static str, &'static [&'
         Toolchain::Ice40 => &[
             ("logic_cells", "logic cells", &["ICESTORM_LC"]),
             ("ram_blocks", "RAM blocks", &["ICESTORM_RAM"]),
+            // The UltraPlus's large single-port RAMs, apart from its 4 Kbit
+            // RAM blocks.
+            ("spram_blocks", "SPRAM blocks", &["ICESTORM_SPRAM"]),
             ("multipliers", "multipliers", &["ICESTORM_DSP"]),
             ("plls", "PLLs", &["ICESTORM_PLL"]),
             ("io_pins", "I/O pins", &["SB_IO"]),
@@ -135,7 +138,20 @@ fn kinds(arch: Toolchain) -> &'static [(&'static str, &'static str, &'static [&'
             ("luts", "LUTs", &["LUT4"]),
             ("flip_flops", "flip-flops", &["DFF"]),
             ("ram_blocks", "RAM blocks", &["BSRAM"]),
-            ("multipliers", "multipliers", &["MULT18X18"]),
+            // 18x18 multipliers: the other sizes are made of the same ones
+            // (see gowin_multipliers).
+            (
+                "multipliers",
+                "multipliers",
+                &[
+                    "MULT18X18",
+                    "MULT9X9",
+                    "MULT36X36",
+                    "MULTALU18X18",
+                    "MULTALU36X18",
+                    "MULTADDALU18X18",
+                ],
+            ),
             ("plls", "PLLs", &["rPLL", "PLLVR"]),
             ("io_pins", "I/O pins", &["IOB"]),
         ],
@@ -177,6 +193,32 @@ fn xilinx_ram_blocks(usage: &BTreeMap<String, ResourceUsage>) -> Option<(u64, u6
     ))
 }
 
+/// Gowin multipliers in 18x18 ones: every size takes its share of the same
+/// DSP blocks, whose availability nextpnr gives per size (40 of 9x9, 20 of
+/// 18x18 or 5 of 36x36 on a GW1NR-9), so a 9x9 counts half (rounded up in
+/// all), a 36x36 four, and one with an ALU two. None when the FPGA's 18x18
+/// ones aren't listed; not valid when a count is, or they don't fit together.
+fn gowin_multipliers(usage: &BTreeMap<String, ResourceUsage>) -> Option<(u64, u64, bool)> {
+    let available = usage.get("MULT18X18")?.available;
+    let mut halves = 0;
+    let mut valid = true;
+    for (name, size) in [
+        ("MULT9X9", 1),
+        ("MULT18X18", 2),
+        ("MULTALU18X18", 4),
+        ("MULTALU36X18", 4),
+        ("MULTADDALU18X18", 4),
+        ("MULT36X36", 8),
+    ] {
+        if let Some(u) = usage.get(name) {
+            halves += u.used * size;
+            valid &= u.used <= u.available;
+        }
+    }
+    let used = halves.div_ceil(2);
+    Some((used, available, valid && used <= available))
+}
+
 /// The summary of a build's resource use: the family's main capacity
 /// measure first, then the other kinds, each when the FPGA has any. Kinds
 /// whose resources the report doesn't list are left out. A kind's share is
@@ -186,6 +228,11 @@ pub fn summarize(arch: Toolchain, usage: &BTreeMap<String, ResourceUsage>) -> Ve
     for (i, (kind, label, names)) in kinds(arch).iter().enumerate() {
         let (used, available, valid) = if arch == Toolchain::Openxc7 && *kind == "ram_blocks" {
             match xilinx_ram_blocks(usage) {
+                Some(t) => t,
+                None => continue,
+            }
+        } else if arch == Toolchain::Gowin && *kind == "multipliers" {
+            match gowin_multipliers(usage) {
                 Some(t) => t,
                 None => continue,
             }
@@ -693,6 +740,20 @@ mod tests {
         );
         assert_eq!(s[0].label, "logic cells");
 
+        // The UltraPlus's single-port RAMs, after the RAM blocks; an FPGA
+        // without them has no such kind.
+        let with_spram = |available| {
+            let u = usage(&[
+                ("ICESTORM_LC", 27, 5280),
+                ("ICESTORM_RAM", 0, 30),
+                ("ICESTORM_SPRAM", available, available),
+            ]);
+            let s = summarize(Toolchain::Ice40, &u);
+            s.iter().map(|r| r.kind.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(with_spram(4), ["logic_cells", "ram_blocks", "spram_blocks"]);
+        assert_eq!(with_spram(0), ["logic_cells", "ram_blocks"]);
+
         // Xilinx RAM blocks count 36 Kbit blocks (two 18 Kbit ones are one);
         // a kind the FPGA lacks (available 0) is left out.
         let xilinx = usage(&[
@@ -714,6 +775,32 @@ mod tests {
             (s[1].kind.as_str(), s[1].used, s[1].available),
             ("plls", 1, 2)
         );
+    }
+
+    #[test]
+    fn gowin_multipliers_count_18x18_ones() {
+        let count = |m9, m18, m36, alu| {
+            let u = usage(&[
+                ("LUT4", 9, 8640),
+                ("MULT9X9", m9, 40),
+                ("MULT18X18", m18, 20),
+                ("MULT36X36", m36, 5),
+                ("MULTADDALU18X18", alu, 10),
+            ]);
+            let s = summarize(Toolchain::Gowin, &u);
+            assert_eq!(s[1].kind, "multipliers");
+            (s[1].used, s[1].available, s[1].percent)
+        };
+        assert_eq!(count(0, 0, 0, 0), (0, 20, Some(0.0)));
+        // Two 9x9 are one 18x18, and one alone is rounded up.
+        assert_eq!(count(1, 0, 0, 0), (1, 20, Some(5.0)));
+        assert_eq!(count(2, 1, 0, 0), (2, 20, Some(10.0)));
+        assert_eq!(count(0, 0, 1, 1), (6, 20, Some(30.0)));
+        // Each size alone can fill the FPGA.
+        assert_eq!(count(40, 0, 0, 0), (20, 20, Some(100.0)));
+        assert_eq!(count(0, 0, 5, 0), (20, 20, Some(100.0)));
+        // More than it has: no share.
+        assert_eq!(count(0, 20, 1, 0), (24, 20, None));
     }
 
     #[test]

@@ -198,9 +198,9 @@ pub struct BuildOutput {
     pub resources: Vec<crate::build::summary::Resource>,
     /// The main resources in plain words, for showing to people without
     /// knowing each FPGA family's names: the family's main capacity measure
-    /// first (logic cells or LUTs), then flip-flops, RAM blocks,
-    /// multipliers, PLLs and I/O pins, each the FPGA has, such as "27 of
-    /// 7680 logic cells", with its share.
+    /// first (logic cells or LUTs), then flip-flops, RAM blocks, SPRAM
+    /// blocks (iCE40 UltraPlus), multipliers, PLLs and I/O pins, each the
+    /// FPGA has, such as "27 of 7680 logic cells", with its share.
     pub resources_summary: Vec<crate::build::summary::ResourceSummary>,
     /// The design's clocks, each with a plain name, usually the design's
     /// clock signal, such as "CLK" for the net CLK$SB_IO_IN_$glb_clk, the

@@ -8751,7 +8751,7 @@
           }
         },
         "resources_summary": {
-          "description": "The main resources in plain words, for showing to people without\nknowing each FPGA family's names: the family's main capacity measure\nfirst (logic cells or LUTs), then flip-flops, RAM blocks,\nmultipliers, PLLs and I/O pins, each the FPGA has, such as \"27 of\n7680 logic cells\", with its share.",
+          "description": "The main resources in plain words, for showing to people without\nknowing each FPGA family's names: the family's main capacity measure\nfirst (logic cells or LUTs), then flip-flops, RAM blocks, SPRAM\nblocks (iCE40 UltraPlus), multipliers, PLLs and I/O pins, each the\nFPGA has, such as \"27 of 7680 logic cells\", with its share.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/ResourceSummary"
@@ -8919,7 +8919,7 @@
           "type": "object",
           "properties": {
             "kind": {
-              "description": "The kind: logic_cells, luts, flip_flops, ram_blocks, multipliers,\nplls or io_pins. More kinds may be added.",
+              "description": "The kind: logic_cells, luts, flip_flops, ram_blocks, spram_blocks,\nmultipliers, plls or io_pins. More kinds may be added.",
               "type": "string"
             },
             "label": {
