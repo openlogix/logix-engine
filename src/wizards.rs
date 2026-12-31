@@ -739,6 +739,10 @@ pub struct Output {
     /// pick from, such as exact frequencies near one the PLL can't make.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub better_values: Vec<BetterValues>,
+    /// How the module's signals follow each other, for people: a table with
+    /// a row per signal and a value per clock cycle.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub timing: Vec<TimingRow>,
     /// Lines the user should read, such as a frequency outside the PLL's
     /// range.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -776,6 +780,17 @@ pub struct WizardResult {
     /// the one asked for: hosts show it emphasized.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub emphasize: bool,
+}
+
+/// A signal's row in a module's timing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TimingRow {
+    /// The signal's name, or several that go together, such as "a, b".
+    pub signal: String,
+    /// Its value at each clock cycle, as many in every row: 0 or 1 for a
+    /// bit, a short mark such as #1 (the first number, or its result), or
+    /// an empty text where it doesn't matter.
+    pub values: Vec<String>,
 }
 
 /// Other values a Wizard suggests for one of its parameters.
@@ -834,6 +849,7 @@ pub fn run(
                 instantiation_parameters: BTreeMap::new(),
                 results: Vec::new(),
                 better_values: Vec::new(),
+                timing: Vec::new(),
                 warnings: Vec::new(),
                 module_name: None,
                 module_text: text.trim_end_matches(['\n', '\r']).to_string(),
@@ -1410,6 +1426,17 @@ pub(crate) mod tests {
             let json = serde_json::to_value(p("width")).unwrap();
             assert!(json.get("power_of_2").is_none(), "{json}");
         }
+    }
+
+    /// The timing a script gives is passed on, and left out without one.
+    #[test]
+    fn a_wizards_timing_is_passed_on() {
+        let rows = serde_json::json!([{"signal": "a, b", "values": ["#1", ""]}]);
+        let out: Output =
+            serde_json::from_value(serde_json::json!({"text": "x", "timing": rows})).unwrap();
+        assert_eq!(serde_json::to_value(out).unwrap()["timing"], rows);
+        let out: Output = serde_json::from_value(serde_json::json!({"text": "x"})).unwrap();
+        assert!(serde_json::to_value(out).unwrap().get("timing").is_none());
     }
 
     /// A field's group reaches get_wizards, and a field without one leaves
