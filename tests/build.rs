@@ -448,6 +448,100 @@ endmodule
         .unwrap();
 }
 
+/// A Gowin FPGA's multipliers are in the report whatever their size: an 8x8
+/// multiplication takes a 9x9 one, a 32x32 one a 36x36.
+#[tokio::test]
+async fn the_report_has_every_size_of_gowin_multiplier() {
+    let state = engine().await;
+    for (width, cell, line) in [
+        (8, "MULT9X9", "The design uses 1 of 20 multipliers (5%)."),
+        (16, "MULT18X18", "The design uses 1 of 20 multipliers (5%)."),
+        (
+            32,
+            "MULT36X36",
+            "The design uses 4 of 20 multipliers (20%).",
+        ),
+    ] {
+        let (_tmp, src) = project();
+        let top = 2 * width - 1;
+        std::fs::write(
+            src.join("main.v"),
+            format!(
+                "module main(input clk, output led);
+  reg [{top}:0] s = 0;
+  reg [{top}:0] r = 0;
+  always @(posedge clk) begin
+    s <= {{s[{top}-1:0], ~s[{top}]}};
+    r <= s[{width}-1:0] * s[{top}:{width}];
+  end
+  assign led = ^r;
+endmodule
+"
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            src.join("pins.cst"),
+            "IO_LOC \"clk\" 52;\nIO_LOC \"led\" 10;\n",
+        )
+        .unwrap();
+        let out = build_it(
+            &state,
+            &src,
+            json!({"board": "sipeed-tang-nano-9k", "constraint_file": "pins.cst"}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(res(&out, cell).used, 1, "{width}");
+        assert!(out.report.contains(line), "{width}: {}", out.report);
+    }
+}
+
+/// The iCE40 UltraPlus's large single-port RAMs are in the report for people
+/// (a user's report, 2026-12-30: only the full list of resources had them).
+#[tokio::test]
+async fn the_report_has_the_ultraplus_spram() {
+    let state = engine().await;
+    let (_tmp, src) = project();
+    std::fs::write(
+        src.join("main.v"),
+        "module main(input CLK, output LED0, output LED1);
+  reg [13:0] addr = 14'd0;
+  wire [15:0] q;
+  always @(posedge CLK) addr <= addr + 14'd1;
+  SB_SPRAM256KA ram (
+    .ADDRESS(addr), .DATAIN({2'b00, addr}), .MASKWREN(4'b1111),
+    .WREN(addr[0]), .CHIPSELECT(1'b1), .CLOCK(CLK), .STANDBY(1'b0),
+    .SLEEP(1'b0), .POWEROFF(1'b1), .DATAOUT(q)
+  );
+  assign LED0 = ^q;
+  assign LED1 = 1'b0;
+endmodule
+",
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("pins.pcf"),
+        "set_io LED0 39\nset_io LED1 40\nset_io CLK 35\n",
+    )
+    .unwrap();
+    let out = build_it(
+        &state,
+        &src,
+        json!({"board": "icesugar-1-5", "constraint_file": "pins.pcf"}),
+    )
+    .await
+    .unwrap();
+    let spram = res(&out, "ICESTORM_SPRAM");
+    assert_eq!((spram.used, spram.available), (1, 4));
+    assert!(
+        out.report
+            .contains("The design uses 1 of 4 SPRAM blocks (25%)."),
+        "{}",
+        out.report
+    );
+}
+
 #[tokio::test]
 async fn builds_then_is_up_to_date_until_an_input_changes() {
     let state = engine().await;
